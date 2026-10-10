@@ -1,0 +1,43 @@
+{
+  "name": "quran-class-mastery",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Private, local-first Quran vocabulary study companion.",
+  "scripts": {
+    "dev": "next dev -p 3036 -H 127.0.0.1",
+    "build": "next build && node scripts/build-sw.mjs && node scripts/scan-artifacts.mjs out",
+    "serve": "node scripts/serve.mjs",
+    "start": "node scripts/serve.mjs",
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "playwright test",
+    "audit:content": "node scripts/content-audit.mjs",
+    "scan": "node scripts/scan-artifacts.mjs",
+    "check": "npm run typecheck && npm run lint && npm run test && npm run build"
+  },
+  "dependencies": {
+    "@fontsource/scheherazade-new": "5.3.0",
+    "dexie": "4.4.6",
+    "lucide-react": "1.54.0",
+    "next": "16.4.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "ts-fsrs": "5.4.2",
+    "zod": "4.6.5"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.0",
+    "@tailwindcss/turbopack": "^4",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.0",
+    "fake-indexeddb": "6.2.5",
+    "tailwindcss": "^4",
+    "typescript": "^5",
+    "vitest": "5.0.3"
+  }
+}

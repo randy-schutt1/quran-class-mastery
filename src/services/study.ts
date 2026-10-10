@@ -1,0 +1,539 @@
+import Dexie from 'dexie';
+import { gradeTyped, isScoringTask, isUnaided, resolveRating } from '@/domain/grading';
+import { applyAttempt, gapDaysSince, type MasteryPolicy } from '@/domain/scheduler';
+import { isPlannedDay, planForDate } from '@/domain/streaks';
+import type { DayRow, EventRow, Outcome, PlanRow, Rating, ScheduleRow, SessionItem, SessionKind, SessionRow, SettingsRow, VocabRow } from '@/domain/types';
+import { newId } from '@/lib/random';
+import { splitActiveByDate, studyDateOf } from '@/lib/time';
+import { getDb, type AppDb } from '@/storage/db';
+
+// The write path for study. One answer = one transaction that inserts the
+// immutable event, advances that skill's schedule, checkpoints the session and
+// updates the day projection. A unique command id makes retries harmless.
+
+export class SessionConflictError extends Error {
+  constructor(message = 'This session changed in another tab.') {
+    super(message);
+    this.name = 'SessionConflictError';
+  }
+}
+export class SessionOwnershipError extends Error {
+  constructor() {
+    super('This session is now open in another tab.');
+    this.name = 'SessionOwnershipError';
+  }
+}
+export class SessionClosedError extends Error {
+  constructor() {
+    super('This session has already ended.');
+    this.name = 'SessionClosedError';
+  }
+}
+export class ActiveSessionExistsError extends Error {
+  constructor(readonly sessionId: string) {
+    super('Another session is still open.');
+    this.name = 'ActiveSessionExistsError';
+  }
+}
+
+export const TEACH_CAP_MS = 20_000;
+export const TASK_CAP_MS = 120_000;
+export const OWNER_STALE_MS = 15_000;
+const MAX_REQUEUES = 2;
+const REQUEUE_DISTANCE = 3;
+
+export const policyOf = (s: Pick<SettingsRow, 'masteryMinDays' | 'masteryMinGapDays'>): MasteryPolicy => ({ minDays: s.masteryMinDays, minGapDays: s.masteryMinGapDays });
+
+export interface NewSession {
+  kind: SessionKind;
+  title: string;
+  exam: boolean;
+  items: SessionItem[];
+  budgetMinutes: number | null;
+  scope: SessionRow['scope'];
+}
+
+export async function getOpenSession(db: AppDb = getDb()): Promise<SessionRow | undefined> {
+  const open = await db.sessions.where('status').anyOf('active', 'grading').toArray();
+  return open.sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+}
+
+/** Start a session. Only one can be open; an existing one must be resumed or explicitly ended. */
+export async function startSession(draft: NewSession, tabId: string, now = new Date(), replaceOpen = false): Promise<SessionRow> {
+  const db = getDb();
+  if (draft.items.length === 0) throw new Error('There is nothing to study in this session.');
+  return db.transaction('rw', db.sessions, db.plans, async () => {
+    const open = await db.sessions.where('status').anyOf('active', 'grading').toArray();
+    if (open.length > 0) {
+      if (!replaceOpen) throw new ActiveSessionExistsError(open[0].id);
+      for (const s of open) await db.sessions.put({ ...s, status: 'abandoned', endedAt: now.toISOString(), updatedAt: now.toISOString(), revision: s.revision + 1 });
+    }
+    const plans = await db.plans.toArray();
+    const iso = now.toISOString();
+    const session: SessionRow = {
+      id: newId(),
+      kind: draft.kind,
+      status: 'active',
+      title: draft.title,
+      exam: draft.exam,
+      planVersion: Math.max(1, ...plans.map((p) => p.version)),
+      budgetMinutes: draft.budgetMinutes,
+      scope: draft.scope,
+      items: draft.items.map((i, n) => ({ ...i, key: `i${n}`, state: 'pending' })),
+      position: 0,
+      startedAt: iso,
+      updatedAt: iso,
+      endedAt: null,
+      ownerTabId: tabId,
+      heartbeatAt: iso,
+      revision: 1,
+    };
+    await db.sessions.add(session);
+    return session;
+  });
+}
+
+/** End a session early. Completed answers are already saved and stay saved. */
+export async function endSession(sessionId: string, now = new Date()): Promise<SessionRow | undefined> {
+  const db = getDb();
+  return db.transaction('rw', db.sessions, async () => {
+    const s = await db.sessions.get(sessionId);
+    if (!s || s.status === 'completed' || s.status === 'abandoned') return s;
+    const answered = s.items.some((i) => i.state === 'done');
+    const next: SessionRow = { ...s, status: answered ? 'completed' : 'abandoned', endedAt: now.toISOString(), updatedAt: now.toISOString(), revision: s.revision + 1 };
+    await db.sessions.put(next);
+    return next;
+  });
+}
+
+/**
+ * Take or confirm ownership of the open session for this tab. A second tab is
+ * told the session is in use; it can take over deliberately, which makes the
+ * first tab's next save fail safely instead of overwriting.
+ */
+export async function claimSession(sessionId: string, tabId: string, force: boolean, now = new Date()): Promise<{ owned: boolean; session: SessionRow | undefined }> {
+  const db = getDb();
+  return db.transaction('rw', db.sessions, async () => {
+    const s = await db.sessions.get(sessionId);
+    if (!s) return { owned: false, session: undefined };
+    if (s.ownerTabId === tabId) {
+      const next = { ...s, heartbeatAt: now.toISOString() };
+      await db.sessions.put(next);
+      return { owned: true, session: next };
+    }
+    const fresh = now.getTime() - new Date(s.heartbeatAt).getTime() < OWNER_STALE_MS;
+    if (fresh && !force) return { owned: false, session: s };
+    const next = { ...s, ownerTabId: tabId, heartbeatAt: now.toISOString(), revision: s.revision + 1 };
+    await db.sessions.put(next);
+    return { owned: true, session: next };
+  });
+}
+
+export async function heartbeat(sessionId: string, tabId: string, now = new Date()): Promise<boolean> {
+  const db = getDb();
+  return db.transaction('rw', db.sessions, async () => {
+    const s = await db.sessions.get(sessionId);
+    if (!s || s.ownerTabId !== tabId) return false;
+    await db.sessions.update(sessionId, { heartbeatAt: now.toISOString() });
+    return true;
+  });
+}
+
+function nextPendingIndex(items: SessionItem[], from: number): number {
+  for (let i = from; i < items.length; i += 1) if (items[i].state === 'pending') return i;
+  for (let i = 0; i < from; i += 1) if (items[i].state === 'pending') return i;
+  return -1;
+}
+
+async function bumpDays(db: AppDb, event: EventRow, plans: PlanRow[]): Promise<boolean> {
+  let goalJustMet = false;
+  for (const [date, ms] of Object.entries(event.activeByDate)) {
+    const plan = planForDate(plans, date);
+    const existing = await db.days.get(date);
+    const day: DayRow = existing ?? {
+      studyDate: date,
+      timezone: event.timezone,
+      goalMinutes: plan?.dailyMinutes ?? 10,
+      planVersion: plan?.version ?? 1,
+      plannedDay: isPlannedDay(plans, date),
+      firstEventAt: event.happenedAt,
+      activeMs: 0,
+      teachMs: 0,
+      attempts: 0,
+      goalMetAt: null,
+    };
+    if (event.taskType === 'teach') day.teachMs += ms;
+    else day.activeMs += ms;
+    if (event.taskType !== 'teach' && date === event.studyDate) day.attempts += 1;
+    // The goal counts retrieval time plus capped teaching time, and needs at
+    // least one real retrieval attempt that day.
+    if (!day.goalMetAt && day.attempts > 0 && day.activeMs + day.teachMs >= day.goalMinutes * 60_000) {
+      day.goalMetAt = event.happenedAt;
+      goalJustMet = true;
+    }
+    await db.days.put(day);
+  }
+  return goalJustMet;
+}
+
+interface EventDraft {
+  commandId: string;
+  session: SessionRow;
+  item: SessionItem;
+  itemIndex: number;
+  outcome: Outcome;
+  hintCount: number;
+  revealed: boolean;
+  selfRating: Rating | null;
+  response: string | null;
+  manualOverride: boolean;
+  confidence: number | null;
+  startedAt: Date;
+  happenedAt: Date;
+  activeMs: number;
+  timezone: string;
+  settings: SettingsRow;
+  vocab: VocabRow | undefined;
+}
+
+/** Build the event and next schedule for one attempt. Runs inside the caller's transaction. */
+async function recordAttempt(db: AppDb, d: EventDraft, plans: PlanRow[]): Promise<{ event: EventRow; schedule: ScheduleRow | null; goalJustMet: boolean }> {
+  const { item, session } = d;
+  const prior = session.items.slice(0, d.itemIndex).filter((i) => i.state === 'done' && i.vocabId === item.vocabId);
+  const repeatInSession = prior.some((i) => i.cardId === item.cardId && isScoringTask(i.taskType));
+  const afterTeach = prior.some((i) => !(i.cardId === item.cardId && isScoringTask(i.taskType)));
+  const facts = { taskType: item.taskType, outcome: d.outcome, hintCount: d.hintCount, revealed: d.revealed, selfRating: d.selfRating };
+  const scored = isScoringTask(item.taskType);
+  const rating = resolveRating(facts);
+  const unaided = isUnaided(facts);
+  const studyDate = studyDateOf(d.happenedAt, d.timezone);
+  const prev = scored ? ((await db.schedules.get(item.cardId)) ?? null) : null;
+  const cap = item.taskType === 'teach' ? TEACH_CAP_MS : TASK_CAP_MS;
+  const activeMs = Math.max(0, Math.min(cap, Math.round(d.activeMs)));
+  const event: EventRow = {
+    id: newId(),
+    commandId: d.commandId,
+    sessionId: session.id,
+    cardId: item.cardId,
+    vocabId: item.vocabId,
+    skill: item.skill,
+    taskType: item.taskType,
+    outcome: d.outcome,
+    rating,
+    hintCount: d.hintCount,
+    revealed: d.revealed,
+    unaided,
+    scored,
+    repeatInSession,
+    afterTeach,
+    manualOverride: d.manualOverride,
+    exam: session.exam,
+    exampleId: item.exampleId ?? null,
+    response: d.response,
+    confidence: d.confidence,
+    startedAt: d.startedAt.toISOString(),
+    happenedAt: d.happenedAt.toISOString(),
+    studyDate,
+    timezone: d.timezone,
+    activeMs,
+    activeByDate: splitActiveByDate(d.startedAt.getTime(), d.happenedAt.getTime(), activeMs, d.timezone),
+    gapDays: scored ? gapDaysSince(prev, studyDate) : null,
+    contentRev: d.vocab?.rev ?? 1,
+    retention: d.settings.retentionTarget,
+  };
+  let schedule: ScheduleRow | null = null;
+  if (scored && rating) {
+    schedule = applyAttempt(
+      prev,
+      {
+        eventId: event.id,
+        cardId: item.cardId,
+        vocabId: item.vocabId,
+        skill: item.skill,
+        rating,
+        at: event.happenedAt,
+        studyDate,
+        retention: d.settings.retentionTarget,
+        unaided,
+        assisted: d.outcome === 'correct' && !unaided,
+        leaked: repeatInSession || afterTeach,
+      },
+      policyOf(d.settings),
+    );
+    await db.schedules.put(schedule);
+  }
+  await db.events.add(event);
+  const goalJustMet = await bumpDays(db, event, plans);
+  return { event, schedule, goalJustMet };
+}
+
+export interface AnswerInput {
+  commandId: string;
+  sessionId: string;
+  itemKey: string;
+  expectedRevision: number;
+  tabId: string;
+  now: Date;
+  startedAt: Date;
+  activeMs: number;
+  outcome: Outcome;
+  hintCount: number;
+  revealed: boolean;
+  selfRating?: Rating | null;
+  response?: string | null;
+  manualOverride?: boolean;
+  confidence?: number | null;
+}
+
+export interface AnswerResult {
+  duplicate: boolean;
+  event: EventRow;
+  session: SessionRow;
+  schedule: ScheduleRow | null;
+  goalJustMet: boolean;
+  requeued: boolean;
+}
+
+/**
+ * Commit one answered item. Idempotent on commandId: a double tap, a retry
+ * after a slow save or a replay after reload returns the first result and
+ * changes nothing.
+ */
+export async function submitAnswer(input: AnswerInput): Promise<AnswerResult> {
+  const db = getDb();
+  return db.transaction('rw', [db.events, db.schedules, db.sessions, db.days, db.plans, db.profile, db.settings, db.vocab], async () => {
+    const existing = await db.events.where('commandId').equals(input.commandId).first();
+    const session = await db.sessions.get(input.sessionId);
+    if (!session) throw new Error('Session not found.');
+    if (existing) {
+      const schedule = existing.scored ? ((await db.schedules.get(existing.cardId)) ?? null) : null;
+      return { duplicate: true, event: existing, session, schedule, goalJustMet: false, requeued: false };
+    }
+    if (session.status !== 'active') throw new SessionClosedError();
+    if (session.ownerTabId !== input.tabId) throw new SessionOwnershipError();
+    if (session.revision !== input.expectedRevision) throw new SessionConflictError();
+    const idx = session.items.findIndex((i) => i.key === input.itemKey);
+    const item = session.items[idx];
+    if (!item || item.state !== 'pending' || idx !== session.position) throw new SessionConflictError('This item was already answered.');
+
+    const [profile, settings, plans, vocab] = await Promise.all([db.profile.get('local'), db.settings.get('local'), db.plans.toArray(), db.vocab.get(item.vocabId)]);
+    if (!profile || !settings) throw new Error('Profile is not set up.');
+
+    const { event, schedule, goalJustMet } = await recordAttempt(
+      db,
+      {
+        commandId: input.commandId,
+        session,
+        item,
+        itemIndex: idx,
+        outcome: input.outcome,
+        hintCount: input.hintCount,
+        revealed: input.revealed,
+        selfRating: input.selfRating ?? null,
+        response: input.response ?? null,
+        manualOverride: input.manualOverride ?? false,
+        confidence: input.confidence ?? null,
+        startedAt: input.startedAt,
+        happenedAt: input.now,
+        activeMs: input.activeMs,
+        timezone: profile.timezone,
+        settings,
+        vocab,
+      },
+      plans,
+    );
+
+    const items = session.items.map((i) => ({ ...i }));
+    items[idx] = { ...items[idx], state: 'done', eventId: event.id };
+
+    // A missed card returns later in the same session for relearning. The
+    // repeat is recorded and flagged, and can never count as delayed recall.
+    let requeued = false;
+    if (event.scored && event.rating === 'again') {
+      const root = item.requeueOf ?? item.key;
+      const repeats = items.filter((i) => i.requeueOf === root).length;
+      if (repeats < MAX_REQUEUES) {
+        const at = Math.min(items.length, idx + 1 + REQUEUE_DISTANCE);
+        items.splice(at, 0, { ...item, key: `${root}r${repeats + 1}`, state: 'pending', eventId: undefined, response: undefined, reason: 'relearn', requeueOf: root });
+        requeued = true;
+      }
+    }
+    const nextIndex = nextPendingIndex(items, idx + 1);
+    const iso = input.now.toISOString();
+    const next: SessionRow = {
+      ...session,
+      items,
+      position: nextIndex === -1 ? items.length : nextIndex,
+      status: nextIndex === -1 ? 'completed' : 'active',
+      endedAt: nextIndex === -1 ? iso : null,
+      updatedAt: iso,
+      heartbeatAt: iso,
+      revision: session.revision + 1,
+    };
+    await db.sessions.put(next);
+    return { duplicate: false, event, session: next, schedule, goalJustMet, requeued };
+  });
+}
+
+export interface ExamAnswerInput {
+  sessionId: string;
+  itemKey: string;
+  expectedRevision: number;
+  tabId: string;
+  now: Date;
+  startedAt: Date;
+  activeMs: number;
+  text: string | null;
+  choiceId: string | null;
+}
+
+/** Exam mode: save the raw answer and move on. Nothing is graded or shown until the end. */
+export async function saveExamAnswer(input: ExamAnswerInput): Promise<SessionRow> {
+  const db = getDb();
+  return db.transaction('rw', db.sessions, async () => {
+    const session = await db.sessions.get(input.sessionId);
+    if (!session) throw new Error('Session not found.');
+    const idx = session.items.findIndex((i) => i.key === input.itemKey);
+    const item = session.items[idx];
+    if (item?.response && item.state === 'done') return session;
+    if (session.status !== 'active') throw new SessionClosedError();
+    if (session.ownerTabId !== input.tabId) throw new SessionOwnershipError();
+    if (session.revision !== input.expectedRevision) throw new SessionConflictError();
+    if (!item || idx !== session.position) throw new SessionConflictError('This item was already answered.');
+    const items = session.items.map((i) => ({ ...i }));
+    items[idx] = {
+      ...items[idx],
+      state: 'done',
+      response: { text: input.text, choiceId: input.choiceId, answeredAt: input.now.toISOString(), startedAt: input.startedAt.toISOString(), activeMs: Math.max(0, Math.min(TASK_CAP_MS, Math.round(input.activeMs))) },
+    };
+    const nextIndex = nextPendingIndex(items, idx + 1);
+    const iso = input.now.toISOString();
+    const next: SessionRow = { ...session, items, position: nextIndex === -1 ? items.length : nextIndex, status: nextIndex === -1 ? 'grading' : 'active', updatedAt: iso, heartbeatAt: iso, revision: session.revision + 1 };
+    await db.sessions.put(next);
+    return next;
+  });
+}
+
+/** Move an exam to its results step (also used when the learner stops early). */
+export async function closeExamForGrading(sessionId: string, now = new Date()): Promise<SessionRow | undefined> {
+  const db = getDb();
+  return db.transaction('rw', db.sessions, async () => {
+    const s = await db.sessions.get(sessionId);
+    if (!s || s.status !== 'active') return s;
+    const next: SessionRow = { ...s, status: 'grading', updatedAt: now.toISOString(), revision: s.revision + 1 };
+    await db.sessions.put(next);
+    return next;
+  });
+}
+
+export interface ExamGrade {
+  itemKey: string;
+  vocabId: string;
+  taskType: SessionItem['taskType'];
+  answered: boolean;
+  autoCorrect: boolean;
+  correct: boolean;
+  overridden: boolean;
+  response: string | null;
+}
+
+export function gradeExamItem(item: SessionItem, vocab: VocabRow | undefined, extraAccepted: string[]): ExamGrade {
+  const r = item.response;
+  const base = { itemKey: item.key, vocabId: item.vocabId, taskType: item.taskType, response: r?.text ?? r?.choiceId ?? null };
+  if (!r || !vocab) return { ...base, answered: false, autoCorrect: false, correct: false, overridden: false };
+  const auto = item.taskType === 'recognition' ? r.choiceId === item.vocabId : gradeTyped(r.text ?? '', vocab.meanings, extraAccepted).matched;
+  const correct = r.override ? r.override === 'correct' : auto;
+  return { ...base, answered: true, autoCorrect: auto, correct, overridden: !!r.override && (r.override === 'correct') !== auto };
+}
+
+/** Record or clear the learner's correction of an automatically checked exam answer. */
+export async function setExamOverride(sessionId: string, itemKey: string, override: 'correct' | 'incorrect' | null): Promise<SessionRow | undefined> {
+  const db = getDb();
+  return db.transaction('rw', db.sessions, async () => {
+    const s = await db.sessions.get(sessionId);
+    if (!s || s.status !== 'grading') return s;
+    const items = s.items.map((i) => {
+      if (i.key !== itemKey || !i.response || i.eventId) return i;
+      const response = { ...i.response };
+      if (override) response.override = override;
+      else delete response.override;
+      return { ...i, response };
+    });
+    const next = { ...s, items, revision: s.revision + 1 };
+    await db.sessions.put(next);
+    return next;
+  });
+}
+
+/**
+ * Commit an exam: one event per answered item, in one transaction. Command ids
+ * derive from the session and item, so finishing twice cannot double count.
+ */
+export async function finalizeExam(sessionId: string, now = new Date()): Promise<{ session: SessionRow; grades: ExamGrade[] }> {
+  const db = getDb();
+  return db.transaction('rw', [db.events, db.schedules, db.sessions, db.days, db.plans, db.profile, db.settings, db.vocab, db.annotations], async () => {
+    const session = await db.sessions.get(sessionId);
+    if (!session) throw new Error('Session not found.');
+    const [profile, settings, plans] = await Promise.all([db.profile.get('local'), db.settings.get('local'), db.plans.toArray()]);
+    if (!profile || !settings) throw new Error('Profile is not set up.');
+    const vocabIds = [...new Set(session.items.map((i) => i.vocabId))];
+    const vocabRows = (await db.vocab.bulkGet(vocabIds)).filter((v): v is VocabRow => !!v);
+    const vocabById = new Map(vocabRows.map((v) => [v.id, v]));
+    const notes = new Map((await db.annotations.bulkGet(vocabIds)).filter(Boolean).map((a) => [a!.vocabId, a!]));
+    const allVocab = await db.vocab.toArray();
+
+    const working: SessionRow = { ...session, items: session.items.map((i) => ({ ...i })) };
+    const grades: ExamGrade[] = [];
+    for (let idx = 0; idx < working.items.length; idx += 1) {
+      const item = working.items[idx];
+      const vocab = vocabById.get(item.vocabId);
+      const siblings = vocab ? allVocab.filter((o) => o.id !== vocab.id && !o.retired && o.arabic === vocab.arabic).flatMap((o) => o.meanings) : [];
+      const grade = gradeExamItem(item, vocab, [...(notes.get(item.vocabId)?.acceptedAnswers ?? []), ...siblings]);
+      grades.push(grade);
+      if (!grade.answered || item.eventId || !item.response) continue;
+      const commandId = `${session.id}:${item.key}`;
+      const dup = await db.events.where('commandId').equals(commandId).first();
+      if (dup) {
+        item.eventId = dup.id;
+        continue;
+      }
+      const { event } = await recordAttempt(
+        db,
+        {
+          commandId,
+          session: working,
+          item,
+          itemIndex: idx,
+          outcome: grade.correct ? 'correct' : 'incorrect',
+          hintCount: 0,
+          revealed: false,
+          selfRating: 'good',
+          response: item.response.text ?? item.response.choiceId,
+          manualOverride: grade.overridden,
+          confidence: null,
+          startedAt: new Date(item.response.startedAt),
+          happenedAt: new Date(item.response.answeredAt),
+          activeMs: item.response.activeMs,
+          timezone: profile.timezone,
+          settings,
+          vocab,
+        },
+        plans,
+      );
+      item.eventId = event.id;
+    }
+    const iso = now.toISOString();
+    const next: SessionRow = { ...working, status: 'completed', endedAt: iso, updatedAt: iso, revision: session.revision + 1 };
+    await db.sessions.put(next);
+    return { session: next, grades };
+  });
+}
+
+export async function eventsForSession(sessionId: string): Promise<EventRow[]> {
+  const rows = await getDb().events.where('sessionId').equals(sessionId).toArray();
+  return rows.sort((a, b) => a.happenedAt.localeCompare(b.happenedAt));
+}
+
+export function isDexieAbort(err: unknown): boolean {
+  return err instanceof Dexie.DexieError;
+}

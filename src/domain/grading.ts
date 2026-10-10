@@ -1,0 +1,96 @@
+import { foldLatin } from '@/lib/arabic';
+import type { Outcome, Rating, TaskType } from './types';
+
+// Typed-answer checking and the rating policy. The approved gloss is never the
+// only acceptable string: optional parts, slashes and the infinitive "to" are
+// expanded, the learner can add personal accepted answers, and a manual
+// "my answer meant the same" correction is always available before saving.
+
+export function normalizeAnswer(text: string): string {
+  return foldLatin(text)
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function expandParentheses(text: string): string[] {
+  const m = /\(([^()]*)\)/.exec(text);
+  if (!m) return [text];
+  const before = text.slice(0, m.index);
+  const after = text.slice(m.index + m[0].length);
+  const without = expandParentheses(before + after);
+  const withInner = expandParentheses(before + m[1] + after);
+  // "Left (hand)" also reads naturally as "left hand".
+  const spaced = expandParentheses(`${before} ${m[1]} ${after}`);
+  return [...without, ...withInner, ...spaced];
+}
+
+function alternatives(meaning: string): string[] {
+  const out = new Set<string>([meaning]);
+  for (const part of meaning.split('/')) out.add(part);
+  const arrowParts = meaning.split(/→|->/);
+  if (arrowParts.length > 1) {
+    out.add(arrowParts[0]);
+    out.add(arrowParts.join(' '));
+  }
+  const commaParts = meaning.split(',').map((p) => p.trim());
+  if (commaParts.length > 1 && commaParts.every((p) => /^to\s/i.test(p))) commaParts.forEach((p) => out.add(p));
+  return [...out];
+}
+
+export function acceptedAnswers(meanings: string[], extra: string[] = []): Set<string> {
+  const accepted = new Set<string>();
+  for (const meaning of [...meanings, ...extra]) {
+    for (const alt of alternatives(meaning)) {
+      for (const variant of expandParentheses(alt)) {
+        const n = normalizeAnswer(variant);
+        if (!n) continue;
+        accepted.add(n);
+        const stripped = n.replace(/^(to|the|a|an) /, '');
+        if (stripped) accepted.add(stripped);
+      }
+    }
+  }
+  return accepted;
+}
+
+export function gradeTyped(input: string, meanings: string[], extra: string[] = []): { matched: boolean; normalized: string } {
+  const normalized = normalizeAnswer(input);
+  if (!normalized) return { matched: false, normalized };
+  const accepted = acceptedAnswers(meanings, extra);
+  const stripped = normalized.replace(/^(to|the|a|an) /, '');
+  return { matched: accepted.has(normalized) || accepted.has(stripped), normalized };
+}
+
+/** Do two entries share an accepted answer? Used to keep answer choices unambiguous. */
+export function meaningsOverlap(a: string[], b: string[]): boolean {
+  const sa = acceptedAnswers(a);
+  for (const x of acceptedAnswers(b)) if (sa.has(x)) return true;
+  return false;
+}
+
+/** Only retrieval that the learner produced can move a schedule. */
+export function isScoringTask(task: TaskType): boolean {
+  return task === 'flashcard' || task === 'typed' || task === 'production' || task === 'context';
+}
+
+export interface AttemptFacts {
+  taskType: TaskType;
+  outcome: Outcome;
+  hintCount: number;
+  revealed: boolean;
+  selfRating?: Rating | null;
+}
+
+export function isUnaided(a: AttemptFacts): boolean {
+  return a.outcome === 'correct' && a.hintCount === 0 && !a.revealed;
+}
+
+/**
+ * Again = wrong, revealed or hinted. Hard / Good / Easy are available only for
+ * an unaided correct answer, so a wrong answer can never be recorded as Hard.
+ */
+export function resolveRating(a: AttemptFacts): Rating | null {
+  if (!isScoringTask(a.taskType)) return null;
+  if (!isUnaided(a)) return 'again';
+  return a.selfRating && a.selfRating !== 'again' ? a.selfRating : 'good';
+}

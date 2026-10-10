@@ -19,3 +19,15 @@ Five original source files (four PDFs and one JSON pack) were copied and SHA-256
 ## GitHub storage connected
 
 Created private repository https://github.com/randy-schutt1/quran-class-mastery and pushed the safe 37-file planning baseline to main. Private materials/content/reference files are ignored and not tracked. No app build or Claude goal was launched.
+
+## 2026-10-09 22:55 America/New_York — M0 content audit and M1 durable core
+
+Branch `build/local-platform`. Stack decided: Next.js 16.4 static export (App Router, client shell), Dexie 4.4.6 over IndexedDB, ts-fsrs 5.4.2 (FSRS-6, MIT, fuzz off), zod 4, Tailwind 4, Vitest 5 with fake-indexeddb. Node v26.9.0.
+
+Content audit (`npm run audit:content`, details in docs/content-audit.md): 5/5 source hashes match. Pack: 35 lessons, 467 words, 232 examples, no structural errors. Words: 408 pass the automated gloss + letter check, 59 compared by eye on rendered pages (58 agree, 1 discrepancy held back), 36 spelling notes, 0 owner-verified. Examples: 232/232 exact against api.quran.com Uthmani text; 372 of 480 highlighted-word links usable; 212 examples usable for context practice covering 291 words. Missing slot part-1-l08 is an explanatory addendum (PDF pp. 63-70), carried as a reference item.
+
+Built: domain (types, pack parsing/diff, grading, FSRS wrapper with evidence counters, mastery stages, streaks, XP, planner, reports, active timer), storage (schema v1 -> v2 migration), services (atomic answer command, exam flow, sessions/ownership, plans, content import/edit/verify, backup/inspect/restore/merge/snapshot/reset, library, logs).
+
+Checks: `npx vitest run` -> 5 files, 100 tests passed. `npx tsc --noEmit` clean. No UI yet. No private file tracked (checked `git ls-files`).
+
+Next: app shell and screens (M1 UI, M2-M4), then PWA/offline and browser tests (M5).
