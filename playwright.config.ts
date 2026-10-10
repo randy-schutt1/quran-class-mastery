@@ -7,6 +7,11 @@ import { defineConfig, devices } from '@playwright/test';
 
 const PORT = Number(process.env.E2E_PORT ?? 3046);
 
+// Set E2E_BASE_URL to run the same tests against a deployed copy instead, for
+// example after a Vercel deploy. Everything the tests write stays in the test
+// browser's own storage; nothing is sent to the host.
+const HOSTED = process.env.E2E_BASE_URL;
+
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: false,
@@ -17,18 +22,20 @@ export default defineConfig({
   reporter: [['list']],
   outputDir: 'test-results',
   use: {
-    baseURL: `http://localhost:${PORT}`,
+    baseURL: HOSTED ?? `http://localhost:${PORT}`,
     trace: 'retain-on-failure',
     serviceWorkers: 'allow',
     timezoneId: 'America/New_York',
     locale: 'en-US',
   },
-  webServer: {
-    command: `node scripts/serve.mjs --port ${PORT}`,
-    url: `http://localhost:${PORT}/health.json`,
-    reuseExistingServer: !process.env.CI,
-    timeout: 30_000,
-  },
+  webServer: HOSTED
+    ? undefined
+    : {
+        command: `node scripts/serve.mjs --port ${PORT}`,
+        url: `http://localhost:${PORT}/health.json`,
+        reuseExistingServer: !process.env.CI,
+        timeout: 30_000,
+      },
   projects: [
     { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
     { name: 'phone-chromium', use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } }, testMatch: /(core|layout|offline)\.spec\.ts/ },

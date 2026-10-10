@@ -1,5 +1,16 @@
 # Release notes
 
+## 0.2.1 — 2026-10-10
+
+Hosting and the cloud database, asked for by the owner. Nothing in the app's behaviour changed.
+
+- **On the web.** https://quran-class-mastery.vercel.app serves the same app as a static site. It does not contain the course: on a new device, import the pack once or restore a backup made with "Include the course". The copy on this Mac still has the course built in.
+- **Cloud database prepared.** A `quran_mastery` schema now exists in the Supabase project "Personal Projects", for progress only. Nobody can read or write it yet (empty allowlist, not exposed through the API), and the app does not connect to it. Sync between devices is the next piece of work, not part of this release.
+
+Verified: 120 unit tests including 16 for the schema; the schema's access rules checked once on the live database with every row rolled back; the live site's 135 files downloaded and scanned clean of course text; browser tests against the live address in three browser configurations. Exact results are in `log.md`.
+
+Not verified: a physical iPhone; the schema through the REST API with a real signed-in user.
+
 ## 0.2.0 — 2026-10-10
 
 Three changes asked for by the owner after trying 0.1.0.

@@ -5,16 +5,16 @@ Nothing here blocked the local build. Each item is something only you can decide
 | # | Decision | What is ready | What happens if you say yes | Current state |
 |---|---|---|---|---|
 | 1 | **Merge `build/local-platform` into `main`** | Branch pushed; all checks listed in the morning report | I open a pull request and merge it, or you merge it yourself | Waiting. `main` holds the planning baseline only |
-| 2 | **How to reach the app from your phone, and whether the hosted copy carries the course** | `vercel.json` with security headers and `noindex`; `.vercelignore`; `npm run build:public` | The app is published at an https address, with or without the course built in (your choice below) | Not deployed. See the options below |
-| 3 | **Test on the physical iPhone** | Checklist below | You confirm or report what breaks | Not done; cannot be done without the device and an https address |
+| 2 | **Whether the hosted copy carries the course** | Hosted at https://quran-class-mastery.vercel.app **without** the course (option A below), deployed 2026-10-10 at your request | Options B or B2 below would put the course text on the host | Deployed without the course. On the phone, import the pack once or restore a backup that includes the course. Say so if you want option B instead |
+| 3 | **Test on the physical iPhone** | Checklist below; the https address now exists | You confirm or report what breaks | Not done; needs the device |
 | 4 | **Wire into the Forge Portal** | `docs/forge/forge-portal-entry.snippet.txt` and `docs/forge/forge-card.snippet.txt`; port 3036 is unused there | The card launches `./start.sh` | Not applied. The portal repository is on branch `codex/forge-resource-os` with five uncommitted files, and its launcher is tied to live daemons, so I left it alone |
 | 5 | **Review held-back and noted content** | Owner tools → Review, with evidence per record | Each decision is stored with your note; corrections create a new revision | 1 word held back, 36 spelling notes, 108 ayah links held back |
 | 7 | **Put the course text in the private GitHub repository** | Nothing needed; one commit | A fresh clone would build with the course, and any build from GitHub would contain it | Not done. You asked for no import step, which the local build now gives you. Committing the text is a separate, hard-to-undo step, and the project rules you wrote said to keep it out of GitHub, so I left it for you to decide |
-| 6 | **Cloud sync** | `supabase/migrations/20261010000000_quran_mastery_progress.sql` and `supabase/README.md` | A further build: sign-in, outbox, merge, two-device test. The SQL must first be run on a local or branch database | Not built. The SQL has never been executed |
+| 6 | **Cloud sync** | Schema `quran_mastery` applied to the Supabase project "Personal Projects" on 2026-10-10 at your request, tested locally and on the live database; see `supabase/README.md` | A further build: sign-in, outbox, merge, two-device test. Needs your choice of sign-in method | Database side ready and locked (empty allowlist, not exposed through the API). App side not built; the app still sends nothing |
 
 ## Item 2: options for the phone
 
-Since 0.2.0 the course is built into the app on this Mac. A hosted copy can go either way:
+Since 0.2.0 the course is built into the app on this Mac. **Option A is what is deployed.** A hosted copy can go either way:
 
 | Option | Effort | Trade-off |
 |---|---|---|
@@ -45,4 +45,4 @@ Whichever you choose, the app shell is not the security boundary for your data; 
 
 ## Already authorised and done
 
-Local build, dependency installs, tests, source copies, private GitHub storage of code and documentation.
+Local build, dependency installs, tests, source copies, private GitHub storage of code and documentation. On 2026-10-10: publication to Vercel (without the course) and the `quran_mastery` schema in Supabase.

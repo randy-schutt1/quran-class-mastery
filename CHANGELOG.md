@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 — 2026-10-10
+
+- Published at https://quran-class-mastery.vercel.app as a static build without the course text.
+- Cloud schema `quran_mastery` applied to the Supabase project "Personal Projects". The app does not use it yet.
+- The schema is now tested on every run against an in-process Postgres (16 tests). Its allowlist function no longer runs with its owner's rights.
+- New scripts: `npm run deploy`, `npm run scan:hosted`, `npm run e2e:hosted`.
+- Browser tests: a wait that did not actually wait for the offline shell is fixed; it only showed against a real network.
+
 ## 0.2.0 — 2026-10-10
 
 - Flashcards are two-sided cards that turn over and back.

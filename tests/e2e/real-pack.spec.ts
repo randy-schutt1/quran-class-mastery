@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { count, finishSession, flipCard, readNewWords, rows, shot } from './helpers';
+import { count, finishSession, flipCard, readNewWords, rows, shot, waitForShell } from './helpers';
 
 // Walkthrough with the owner's real course, which the local build carries
 // built in. It is skipped wherever the build has no course (a clean clone, CI,
@@ -178,7 +178,7 @@ test('real course: reference PDFs are in the Library without being added by hand
   await expect(page.locator('iframe')).toHaveAttribute('src', /^blob:.*#page=19$/);
 
   // Offline with the real course.
-  await page.waitForFunction(async () => !!(await navigator.serviceWorker.getRegistration())?.active && !!navigator.serviceWorker.controller, undefined, { timeout: 30_000 });
+  await waitForShell(page);
   await context.setOffline(true);
   await page.goto('/');
   await expect(page.getByText('Offline. Study still works and saves on this device.')).toBeVisible();

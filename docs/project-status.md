@@ -2,7 +2,7 @@
 
 Last updated: 2026-10-10 (America/New_York).
 
-**Phase:** local release 0.2.0 complete (flip cards, growing ayah section, course built in). **Status:** running at http://localhost:3036; waiting on owner decisions for anything outside this Mac.
+**Phase:** 0.2.1: hosted and continuing development. **Status:** running at http://localhost:3036 (with the course) and published at https://quran-class-mastery.vercel.app (without the course). Cloud schema applied; sync not built.
 
 ## Milestones
 
@@ -22,13 +22,14 @@ All P0 (FR01–FR14) and P1 (FR15–FR21) requirements, traced in [requirements-
 
 ## Open
 
-- Physical iPhone test (needs the device and an https address).
-- Hosting choice.
+- Physical iPhone test (needs the device; the https address now exists).
+- Getting the course onto the phone: import the pack once, or restore a backup that includes it. A private course download after sign-in would remove this step.
+- Cloud sync: database side applied and locked; sign-in, outbox, merge and a two-device test are not built.
+- Vercel is not connected to GitHub; deploys are run from this Mac with `npm run deploy`.
 - Forge Portal wiring (snippets ready; portal repository busy on another branch).
 - Owner review of 1 held-back word, 36 spelling notes, 108 ayah links.
 - Merge of `build/local-platform` into `main`.
-- Whether a hosted copy carries the course, and whether the course text goes into GitHub (approval queue items 2 and 7).
-- Cloud sync: not built; schema drafted and unexecuted.
+- Whether the course text goes into GitHub (approval queue item 7).
 
 ## Blockers
 
@@ -36,10 +37,10 @@ None for local use.
 
 ## Next action
 
-Owner: open http://localhost:3036 (the course is already in it), study one session, make a backup, then work through [approval-queue.md](approval-queue.md).
+Owner: open https://quran-class-mastery.vercel.app in Safari on the iPhone and follow the checklist in [approval-queue.md](approval-queue.md) item 3. Then choose the sign-in method for sync.
 
 ## Resume notes for an agent
 
-Read `log.md` (latest entry), this file and `git status`. The app's own data is in the browser, not the repository; do not reset or reseed a real profile. Re-run `npm run check` and `npx playwright test` before changing behaviour.
+Read `log.md` (latest entry), this file and `git status`. The app's own data is in the browser, not the repository; do not reset or reseed a real profile. Re-run `npm run check` and `npx playwright test` before changing behaviour. After a deploy run `npm run scan:hosted` and `npm run e2e:hosted`. The schema tests in `tests/unit/cloud-schema.test.ts` must pass before any migration is applied; how to apply one is in `supabase/README.md`.
 
 GitHub: https://github.com/randy-schutt1/quran-class-mastery (private), branch `build/local-platform`.

@@ -1,19 +1,11 @@
-import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { count, finishSession, flipCard, readNewWords, setUp, shot } from './helpers';
+import { count, finishSession, flipCard, readNewWords, setUp, shot, waitForShell } from './helpers';
 
 // Runs against the production build on localhost, which browsers treat as a
-// secure context, so the real service worker is registered and used.
-
-async function waitForShell(page: Page): Promise<void> {
-  await page.waitForFunction(async () => {
-    if (!('serviceWorker' in navigator)) return false;
-    const reg = await navigator.serviceWorker.getRegistration();
-    return !!reg?.active && !!navigator.serviceWorker.controller;
-  }, undefined, { timeout: 30_000 });
-}
+// secure context, so the real service worker is registered and used. With
+// E2E_BASE_URL set it runs against a deployed copy instead.
 
 test('the installed shell and the imported course work with no network, across reloads and a restart', async ({ page, context }, info) => {
   await setUp(page);
@@ -88,6 +80,7 @@ test('the installed shell and the imported course work with no network, across r
 });
 
 test('a shell update during a session waits for the learner and keeps every answer', async ({ page }, info) => {
+  test.skip(!!process.env.E2E_BASE_URL, 'Publishes a new shell by rewriting the served sw.js, which only works against the local build.');
   const swPath = join(process.cwd(), 'out', 'sw.js');
   const original = readFileSync(swPath, 'utf8');
   try {

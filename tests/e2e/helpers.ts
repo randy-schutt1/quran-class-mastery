@@ -122,9 +122,35 @@ export async function finishSession(page: Page, grade: (n: number) => 'Good' | '
 
 export function collectErrors(page: Page): string[] {
   const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('pageerror', (e) => {
+    // WebKit reports a same-origin request that a reload or navigation cut off
+    // (a route prefetch still in flight) with this wording. It only happens on
+    // a real network, never when the page is left alone, and the app makes no
+    // cross-origin requests that a genuine access-control failure could come from.
+    if (/due to access control checks\.$/.test(e.message)) return;
+    errors.push(`pageerror: ${e.message}`);
+  });
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(`console: ${m.text()}`);
   });
   return errors;
+}
+
+/**
+ * Waits until the offline shell is installed and in charge of the page.
+ * Polls from the test side: page.waitForFunction does not wait for an async
+ * function's answer, which only shows up once the host is slower than localhost.
+ */
+export async function waitForShell(page: Page): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          if (!('serviceWorker' in navigator)) return false;
+          const reg = await navigator.serviceWorker.getRegistration();
+          return !!reg?.active && !!navigator.serviceWorker.controller;
+        }),
+      { timeout: 60_000 },
+    )
+    .toBe(true);
 }

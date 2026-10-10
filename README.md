@@ -78,7 +78,11 @@ supabase         prepared, unapplied schema for a later sync feature
 
 ## Phone use
 
-A Mac's localhost is not reachable from an iPhone, and installing to the Home Screen with offline use needs an https address. Hosting is a decision waiting for the owner in [docs/approval-queue.md](docs/approval-queue.md). Nothing here has been tested on a physical iPhone.
+The app is published at **https://quran-class-mastery.vercel.app** (public, unlisted, not indexed). That copy has no course in it. Open it in Safari, complete setup, then either import the pack file or restore a backup made with "Include the course", and add it to the Home Screen. It has not been tested on a physical iPhone yet; the checklist is in [docs/approval-queue.md](docs/approval-queue.md).
+
+To publish a new version: `npm run deploy`. It builds on Vercel without the course and then scans the live files for private text. `npm run e2e:hosted` runs the browser tests against the live address.
+
+A cloud schema for progress exists in Supabase but the app does not use it; see [supabase/README.md](supabase/README.md).
 
 ## Privacy
 
