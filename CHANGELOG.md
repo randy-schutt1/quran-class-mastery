@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.6.0 — 2026-10-10 (not yet published)
+## 0.6.1 — 2026-10-10
+
+- Fixed, on the hosted site only: with the connection dropped, no tab and no session would open from a copy that was already open. Vercel builds with a deployment id, which stops the router fetching screens ahead of time when the export is served as plain files. `scripts/build-app.mjs` now builds without it, and fails the build if the export carries no build id. Found by `npm run e2e:hosted` right after 0.6.0 was published; local builds were never affected.
+- `vercel.json`: the entry that kept Vercel from building the `load-from-server` branch is removed.
+
+## 0.6.0 — 2026-10-10
 
 By the owner's decision: every opening loads from the server.
 

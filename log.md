@@ -224,3 +224,19 @@ Not done: not merged. Merging into `main` publishes the hosted site, and that wa
 
 Next: the owner decides. To keep the offline shell instead, close the pull request; the decision log says what to restore.
 
+## 2026-10-10 16:25 America/New_York — 0.6.0 merged and published; a fault found on the live site
+
+Owner: "merge and publish all three, leave hifdh, add step 3". [Pull request 3](https://github.com/randy-schutt1/quran-class-mastery/pull/3) merged with a merge commit (`2930621`). Vercel built production from `main`; the new build answered at the live address about 30 seconds later.
+
+Checked on the live site: the page is served `max-age=0, must-revalidate`; `/version.json` and `/build-info.json` `no-store`; `/sw.js` `no-cache`, and it is the short worker that only retires the old shell. `npm run scan:hosted`: 139 of 139 files, the course, links file and Qur'an text byte-for-byte the tracked files, clean.
+
+`npm run e2e:hosted`: 33 passed, 5 skipped, **3 failed** — the same test in all three configurations: with the network off, the Path tab did not open. A probe of the live site showed that no tab and no session opened once the network was off, although all of them had on a local build. So 0.6.0's notice "Keep the app open: study still works" was true only for a session already on screen.
+
+Cause, found by comparing what the two builds fetch: Vercel sets `NEXT_DEPLOYMENT_ID` during its build. With it, the files the router fetches ahead of time carry no build id, the router gets no vouching header from a static host, and it fetches only each route's outline, never the screen. Reproduced locally by building with the variable set: same files, same failure in WebKit and Chromium.
+
+## 2026-10-10 16:40 America/New_York — 0.6.1: the hosted build fetches screens ahead again (branch fix/prefetch-on-vercel)
+
+`scripts/build-app.mjs` removes `NEXT_DEPLOYMENT_ID` from the environment it gives `next build`, and stops the build if `out/__next._tree.txt` has no build id. `vercel.json` loses the entry that kept the earlier branch from being built.
+
+Checked before merging: built locally with `NEXT_DEPLOYMENT_ID` set, as on Vercel — the export has its build id, no address carries `?dpl=`, and with the network off the Path, Words and Today tabs and "Start today" all open in WebKit and in Chromium. `npm run check` passes.
+
