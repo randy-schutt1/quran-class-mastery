@@ -22,6 +22,7 @@ All P0 (FR01–FR14) and P1 (FR15–FR21) requirements, traced in [requirements-
 
 ## Open
 
+- Ayahs from the whole Qur'an: the text and a word-by-word grammar file are in `quran/` on branch `feature/quran-ayah-links` (see `quran/README.md`). Linking them to the course words has not started.
 - Physical iPhone test (needs the device; the https address now exists).
 - Owner: turn sync on on the Mac, paste the code on the phone.
 - Forge Portal wiring (snippets ready; portal repository busy on another branch).

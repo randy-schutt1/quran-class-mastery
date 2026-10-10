@@ -127,3 +127,13 @@ Correction to earlier entries: Vercel is connected to GitHub. Linking the projec
 The time on the previous entry (13:40) was wrong; it was written at about 12:05.
 
 Local checkout is now on `main`. The app at http://localhost:3036 is unchanged.
+
+## 2026-10-10 12:45 America/New_York — Qur'an text and grammar file added (branch feature/quran-ayah-links)
+
+Owner: "Let's add a quran to the folder" so that ayahs from the whole Qur'an can be linked to course words, then "download the standard text and root file."
+
+Downloaded, as data only, into `quran/`: Tanzil's Uthmani text v1.1 (1,396,684 bytes, 6,236 ayahs, CC BY 3.0, verbatim only) and the word-by-word grammar file from github.com/mustafa0x/quran-morphology at commit 8f38b39 (6,322,866 bytes; a fork of the Quranic Arabic Corpus v0.4; the fork states no licence, the corpus is GPL). Checksums and sources are in `quran/sources.json`; `tests/unit/quran-sources.test.ts` fails if either file changes.
+
+Checked on arrival: Tanzil's text and quran.com's `text_uthmani` are identical in 6,124 ayahs and differ in the other 112 only by where the opening basmala sits; the grammar file covers all 6,236 ayahs with 77,429 words; word counts agree with the text except at the 112 basmala openings and four ayahs that differ by one word. A first rough count, ignoring vowel marks: 337 of 467 course entries are spelled like a dictionary form in the grammar file, 52 like a word in the text, 78 neither. That overstates what can be linked safely.
+
+Not done: nothing is linked, nothing in the app uses these files, and they are not in the build or on the hosted site. The scanner now accepts ayah text under `quran/`. Not merged, so nothing was published.

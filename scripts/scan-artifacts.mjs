@@ -31,6 +31,10 @@ const FORBIDDEN_PATH = /(^|\/)(private-(materials|content|reference)|work|eviden
 // its tracked source in the repository.
 const BUNDLED_COURSE = /(^|\/)course\/(pack|manifest)\.json$/;
 const TRACKED_COURSE = 'course/pack.json';
+// Reference copies of the Qur'an text and its grammar (quran/README.md). They
+// are meant to hold ayah text, so the course-text check does not apply to them;
+// forbidden file types and credentials are still checked.
+const QURAN_REFERENCE = /^quran\//;
 const TEXT_EXT = new Set(['.html', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.css', '.json', '.txt', '.md', '.webmanifest', '.svg', '.map', '.sh', '.yml', '.yaml', '.sql', '.toml', '']);
 const SECRET_PATTERNS = [
   ['private key block', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
@@ -95,7 +99,7 @@ for (const file of files) {
   const text = readFileSync(file, 'utf8');
   scannedText += 1;
   let hits = 0;
-  for (const fp of unique) if (text.includes(fp)) hits += 1;
+  if (!(target === '--git' && QURAN_REFERENCE.test(rel))) for (const fp of unique) if (text.includes(fp)) hits += 1;
   if (hits > 0) findings.push({ file: rel, problem: `${hits} string(s) from the course pack` });
   for (const [name, re] of SECRET_PATTERNS) if (re.test(text)) findings.push({ file: rel, problem: `looks like a ${name}` });
 }
