@@ -12,7 +12,7 @@
 
 **A correction to the course's own examples.** The same check showed that 15 of the example links that came with the course pack mark a different word (for example "to promise" on a word meaning "lentils"). Nine were being used in practice. They are now held back and listed in Owner tools → Review; nothing was deleted or changed.
 
-Not published yet: this is on the branch `feature/quran-ayah-links`. Merging it into `main` publishes it.
+Published 2026-10-10 by merging into `main`. A device that already has the app shows "An app update is ready"; after updating, the built-in course is replaced by version 2026.10.10-1 on the next launch.
 
 ## 0.4.0 — 2026-10-10 — sync between devices
 
