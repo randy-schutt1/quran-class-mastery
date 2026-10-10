@@ -305,7 +305,6 @@ function checkExample(e) {
 
 // ---------- 6. Run ----------
 for (const n of [...new Set(examples.map((e) => e.surahNumber))].sort((a, b) => a - b)) {
-  // eslint-disable-next-line no-await-in-loop
   await loadChapter(n);
 }
 

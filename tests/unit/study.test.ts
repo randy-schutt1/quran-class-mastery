@@ -102,7 +102,7 @@ describe('answer command', () => {
     s = (await submitAnswer(answer(s, { outcome: 'correct', selfRating: 'easy' }))).session;
     s = (await submitAnswer(answer(s, { outcome: 'correct', hintCount: 1, selfRating: 'easy' }))).session;
     s = (await submitAnswer(answer(s, { outcome: 'revealed', revealed: true, selfRating: 'good' }))).session;
-    s = (await submitAnswer(answer(s, { outcome: 'incorrect', selfRating: 'hard' }))).session;
+    await submitAnswer(answer(s, { outcome: 'incorrect', selfRating: 'hard' }));
     const events = (await db.events.toArray()).sort((a, b) => words.indexOf(a.vocabId) - words.indexOf(b.vocabId));
     expect(events.map((e) => [e.outcome, e.rating, e.unaided, e.hintCount, e.revealed])).toEqual([
       ['correct', 'easy', true, 0, false],
@@ -238,6 +238,7 @@ describe('dates, goals and plan changes', () => {
   it('stamps each event with the study date and timezone at the time it happened', async () => {
     const words = (await course()).vocab.slice(0, 2).map((v) => v.id);
     let s = await open(flashItems(words), at('2026-10-09', '23:58:00'));
+    expect(s.status).toBe('active');
     // 23:59:50 local on Oct 9, then 00:00:20 on Oct 10.
     s = (await submitAnswer(answer(s, { now: at('2026-10-09', '23:59:50'), startedAt: at('2026-10-09', '23:59:45'), activeMs: 5000 }))).session;
     const r = await submitAnswer(answer(s, { now: at('2026-10-10', '00:00:20'), startedAt: at('2026-10-09', '23:59:50'), activeMs: 30_000 }));
@@ -415,6 +416,7 @@ describe('session planning', () => {
       { key: 'a', cardId: `${v.id}|recall`, vocabId: v.id, skill: 'recall', taskType: 'flashcard', reason: 'due', state: 'pending' },
     ], at('2026-09-01'));
     s = (await submitAnswer(answer(s, { now: at('2026-09-01', '12:01:00') }))).session;
+    expect(s.status).toBe('completed');
     const s2 = await open([{ key: 'b', cardId: `${v.id}|context`, vocabId: v.id, skill: 'context', taskType: 'context', reason: 'due', state: 'pending', exampleId: c.examples[0].id, segmentIndex: 0 }], at('2026-09-02'));
     await submitAnswer(answer(s2, { now: at('2026-09-02', '12:01:00') }));
     const plan = buildDailyPlan(await base({ profile: testProfile({ enabledSkills: ['recall', 'context'] }), schedules: await db.schedules.toArray() }));

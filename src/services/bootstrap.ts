@@ -13,8 +13,9 @@ export function defaultProfile(now: Date, tz = deviceTimeZone()): ProfileRow {
   return { id: 'local', createdAt: now.toISOString(), locale: 'en', timezone: tz, readingComfort: 'slow', enabledSkills: ['recall', 'context'], onboardedAt: null, unlocks: [] };
 }
 
+/** Upper bound only: reviews are always planned first, and a backlog holds new words back. */
 export function defaultNewPerDay(minutes: number): number {
-  return Math.max(2, Math.min(20, Math.round(minutes / 2)));
+  return Math.max(3, Math.min(20, Math.round(minutes * 0.8)));
 }
 
 export function defaultPlan(now: Date, tz: string, minutes = DEFAULT_DAILY_MINUTES): PlanRow {

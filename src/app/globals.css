@@ -1,0 +1,174 @@
+@import "tailwindcss";
+
+/* Design tokens. One place for colour, type and spacing decisions.
+   Warm ivory paper, charcoal ink, a restrained emerald for action and state,
+   gold only for earned milestones. */
+:root {
+  --paper: #f7f3ea;
+  --surface: #fffdf7;
+  --surface-2: #efe9db;
+  --ink: #23282b;
+  --ink-soft: #586059;
+  --line: #ddd5c3;
+  --emerald: #17604a;
+  --emerald-strong: #0e4636;
+  --emerald-wash: #dcebe3;
+  --on-emerald: #fffdf7;
+  --gold: #8f6a12;
+  --gold-wash: #f3e7c4;
+  --danger: #9c3b2e;
+  --danger-wash: #f4dfd9;
+  --focus: #0e4636;
+  --arabic-scale: 1;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #121716;
+    --surface: #1a2120;
+    --surface-2: #232c2a;
+    --ink: #eae6db;
+    --ink-soft: #a9b1aa;
+    --line: #313c39;
+    --emerald: #63c2a1;
+    --emerald-strong: #8ad6ba;
+    --emerald-wash: #1f3a32;
+    --on-emerald: #0c1513;
+    --gold: #d8b25a;
+    --gold-wash: #3a3220;
+    --danger: #e59484;
+    --danger-wash: #3b2420;
+    --focus: #8ad6ba;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --paper: #121716;
+  --surface: #1a2120;
+  --surface-2: #232c2a;
+  --ink: #eae6db;
+  --ink-soft: #a9b1aa;
+  --line: #313c39;
+  --emerald: #63c2a1;
+  --emerald-strong: #8ad6ba;
+  --emerald-wash: #1f3a32;
+  --on-emerald: #0c1513;
+  --gold: #d8b25a;
+  --gold-wash: #3a3220;
+  --danger: #e59484;
+  --danger-wash: #3b2420;
+  --focus: #8ad6ba;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-line: var(--line);
+  --color-emerald: var(--emerald);
+  --color-emerald-strong: var(--emerald-strong);
+  --color-emerald-wash: var(--emerald-wash);
+  --color-on-emerald: var(--on-emerald);
+  --color-gold: var(--gold);
+  --color-gold-wash: var(--gold-wash);
+  --color-danger: var(--danger);
+  --color-danger-wash: var(--danger-wash);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-arabic: "Scheherazade New", "Geeza Pro", "Noto Naskh Arabic", "Times New Roman", serif;
+  --radius-card: 14px;
+  --radius-control: 10px;
+}
+
+html {
+  background: var(--paper);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  min-height: 100dvh;
+  overflow-x: hidden;
+}
+
+h1, h2, h3 {
+  letter-spacing: -0.012em;
+  line-height: 1.2;
+}
+
+/* Arabic is always right-to-left, in the locally served Arabic face, and
+   sized from one learner-controlled scale. */
+.arabic {
+  font-family: var(--font-arabic);
+  direction: rtl;
+  unicode-bidi: isolate;
+  line-height: 1.9;
+  font-feature-settings: "kern", "liga", "calt";
+}
+.arabic-word { font-size: calc(2.6rem * var(--arabic-scale)); line-height: 1.7; }
+.arabic-prompt { font-size: calc(3.6rem * var(--arabic-scale)); line-height: 1.6; }
+.arabic-row { font-size: calc(1.55rem * var(--arabic-scale)); line-height: 1.7; }
+.arabic-ayah { font-size: calc(1.85rem * var(--arabic-scale)); line-height: 2.15; }
+
+@media (max-width: 380px) {
+  .arabic-prompt { font-size: calc(3rem * var(--arabic-scale)); }
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+button, [role="button"], a, summary, select, input, label {
+  -webkit-tap-highlight-color: transparent;
+}
+
+dialog {
+  color: var(--ink);
+}
+dialog::backdrop {
+  background: rgb(18 23 22 / 0.5);
+}
+
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.safe-top { padding-top: env(safe-area-inset-top, 0px); }
+
+/* The page thread on the Path: a single quiet line the lessons hang from. */
+.thread {
+  background: linear-gradient(var(--line), var(--line)) no-repeat 21px 0 / 2px 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+:root[data-motion="off"] *, :root[data-motion="off"] *::before, :root[data-motion="off"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+@keyframes settle {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.settle { animation: settle 180ms ease-out both; }
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff; color: #000; }
+  main { max-width: none !important; padding: 0 !important; }
+  .print-plain { border: 0 !important; box-shadow: none !important; background: transparent !important; }
+}

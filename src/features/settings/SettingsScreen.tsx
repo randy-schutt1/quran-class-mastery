@@ -1,0 +1,205 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { WordArabic } from '@/components/arabic';
+import { Field, inputClass, LinkButton, Loading, Notice, PageTitle, Panel, Segmented, Toggle } from '@/components/ui';
+import { isVocabEligible } from '@/domain/content';
+import { ALGORITHM } from '@/domain/scheduler';
+import type { ProfileRow, SettingsRow, Skill } from '@/domain/types';
+import { APP_VERSION } from '@/services/backup';
+import { logError } from '@/services/logs';
+import { saveProfile, saveSettings } from '@/services/plans';
+import { describeStorageError } from '@/storage/db';
+import { useStudyData } from '../data';
+import { timeZoneOptions } from '../welcome/WelcomeScreen';
+import { DataPanel } from './DataPanel';
+
+export function SettingsScreen() {
+  const { data } = useStudyData();
+  const [error, setError] = useState<string | null>(null);
+  const zones = useMemo(() => timeZoneOptions(data?.profile.timezone ?? 'UTC'), [data?.profile.timezone]);
+  if (!data) return <Loading />;
+  const st = data.settings;
+  const sample = data.vocab.find(isVocabEligible);
+
+  const set = (patch: Partial<SettingsRow>) => {
+    setError(null);
+    saveSettings(patch).catch((err) => {
+      void logError('settings.save', err);
+      setError(describeStorageError(err));
+    });
+  };
+  const setProfile = (patch: Partial<Pick<ProfileRow, 'timezone' | 'readingComfort' | 'enabledSkills'>>) => {
+    setError(null);
+    saveProfile(patch).catch((err) => {
+      void logError('profile.save', err);
+      setError((err as Error).message);
+    });
+  };
+  const toggleSkill = (skill: Skill, on: boolean) => setProfile({ enabledSkills: on ? [...data.profile.enabledSkills, skill] : data.profile.enabledSkills.filter((x) => x !== skill) });
+
+  return (
+    <div>
+      <PageTitle title="Settings" lead="Changes are saved as you make them." />
+      {error ? (
+        <Notice tone="error" className="mb-4" title="That change was not saved">
+          {error}
+        </Notice>
+      ) : null}
+
+      <div className="space-y-4">
+        <Panel aria-labelledby="s-display">
+          <h2 id="s-display" className="mb-3 text-lg font-semibold">Display</h2>
+          <Segmented legend="Theme" value={st.theme} onChange={(theme) => set({ theme })} options={[{ value: 'system', label: 'Match device' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
+          <div className="mt-4">
+            <Field label={`Arabic size: ${Math.round(st.arabicScale * 100)}%`}>
+              {({ id }) => <input id={id} type="range" min={0.8} max={1.8} step={0.05} value={st.arabicScale} onChange={(e) => set({ arabicScale: Number(e.target.value) })} className="h-11 w-full accent-[var(--emerald)]" />}
+            </Field>
+            {sample ? (
+              <div className="mt-1 rounded-[var(--radius-control)] bg-surface-2 py-2 text-center" aria-label="Sample at the chosen size">
+                <WordArabic text={sample.arabic} size="word" hideMarks={st.diacritics === 'hide-on-prompts'} />
+              </div>
+            ) : (
+              <p className="text-sm text-ink-soft">A sample appears here once a course is installed.</p>
+            )}
+          </div>
+          <div className="mt-4">
+            <Segmented
+              legend="Vowel marks on word prompts"
+              value={st.diacritics}
+              onChange={(diacritics) => set({ diacritics })}
+              columns={1}
+              options={[
+                { value: 'full', label: 'Show all marks', hint: 'Words appear exactly as stored.' },
+                { value: 'hide-on-prompts', label: 'Hide marks until the answer', hint: 'Harder practice. Applies to course words on prompts only; the full spelling returns with the answer.' },
+              ]}
+            />
+            <p className="mt-1 text-sm text-ink-soft">Ayah text is never altered by this or any setting.</p>
+          </div>
+          <div className="mt-2 divide-y divide-line">
+            <Toggle label="Show my transliteration with answers" hint="The pack has none and the app generates none. This shows the transliteration you type on a word’s page." checked={st.showTransliteration} onChange={(showTransliteration) => set({ showTransliteration })} />
+            <Toggle label="Celebrations and motion" hint="Milestone notices and small transitions. Off removes both. Your records are identical either way." checked={st.celebrations} onChange={(celebrations) => set({ celebrations })} />
+            <Toggle label="Show points" hint="Points reward effort only and never affect mastery or scheduling." checked={st.showXp} onChange={(showXp) => set({ showXp })} />
+          </div>
+        </Panel>
+
+        <Panel aria-labelledby="s-study">
+          <h2 id="s-study" className="mb-1 text-lg font-semibold">Study</h2>
+          <div className="divide-y divide-line">
+            <Toggle label="Recognise words inside ayahs" hint="Adds a context card for words you have recalled after a gap, where a usable example exists." checked={data.profile.enabledSkills.includes('context')} onChange={(on) => toggleSkill('context', on)} />
+            <Toggle label="Produce the Arabic from the meaning" hint="Adds a harder, self-graded card for words you have recalled after a gap." checked={data.profile.enabledSkills.includes('produce')} onChange={(on) => toggleSkill('produce', on)} />
+            <Toggle label="Offer hints" hint="An answer given after a hint is saved as assisted and never as unaided recall. Exams never show hints." checked={st.hintsEnabled} onChange={(hintsEnabled) => set({ hintsEnabled })} />
+          </div>
+          <p className="py-2 text-sm text-ink-soft">Recalling the meaning of an Arabic word is always on.</p>
+          <div className="mt-2 grid gap-4 sm:grid-cols-2">
+            <Segmented legend="Reading comfort" value={data.profile.readingComfort} onChange={(readingComfort) => setProfile({ readingComfort })} columns={1} options={[{ value: 'new', label: 'New to the script', hint: 'Adds a multiple-choice step before first recall.' }, { value: 'slow', label: 'Read slowly' }, { value: 'comfortable', label: 'Read comfortably' }]} />
+            <div className="space-y-4">
+              <Field label="New words per lesson step" hint="How many words a lesson introduces at once (3 to 7).">
+                {({ id, describedBy }) => (
+                  <select id={id} aria-describedby={describedBy} className={inputClass} value={st.batchSize} onChange={(e) => set({ batchSize: Number(e.target.value) })}>
+                    {[3, 4, 5, 6, 7].map((n) => (
+                      <option key={n} value={n}>{n}</option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+              <Field label="Pause the clock after" hint="Study time stops counting after this long without a tap or key.">
+                {({ id, describedBy }) => (
+                  <select id={id} aria-describedby={describedBy} className={inputClass} value={st.idleSeconds} onChange={(e) => set({ idleSeconds: Number(e.target.value) })}>
+                    {[30, 60, 90, 120, 300].map((n) => (
+                      <option key={n} value={n}>{n < 120 ? `${n} seconds` : `${n / 60} minutes`}</option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+            </div>
+          </div>
+        </Panel>
+
+        <Panel aria-labelledby="s-schedule">
+          <h2 id="s-schedule" className="mb-1 text-lg font-semibold">Scheduling</h2>
+          <p className="text-sm text-ink-soft">Reviews are scheduled by {ALGORITHM} with its standard starting parameters. It has not been fitted to your history; that needs far more data than a new learner has.</p>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+            <Field label="Target recall at review time" hint="Higher means more frequent reviews. 90% is a common starting point, not a promise of results.">
+              {({ id, describedBy }) => (
+                <select id={id} aria-describedby={describedBy} className={inputClass} value={st.retentionTarget} onChange={(e) => set({ retentionTarget: Number(e.target.value) })}>
+                  {[0.8, 0.85, 0.9, 0.92, 0.95].map((n) => (
+                    <option key={n} value={n}>{Math.round(n * 100)}%</option>
+                  ))}
+                </select>
+              )}
+            </Field>
+            <div />
+            <Field label="Retention milestone: separate days" hint="Unaided recalls needed on different study days.">
+              {({ id, describedBy }) => (
+                <select id={id} aria-describedby={describedBy} className={inputClass} value={st.masteryMinDays} onChange={(e) => set({ masteryMinDays: Number(e.target.value) })}>
+                  {[2, 3, 4, 5].map((n) => (
+                    <option key={n} value={n}>{n} days</option>
+                  ))}
+                </select>
+              )}
+            </Field>
+            <Field label="Retention milestone: latest gap" hint="Days between the latest unaided recall and the attempt before it.">
+              {({ id, describedBy }) => (
+                <select id={id} aria-describedby={describedBy} className={inputClass} value={st.masteryMinGapDays} onChange={(e) => set({ masteryMinGapDays: Number(e.target.value) })}>
+                  {[3, 7, 14, 21, 30].map((n) => (
+                    <option key={n} value={n}>{n} days</option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          </div>
+          <p className="mt-2 text-sm text-ink-soft">The milestone rule is this app&rsquo;s policy, not a law of memory. A new retention target applies to reviews from now on. Milestone changes apply from each word&rsquo;s next attempt; use &ldquo;Rebuild from attempt history&rdquo; below to apply them to past attempts.</p>
+        </Panel>
+
+        <Panel aria-labelledby="s-time">
+          <h2 id="s-time" className="mb-3 text-lg font-semibold">Time and reminders</h2>
+          <Field label="Timezone" hint="Decides which study day an answer belongs to. Past answers keep the day they were recorded on.">
+            {({ id, describedBy }) => (
+              <select id={id} aria-describedby={describedBy} className={inputClass} value={data.profile.timezone} onChange={(e) => setProfile({ timezone: e.target.value })}>
+                {zones.map((z) => (
+                  <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <p className="mt-3 text-sm">
+            Daily minutes, study days, preferred time and the calendar reminder file are in the study plan{data.plan.preferredTime ? ` (preferred time ${data.plan.preferredTime})` : ''}.
+          </p>
+          <LinkButton href="/plan/" className="mt-2">Open study plan</LinkButton>
+        </Panel>
+
+        <Panel aria-labelledby="s-audio">
+          <h2 id="s-audio" className="mb-1 text-lg font-semibold">Audio</h2>
+          <Toggle label="Play word audio" hint="Unavailable: the imported course contains no audio, and the app does not synthesise recitation. This will become usable when a course pack with licensed audio is imported." checked={false} disabled onChange={() => undefined} />
+        </Panel>
+
+        <Panel aria-labelledby="s-install">
+          <h2 id="s-install" className="mb-1 text-lg font-semibold">Install and offline use</h2>
+          <ul className="list-disc space-y-1 pl-5 text-sm">
+            <li>On this Mac the app runs at a localhost address. Once loaded it keeps working offline in this browser, including after a reload.</li>
+            <li>An iPhone cannot reach this Mac&rsquo;s localhost. To install on a phone the app must first be served from a secure (https) address you approve; then open it in Safari, tap Share, then Add to Home Screen.</li>
+            <li>Each browser and device has its own separate storage. On a new device, import the course pack (or a backup that includes it) and restore your progress backup.</li>
+            <li>Installing has not been tested on a physical iPhone from this build.</li>
+          </ul>
+        </Panel>
+
+        <Panel aria-labelledby="data" id="data">
+          <h2 className="mb-1 text-lg font-semibold">Your data</h2>
+          <DataPanel tz={data.profile.timezone} />
+        </Panel>
+
+        <Panel aria-labelledby="s-about">
+          <h2 id="s-about" className="mb-1 text-lg font-semibold">About</h2>
+          <p className="text-sm">
+            Quran Class Mastery {APP_VERSION}. Local mode: no account, no server, no analytics. Nothing you study is sent anywhere. Access is whoever can use this browser on this device.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <LinkButton href="/admin/">Owner tools</LinkButton>
+            <LinkButton href="/health/">Health page</LinkButton>
+          </div>
+        </Panel>
+      </div>
+    </div>
+  );
+}

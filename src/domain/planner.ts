@@ -226,7 +226,7 @@ export function introductionSteps(course: CourseData, v: VocabRow, profile: Pick
 }
 
 export function buildDailyPlan(input: DailyPlanInput): DailyPlan {
-  const { now, seed, course, plan, profile, settings, schedules } = input;
+  const { now, seed, course, plan, profile, schedules } = input;
   const minutes = input.minutes ?? plan.dailyMinutes;
   const secondsPerReview = input.observedSeconds ?? DEFAULT_SECONDS.review;
   const budgetSeconds = minutes * 60;

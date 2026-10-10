@@ -1,0 +1,580 @@
+'use client';
+
+import { Pause, Play, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ayahRef, AyahText, WordArabic } from '@/components/arabic';
+import { Bar, Button, Dialog, EmptyState, LinkButton, Loading, Notice, Panel } from '@/components/ui';
+import { ActiveTimer } from '@/domain/active-timer';
+import { XP, xpForEvents } from '@/domain/xp';
+import type { EventRow, MilestoneRow, SessionItem, SessionRow, VocabRow } from '@/domain/types';
+import { sameSpelling } from '@/domain/planner';
+import { useLive, tabId } from '@/lib/use-live';
+import { formatMinutes, formatRelativeDue, studyDateOf } from '@/lib/time';
+import { downloadText, exportBackup } from '@/services/backup';
+import { logError } from '@/services/logs';
+import { markMilestonesSeen } from '@/services/plans';
+import { claimSession, closeExamForGrading, endSession, eventsForSession, finalizeExam, gradeExamItem, heartbeat, saveExamAnswer, SessionConflictError, SessionOwnershipError, setExamOverride, submitAnswer } from '@/services/study';
+import { describeStorageError, getDb } from '@/storage/db';
+import { useStudyData, type StudyData } from '../data';
+import { syncMilestones } from '../session-start';
+import { ContextTask, ExamTask, FlashTask, RecognitionTask, TeachTask, TypedTask, WhyThis, type AnswerDraft } from './tasks';
+
+const HEARTBEAT_MS = 5_000;
+
+function useSessionRow(id: string | null): SessionRow | undefined | null {
+  const live = useLive(async () => (id ? ((await getDb().sessions.get(id)) ?? null) : null), [id]);
+  return live.loading ? undefined : live.data;
+}
+
+export function SessionScreen() {
+  const { data } = useStudyData();
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [resolved, setResolved] = useState(false);
+
+  // Pick the open session once, or fall back to the most recent finished one.
+  useEffect(() => {
+    if (resolved) return;
+    let cancelled = false;
+    (async () => {
+      const db = getDb();
+      const open = await db.sessions.where('status').anyOf('active', 'grading').toArray();
+      let pick = open.sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+      if (!pick) {
+        const recent = await db.sessions.orderBy('startedAt').reverse().limit(5).toArray();
+        pick = recent.find((s) => s.status === 'completed') as SessionRow;
+      }
+      if (!cancelled) {
+        setSessionId(pick?.id ?? null);
+        setResolved(true);
+      }
+    })().catch((err) => void logError('session.resolve', err));
+    return () => {
+      cancelled = true;
+    };
+  }, [resolved]);
+
+  const session = useSessionRow(sessionId);
+
+  if (!data || !resolved || session === undefined) return <Loading label="Opening your session" />;
+  if (!session) {
+    return (
+      <EmptyState title="No session is open" action={<LinkButton href="/" variant="primary">Go to Today</LinkButton>}>
+        Start one from Today, the Path or Practice. Finished sessions keep their answers; there is nothing here to resume.
+      </EmptyState>
+    );
+  }
+  if (session.status === 'completed' || session.status === 'abandoned') return <Summary session={session} data={data} />;
+  if (session.status === 'grading') return <ExamResults session={session} data={data} />;
+  return <Runner key={session.id} session={session} data={data} />;
+}
+
+// ---------- Active session ----------
+
+function Runner({ session, data }: { session: SessionRow; data: StudyData }) {
+  const router = useRouter();
+  const tab = tabId();
+  const [claim, setClaim] = useState<{ owned: boolean; revision: number } | null>(null);
+  const [itemKey, setItemKey] = useState<string | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<{ text: string; retry: (() => void) | null } | null>(null);
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [idle, setIdle] = useState(false);
+  const timerRef = useRef<ActiveTimer | null>(null);
+  const idleMs = data.settings.idleSeconds * 1000;
+
+  const item = session.items[session.position];
+  const vocab = item ? data.vocabById.get(item.vocabId) : undefined;
+  const done = session.items.filter((i) => i.state === 'done').length;
+
+  // Ownership: one tab drives a session at a time. Losing it is derived from
+  // the live session row (ignoring rows older than our own claim).
+  const setOwned = (o: boolean, revision = session.revision) => setClaim({ owned: o, revision });
+  const owned = claim === null ? null : claim.owned && (session.ownerTabId === tab || session.revision < claim.revision);
+  useEffect(() => {
+    let cancelled = false;
+    claimSession(session.id, tab, false)
+      .then((r) => !cancelled && setClaim({ owned: r.owned, revision: r.session?.revision ?? 0 }))
+      .catch((err) => void logError('session.claim', err));
+    return () => {
+      cancelled = true;
+    };
+  }, [session.id, tab]);
+  useEffect(() => {
+    if (!owned) return;
+    const id = window.setInterval(() => void heartbeat(session.id, tab).then((ok) => !ok && setClaim((c) => (c ? { ...c, owned: false } : c))), HEARTBEAT_MS);
+    return () => window.clearInterval(id);
+  }, [owned, session.id, tab]);
+
+  // Active time for the current item: visible, not paused, recently interacted.
+  if (item?.key !== itemKey) {
+    // A new card: clear the per-card pause and idle flags during render.
+    setItemKey(item?.key);
+    setIdle(false);
+    setPaused(false);
+  }
+  useEffect(() => {
+    timerRef.current = new ActiveTimer(Date.now(), idleMs, document.visibilityState === 'visible');
+  }, [item?.key, idleMs]);
+  useEffect(() => {
+    const onVis = () => {
+      const t = timerRef.current;
+      if (!t) return;
+      if (document.visibilityState === 'hidden') t.hidden(Date.now());
+      else if (!paused) t.visible(Date.now());
+    };
+    const onAct = () => {
+      if (paused) return;
+      timerRef.current?.interaction(Date.now());
+      setIdle(false);
+    };
+    const poll = window.setInterval(() => setIdle(!!timerRef.current?.isIdle(Date.now())), 5_000);
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pointerdown', onAct);
+    window.addEventListener('keydown', onAct);
+    return () => {
+      window.clearInterval(poll);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pointerdown', onAct);
+      window.removeEventListener('keydown', onAct);
+    };
+  }, [paused]);
+
+  const togglePause = () => {
+    const t = timerRef.current;
+    if (!t) return;
+    if (paused) t.visible(Date.now());
+    else t.hidden(Date.now());
+    setPaused(!paused);
+    setIdle(false);
+  };
+  const interact = useCallback(() => {
+    timerRef.current?.interaction(Date.now());
+  }, []);
+
+  const fail = (err: unknown, retry: (() => void) | null) => {
+    void logError('session.save', err);
+    if (err instanceof SessionOwnershipError) {
+      setOwned(false);
+      setError(null);
+    } else if (err instanceof SessionConflictError) {
+      setError({ text: 'This session changed in another tab or window. The latest saved state is shown below; answer the current card again if needed.', retry: null });
+    } else {
+      setError({ text: `${describeStorageError(err)} This answer was NOT saved. Earlier answers in this session are safe.`, retry });
+    }
+  };
+
+  const answer = (draft: AnswerDraft) => {
+    if (!item || busy) return;
+    const now = new Date();
+    const t = timerRef.current;
+    const input = {
+      // Derived from the session and item, so a retry or a reload can never save it twice.
+      commandId: `${session.id}:${item.key}`,
+      sessionId: session.id,
+      itemKey: item.key,
+      expectedRevision: session.revision,
+      tabId: tab,
+      now,
+      startedAt: new Date(t?.startedAt ?? now.getTime()),
+      activeMs: t?.elapsed(now.getTime()) ?? 0,
+      ...draft,
+    };
+    const run = () => {
+      setBusy(true);
+      setError(null);
+      submitAnswer(input)
+        .catch((err) => fail(err, run))
+        .finally(() => setBusy(false));
+    };
+    run();
+  };
+
+  const saveExam = (a: { text: string | null; choiceId: string | null }) => {
+    if (!item || busy) return;
+    const now = new Date();
+    const t = timerRef.current;
+    const run = () => {
+      setBusy(true);
+      setError(null);
+      saveExamAnswer({ sessionId: session.id, itemKey: item.key, expectedRevision: session.revision, tabId: tab, now, startedAt: new Date(t?.startedAt ?? now.getTime()), activeMs: t?.elapsed(now.getTime()) ?? 0, ...a })
+        .catch((err) => fail(err, run))
+        .finally(() => setBusy(false));
+    };
+    run();
+  };
+
+  const backupNow = async () => {
+    try {
+      const b = await exportBackup({ content: false, library: false });
+      downloadText(b.fileName, b.text);
+    } catch (err) {
+      fail(err, null);
+    }
+  };
+
+  if (owned === null) return <Loading label="Opening your session" />;
+  if (!owned) {
+    return (
+      <Panel>
+        <h1 className="text-xl font-bold">This session is open in another tab</h1>
+        <p className="mt-2 text-sm text-ink-soft">Only one tab can answer at a time, so two tabs cannot overwrite each other or count an answer twice. Every answer given so far is saved.</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button variant="primary" onClick={() => void claimSession(session.id, tab, true).then((r) => setOwned(r.owned, r.session?.revision ?? 0))}>
+            Continue in this tab
+          </Button>
+          <LinkButton href="/">Go to Today</LinkButton>
+        </div>
+      </Panel>
+    );
+  }
+  if (!item || !vocab) {
+    return (
+      <Notice tone="warn" title="A card in this session can no longer be shown">
+        Its word was removed from the course after the session was built. Your saved answers are safe.
+        <Button className="mt-2" onClick={() => void endSession(session.id)}>
+          End this session
+        </Button>
+      </Notice>
+    );
+  }
+
+  const props = { item, vocab, data, busy, onAnswer: answer, onInteract: interact };
+
+  return (
+    <div>
+      <div className="mb-4 flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold">{session.title}</p>
+          <p className="text-sm text-ink-soft" aria-live="polite">
+            Card {Math.min(done + 1, session.items.length)} of {session.items.length}
+            {session.exam ? '. Exam: results come at the end.' : ''}
+          </p>
+          <div className="mt-1.5">
+            <Bar value={done} max={session.items.length} label={`${done} of ${session.items.length} cards done`} />
+          </div>
+        </div>
+        <Button variant="quiet" aria-pressed={paused} onClick={togglePause} className="px-3">
+          {paused ? <Play aria-hidden className="h-4 w-4" /> : <Pause aria-hidden className="h-4 w-4" />}
+          <span className="sr-only sm:not-sr-only">{paused ? 'Resume' : 'Pause'}</span>
+        </Button>
+        <Button variant="quiet" onClick={() => setLeaveOpen(true)} className="px-3">
+          <X aria-hidden className="h-4 w-4" />
+          <span className="sr-only sm:not-sr-only">Leave</span>
+        </Button>
+      </div>
+
+      {error ? (
+        <Notice tone="error" className="mb-4" title="Not saved" action={<>{error.retry ? <Button variant="primary" onClick={error.retry}>Try saving again</Button> : null}<Button onClick={() => void backupNow()}>Download a backup now</Button></>}>
+          {error.text}
+        </Notice>
+      ) : null}
+
+      {paused ? (
+        <Panel className="text-center">
+          <h2 className="text-lg font-semibold">Paused</h2>
+          <p className="mt-1 text-sm text-ink-soft">The card is hidden and the clock is stopped. Nothing is lost.</p>
+          <Button className="mt-4" variant="primary" onClick={togglePause}>
+            Resume
+          </Button>
+        </Panel>
+      ) : (
+        <Panel className="settle" key={item.key}>
+          {idle ? (
+            <Notice tone="info" className="mb-3">
+              Study time is paused after {data.settings.idleSeconds} seconds without activity. It resumes when you tap or type.
+            </Notice>
+          ) : null}
+          {session.exam ? (
+            <ExamTask item={item} vocab={vocab} data={data} busy={busy} onSave={saveExam} onInteract={interact} />
+          ) : item.taskType === 'teach' ? (
+            <TeachTask {...props} />
+          ) : item.taskType === 'recognition' ? (
+            <RecognitionTask {...props} />
+          ) : item.taskType === 'typed' ? (
+            <TypedTask {...props} />
+          ) : item.taskType === 'context' ? (
+            <ContextTask {...props} />
+          ) : (
+            <FlashTask {...props} />
+          )}
+          {!session.exam ? <WhyThis item={item} data={data} now={new Date()} /> : null}
+        </Panel>
+      )}
+
+      <Dialog
+        open={leaveOpen}
+        onClose={() => setLeaveOpen(false)}
+        title="Leave this session?"
+        footer={
+          <>
+            <Button onClick={() => setLeaveOpen(false)}>Keep going</Button>
+            <Button
+              onClick={() => {
+                setLeaveOpen(false);
+                void (session.exam ? closeExamForGrading(session.id) : endSession(session.id));
+              }}
+            >
+              {session.exam ? 'Finish and see results' : 'End it now'}
+            </Button>
+            <Button variant="primary" onClick={() => router.push('/')}>
+              Leave and resume later
+            </Button>
+          </>
+        }
+      >
+        <p>
+          {done} of {session.items.length} cards are done and already saved. If you leave, Today will offer to resume from card {Math.min(done + 1, session.items.length)}.
+        </p>
+        {session.exam ? <p className="mt-2 text-sm text-ink-soft">Finishing now grades only the questions you answered. Unanswered questions are not recorded as attempts.</p> : <p className="mt-2 text-sm text-ink-soft">Ending now closes the session and shows the summary. Cards you did not reach stay on their schedule.</p>}
+      </Dialog>
+    </div>
+  );
+}
+
+// ---------- Exam results ----------
+
+function ExamResults({ session, data }: { session: SessionRow; data: StudyData }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const answered = session.items.filter((i) => i.response);
+  const grades = session.items.map((i) => {
+    const v = data.vocabById.get(i.vocabId);
+    const extra = v ? [...(data.annotations.get(v.id)?.acceptedAnswers ?? []), ...sameSpelling(data.vocab, v).flatMap((t) => t.meanings)] : [];
+    return { item: i, vocab: v, grade: gradeExamItem(i, v, extra) };
+  });
+  const correct = grades.filter((g) => g.grade.answered && g.grade.correct).length;
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await finalizeExam(session.id);
+    } catch (err) {
+      void logError('exam.finalize', err);
+      setError(`${describeStorageError(err)} The results were not saved; your answers are still here.`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div>
+      <h1 className="text-[1.7rem] font-bold">Exam results</h1>
+      <p className="mt-1 text-ink-soft">
+        {correct} of {answered.length} answered questions correct{answered.length < session.items.length ? `. ${session.items.length - answered.length} were not answered and are not recorded.` : '.'}
+      </p>
+      <p className="mt-2 text-sm text-ink-soft">Typed answers were checked against the exact wording in the pack. If an answer of yours means the same thing, correct it below before saving.</p>
+      <ol className="mt-4 space-y-3">
+        {grades.map(({ item, vocab, grade }, n) => {
+          if (!vocab) return null;
+          const example = item.exampleId ? data.exampleById.get(item.exampleId) : undefined;
+          const chosen = item.response?.choiceId ? data.vocabById.get(item.response.choiceId) : undefined;
+          return (
+            <Panel as="li" key={item.key} className={grade.answered ? '' : 'opacity-70'}>
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-sm font-semibold">
+                  {n + 1}. {!grade.answered ? 'Not answered' : grade.correct ? 'Correct' : 'Incorrect'}
+                  {grade.overridden ? ' (corrected by you)' : ''}
+                </p>
+                <WordArabic text={vocab.arabic} size="row" />
+              </div>
+              {example ? (
+                <div className="mt-2">
+                  <AyahText example={example} segmentIndex={item.segmentIndex ?? null} className="!text-[1.4rem]" />
+                  <p className="text-center text-xs text-ink-soft">{ayahRef(example)}</p>
+                </div>
+              ) : null}
+              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+                <dt className="text-ink-soft">Approved</dt>
+                <dd className="font-medium">{vocab.meanings.join(' / ')}</dd>
+                {grade.answered ? (
+                  <>
+                    <dt className="text-ink-soft">You</dt>
+                    <dd>{item.taskType === 'recognition' ? (chosen?.meanings.join(' / ') ?? 'No choice') : item.response?.text || 'Left blank'}</dd>
+                  </>
+                ) : null}
+              </dl>
+              {grade.answered && item.taskType !== 'recognition' && !grade.autoCorrect && item.response?.text ? (
+                <label className="mt-2 flex min-h-11 items-center gap-2 text-sm">
+                  <input type="checkbox" className="h-5 w-5" checked={item.response?.override === 'correct'} onChange={(e) => void setExamOverride(session.id, item.key, e.target.checked ? 'correct' : null)} />
+                  My answer meant the same. Count it as correct.
+                </label>
+              ) : null}
+            </Panel>
+          );
+        })}
+      </ol>
+      {error ? (
+        <Notice tone="error" className="mt-4" title="Not saved">
+          {error}
+        </Notice>
+      ) : null}
+      <Button className="mt-5 w-full" variant="primary" busy={busy} onClick={() => void save()}>
+        Save results
+      </Button>
+      <p className="mt-2 text-center text-sm text-ink-soft">Saving records each answered question once. Typed recall updates that word&rsquo;s schedule; multiple choice does not.</p>
+    </div>
+  );
+}
+
+// ---------- Summary ----------
+
+function Summary({ session, data }: { session: SessionRow; data: StudyData }) {
+  const [events, setEvents] = useState<EventRow[] | null>(null);
+  const [fresh, setFresh] = useState<MilestoneRow[]>([]);
+  const now = new Date();
+  const tz = data.profile.timezone;
+
+  useEffect(() => {
+    let cancelled = false;
+    eventsForSession(session.id)
+      .then((e) => !cancelled && setEvents(e))
+      .catch((err) => void logError('summary.events', err));
+    return () => {
+      cancelled = true;
+    };
+  }, [session.id]);
+  useEffect(() => {
+    syncMilestones(data, new Date())
+      .then((m) => m.length && setFresh(m))
+      .catch((err) => void logError('summary.milestones', err));
+    // Run once per finished session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.id]);
+
+  if (!events) return <Loading label="Adding up your session" />;
+
+  const attempts = events.filter((e) => e.taskType !== 'teach');
+  const scored = attempts.filter((e) => e.scored);
+  const unaided = scored.filter((e) => e.unaided && !e.repeatInSession);
+  const assisted = scored.filter((e) => e.outcome === 'correct' && !e.unaided);
+  const missed = scored.filter((e) => e.outcome !== 'correct');
+  const repeats = scored.filter((e) => e.repeatInSession);
+  const taught = events.filter((e) => e.taskType === 'teach' && session.kind !== 'repair');
+  const recognition = attempts.filter((e) => e.taskType === 'recognition');
+  const activeMs = attempts.reduce((n, e) => n + e.activeMs, 0);
+  const teachMs = events.filter((e) => e.taskType === 'teach').reduce((n, e) => n + e.activeMs, 0);
+  const notReached = session.items.filter((i) => i.state === 'pending').length;
+  const stoppedEarly = notReached > 0;
+  const missedWords = [...new Set(missed.map((e) => e.vocabId))].map((id) => data.vocabById.get(id)).filter((v): v is VocabRow => !!v);
+  const cardIds = [...new Set(scored.map((e) => e.cardId))];
+  const nextDue = cardIds.map((id) => data.scheduleByCard.get(id)?.due).filter((d): d is string => !!d).sort()[0];
+  const today = studyDateOf(now, tz);
+  const day = data.days.find((d) => d.studyDate === today);
+  const xp = [...xpForEvents(events).values()].reduce((a, b) => a + b, 0);
+  const dueNow = data.schedules.filter((s) => new Date(s.due).getTime() <= now.getTime()).length;
+
+  const nextAction = missedWords.length >= 3
+    ? { href: '/practice/', label: 'Repair the words you missed', why: `${missedWords.length} words were missed in this session.` }
+    : day && !day.goalMetAt && dueNow > 0
+      ? { href: '/', label: 'Continue with today’s reviews', why: `${dueNow} ${dueNow === 1 ? 'review is' : 'reviews are'} still due and today’s goal is not met yet.` }
+      : { href: '/path/', label: 'See where you are on the Path', why: nextDue ? `Your next review from this session is ${formatRelativeDue(nextDue, now, tz)}.` : 'Nothing from this session needs review yet.' };
+
+  return (
+    <div>
+      <h1 className="text-[1.7rem] font-bold">{stoppedEarly ? 'You stopped early. Progress is saved.' : session.exam ? 'Exam saved' : 'Session complete'}</h1>
+      <p className="mt-1 text-ink-soft">
+        {session.title}
+        {stoppedEarly ? `. ${notReached} ${notReached === 1 ? 'card was' : 'cards were'} not reached and stay on their normal schedule.` : ''}
+      </p>
+
+      {fresh.length > 0 && data.settings.celebrations ? (
+        <Notice tone="warn" className="mt-4" title={fresh.length === 1 ? 'Milestone reached' : `${fresh.length} milestones reached`} action={<Button onClick={() => { void markMilestonesSeen(fresh.map((m) => m.id)); setFresh([]); }}>Dismiss</Button>}>
+          <ul className="list-disc pl-4">
+            {fresh.map((m) => (
+              <li key={m.id}>
+                <strong>{m.title}.</strong> {m.detail}
+              </li>
+            ))}
+          </ul>
+        </Notice>
+      ) : null}
+
+      <Panel className="mt-4">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-3">
+          <div>
+            <dt className="text-ink-soft">Active study time</dt>
+            <dd className="text-xl font-bold">{formatMinutes(activeMs + teachMs)}</dd>
+            {teachMs > 0 ? <dd className="text-xs text-ink-soft">{formatMinutes(teachMs)} of it reading new words</dd> : null}
+          </div>
+          <div>
+            <dt className="text-ink-soft">Recall attempts</dt>
+            <dd className="text-xl font-bold">{scored.length}</dd>
+            {repeats.length > 0 ? <dd className="text-xs text-ink-soft">{repeats.length} were same-session repeats</dd> : null}
+          </div>
+          <div>
+            <dt className="text-ink-soft">Unaided correct</dt>
+            <dd className="text-xl font-bold">{unaided.length}</dd>
+            <dd className="text-xs text-ink-soft">first try in this session, no hint</dd>
+          </div>
+          <div>
+            <dt className="text-ink-soft">Correct with a hint</dt>
+            <dd className="text-xl font-bold">{assisted.length}</dd>
+          </div>
+          <div>
+            <dt className="text-ink-soft">Missed or shown</dt>
+            <dd className="text-xl font-bold">{missed.length}</dd>
+          </div>
+          <div>
+            <dt className="text-ink-soft">New words introduced</dt>
+            <dd className="text-xl font-bold">{taught.length}</dd>
+          </div>
+          {recognition.length > 0 ? (
+            <div>
+              <dt className="text-ink-soft">Multiple choice</dt>
+              <dd className="text-xl font-bold">
+                {recognition.filter((e) => e.outcome === 'correct').length} of {recognition.length}
+              </dd>
+              <dd className="text-xs text-ink-soft">not counted as recall</dd>
+            </div>
+          ) : null}
+          {data.settings.showXp ? (
+            <div>
+              <dt className="text-ink-soft">Points</dt>
+              <dd className="text-xl font-bold">{xp}</dd>
+              <dd className="text-xs text-ink-soft">effort only; repeats capped at {XP.repeat * XP.repeatCapPerCardPerDay} a card</dd>
+            </div>
+          ) : null}
+        </dl>
+      </Panel>
+
+      <Panel className="mt-3">
+        <h2 className="font-semibold">Today</h2>
+        <p className="mt-1 text-sm">
+          {day ? `${formatMinutes(day.activeMs + day.teachMs)} of your ${day.goalMinutes}-minute goal. ${day.goalMetAt ? 'Goal met.' : 'Goal not met yet; that is fine, the day still counts as a study day.'}` : 'No recall attempt was recorded today, so today is not yet a study day.'}
+        </p>
+        {nextDue ? <p className="mt-1 text-sm text-ink-soft">Next review from this session: {formatRelativeDue(nextDue, now, tz)}.</p> : null}
+        {taught.length > 0 ? <p className="mt-1 text-sm text-ink-soft">New words count as introduced, not as retained. Retention starts to show after you recall them on later days.</p> : null}
+      </Panel>
+
+      {missedWords.length > 0 ? (
+        <Panel className="mt-3">
+          <h2 className="font-semibold">Missed in this session</h2>
+          <ul className="mt-2 divide-y divide-line">
+            {missedWords.map((v) => (
+              <li key={v.id}>
+                <a href={`/word/?id=${encodeURIComponent(v.id)}`} className="flex min-h-11 items-center justify-between gap-3 py-1.5">
+                  <span>{v.meanings.join(' / ')}</span>
+                  <WordArabic text={v.arabic} size="row" />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      ) : null}
+
+      <Panel className="mt-3">
+        <h2 className="font-semibold">Next</h2>
+        <p className="mt-1 text-sm text-ink-soft">{nextAction.why}</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <LinkButton href={nextAction.href} variant="primary">
+            {nextAction.label}
+          </LinkButton>
+          <LinkButton href="/">Back to Today</LinkButton>
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+export type { SessionItem };

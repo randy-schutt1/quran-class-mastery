@@ -31,3 +31,11 @@ Built: domain (types, pack parsing/diff, grading, FSRS wrapper with evidence cou
 Checks: `npx vitest run` -> 5 files, 100 tests passed. `npx tsc --noEmit` clean. No UI yet. No private file tracked (checked `git ls-files`).
 
 Next: app shell and screens (M1 UI, M2-M4), then PWA/offline and browser tests (M5).
+
+## 2026-10-09 23:35 America/New_York — M1–M4 screens built, first full build
+
+Added the app shell (bottom tabs, desktop rail, More sheet, global search, offline and update notices), onboarding with staged course import, Today, session runner (teach, flashcard, typed, multiple choice, context, production, exam with delayed results, summary), Path, Lesson, Practice, Words, Word, Progress, weekly report with CSV export, Study plan, Library with page viewer, Settings with backup/restore/snapshots/reset, Owner tools (course summary, review queue, edits, history, diagnostics, logs) and a health page. Local launcher `scripts/serve.mjs`, `start.sh`, generated service worker, artifact scanner, icons.
+
+Checks: `npx tsc --noEmit` clean; `npx eslint` clean (0 errors, 0 warnings); `npx vitest run` 100/100; `npm run build` exported 16 routes, service worker precaches 128 files (2.22 MB); build scan and Git scan clean against 688 fingerprints from the private pack. First-run flow walked in a 390px browser against the real pack (import, Today, first session).
+
+Next: Playwright flows (core, phone widths, WebKit, offline, restore), fix what they find.

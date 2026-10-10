@@ -1,0 +1,218 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { Button, EmptyState, LinkButton, Loading, PageTitle, percent, Segmented } from '@/components/ui';
+import { isVocabEligible } from '@/domain/content';
+import { STAGE_LABEL, stageOf } from '@/domain/mastery';
+import { isDelayedEligible, ratio } from '@/domain/reports';
+import { summarizeWeek } from '@/domain/streaks';
+import { xpForEvents } from '@/domain/xp';
+import type { EventRow, Skill } from '@/domain/types';
+import { toCsv } from '@/lib/csv';
+import { useNow } from '@/lib/use-live';
+import { addDays, formatDateLong, formatDateShort, formatMinutes, studyDateOf, weekStartOf } from '@/lib/time';
+import { downloadText } from '@/services/backup';
+import { audit } from '@/services/logs';
+import { policyOf } from '@/services/study';
+import { useEvents, useStudyData } from '../data';
+
+const SKILLS: { skill: Skill; label: string }[] = [
+  { skill: 'recall', label: 'Arabic to meaning' },
+  { skill: 'context', label: 'Word inside an ayah' },
+  { skill: 'produce', label: 'Meaning to Arabic' },
+];
+
+export function ReportScreen() {
+  const { data } = useStudyData();
+  const events = useEvents();
+  const now = useNow();
+  const [which, setWhich] = useState<'this' | 'last'>('this');
+
+  const view = useMemo(() => {
+    if (!data || !events) return null;
+    const tz = data.profile.timezone;
+    const today = studyDateOf(now, tz);
+    const start = addDays(weekStartOf(today), which === 'this' ? 0 : -7);
+    const end = addDays(start, 6);
+    const inWeek = (e: EventRow) => e.studyDate >= start && e.studyDate <= end;
+    const weekEvents = events.filter(inWeek);
+    const week = summarizeWeek(new Map(data.days.map((d) => [d.studyDate, d])), data.plans, start, today);
+    const introduced = data.schedules.filter((s) => s.skill === 'recall' && studyDateOf(s.introducedAt, tz) >= start && studyDateOf(s.introducedAt, tz) <= end).length;
+    const missedIds = new Map<string, number>();
+    for (const e of weekEvents) if (e.scored && e.outcome !== 'correct') missedIds.set(e.vocabId, (missedIds.get(e.vocabId) ?? 0) + 1);
+    const weak = [...missedIds.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
+    const xp = [...xpForEvents(weekEvents).values()].reduce((a, b) => a + b, 0) + week.goalDays * 20;
+    return { tz, today, start, end, weekEvents, week, introduced, weak, xp };
+  }, [data, events, now, which]);
+
+  if (!data || !events || !view) return <Loading />;
+  if (data.vocab.length === 0) {
+    return (
+      <>
+        <PageTitle title="Weekly report" />
+        <EmptyState title="Nothing to report yet" action={<LinkButton href="/" variant="primary">Import your course</LinkButton>}>
+          The report is built from your recorded answers.
+        </EmptyState>
+      </>
+    );
+  }
+
+  const { tz, start, end, weekEvents, week } = view;
+  const attempts = weekEvents.filter((e) => e.taskType !== 'teach');
+  const policy = policyOf(data.settings);
+  const held = data.vocab.filter((v) => !isVocabEligible(v)).length;
+  const missingSlots = data.pack?.outline.flatMap((p) => p.slots).filter((s) => s.status === 'not-in-pack') ?? [];
+  const dueNow = data.schedules.filter((s) => new Date(s.due).getTime() <= now.getTime()).length;
+  const recognition = attempts.filter((e) => e.taskType === 'recognition');
+
+  const exportEvents = (all: boolean) => {
+    const rows = (all ? events : weekEvents).map((e) => {
+      const v = data.vocabById.get(e.vocabId);
+      return [e.happenedAt, e.studyDate, e.timezone, e.vocabId, v?.arabic ?? '', v?.meanings.join(' / ') ?? '', e.skill, e.taskType, e.outcome, e.rating ?? '', e.unaided, e.hintCount, e.repeatInSession, e.afterTeach, e.exam, e.gapDays ?? '', Math.round(e.activeMs / 1000), e.response ?? ''];
+    });
+    const csv = toCsv(['happened_at_utc', 'study_date', 'timezone', 'word_id', 'arabic', 'meaning', 'skill', 'task', 'outcome', 'rating', 'unaided', 'hints', 'same_session_repeat', 'after_reading', 'exam', 'gap_days', 'active_seconds', 'typed_response'], rows);
+    downloadText(`quran-class-mastery-attempts-${all ? 'all' : start}.csv`, csv, 'text/csv');
+    void audit('export.csv', 'attempts', 'ok', `${rows.length} rows`);
+  };
+  const exportWords = () => {
+    const rows = data.vocab.map((v) => {
+      const s = data.recallByVocab.get(v.id);
+      return [v.id, data.lessonById.get(v.lessonId)?.title ?? '', v.arabic, v.meanings.join(' / '), v.status, isVocabEligible(v) ? 'yes' : 'no', STAGE_LABEL[stageOf(s, now, tz, policy)], s?.stats.attempts ?? 0, s?.stats.delayedAttempts ?? 0, s?.stats.delayedCorrect ?? 0, s?.stats.successDates.length ?? 0, s?.due ?? '', data.annotations.get(v.id)?.note ?? ''];
+    });
+    const csv = toCsv(['word_id', 'lesson', 'arabic', 'meaning', 'content_status', 'usable', 'stage', 'scored_attempts', 'attempts_after_gap', 'unaided_after_gap', 'days_recalled_unaided', 'next_due_utc', 'my_note'], rows);
+    downloadText(`quran-class-mastery-words-${view.today}.csv`, csv, 'text/csv');
+    void audit('export.csv', 'words', 'ok', `${rows.length} rows`);
+  };
+
+  return (
+    <div>
+      <div className="no-print">
+        <PageTitle title="Weekly report" lead="A printable summary of one week, from your recorded answers." action={<Button variant="primary" onClick={() => window.print()}>Print</Button>} />
+        <Segmented legend="Week" hideLegend value={which} onChange={setWhich} options={[{ value: 'this', label: 'This week' }, { value: 'last', label: 'Last week' }]} columns={2} />
+      </div>
+
+      <article className="print-plain mt-4 rounded-[var(--radius-card)] border border-line bg-surface p-5">
+        <h2 className="text-xl font-bold">Quran Class Mastery: week of {formatDateLong(start)}</h2>
+        <p className="text-sm text-ink-soft">
+          {formatDateShort(start)} to {formatDateShort(end)}, {tz.replace(/_/g, ' ')}. Generated {formatDateShort(view.today)}.
+        </p>
+
+        <h3 className="mt-5 font-semibold">Time and consistency</h3>
+        <table className="mt-2 w-full text-left text-sm">
+          <caption className="sr-only">Study time for each day of the week</caption>
+          <thead>
+            <tr className="border-b border-line text-ink-soft">
+              <th scope="col" className="py-1.5 font-medium">Day</th>
+              <th scope="col" className="py-1.5 font-medium">Planned</th>
+              <th scope="col" className="py-1.5 font-medium">Active time</th>
+              <th scope="col" className="py-1.5 font-medium">Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            {week.days.map((d) => (
+              <tr key={d.date} className="border-b border-line">
+                <th scope="row" className="py-1.5 font-normal">{formatDateShort(d.date)}</th>
+                <td>{d.planned ? 'Study day' : 'Rest day'}</td>
+                <td className="tabular-nums">{d.future ? '' : formatMinutes(d.activeMs + (data.days.find((x) => x.studyDate === d.date)?.teachMs ?? 0))}</td>
+                <td>{d.future ? 'Upcoming' : d.goalMet ? 'Goal met' : d.studied ? 'Studied' : d.planned ? 'Not studied' : ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-2 text-sm">
+          {week.studiedDays} study {week.studiedDays === 1 ? 'day' : 'days'}; goal met on {week.goalDays}; {week.plannedDaysStudied} of the planned days so far studied
+          {week.adherence !== null ? ` (${Math.round(week.adherence * 100)}%)` : ''}.
+        </p>
+
+        <h3 className="mt-5 font-semibold">Work done</h3>
+        <ul className="mt-1 list-disc pl-5 text-sm">
+          <li>{attempts.length} attempts ({attempts.filter((e) => e.scored).length} recall, {recognition.length} multiple choice).</li>
+          <li>{view.introduced} new words introduced.</li>
+          <li>{attempts.filter((e) => e.hintCount > 0).length} answers used a hint; {attempts.filter((e) => e.scored && (e.repeatInSession || e.afterTeach)).length} were same-session practice.</li>
+          {data.settings.showXp ? <li>{view.xp} points (effort only).</li> : null}
+        </ul>
+
+        <h3 className="mt-5 font-semibold">Recall after a gap, this week</h3>
+        <table className="mt-2 w-full text-left text-sm">
+          <caption className="sr-only">Unaided recall after a gap of a day or more, by skill</caption>
+          <thead>
+            <tr className="border-b border-line text-ink-soft">
+              <th scope="col" className="py-1.5 font-medium">Skill</th>
+              <th scope="col" className="py-1.5 font-medium">Unaided correct</th>
+              <th scope="col" className="py-1.5 font-medium">Rate</th>
+            </tr>
+          </thead>
+          <tbody>
+            {SKILLS.map(({ skill, label }) => {
+              const pool = weekEvents.filter((e) => e.skill === skill && isDelayedEligible(e));
+              const r = ratio(pool.filter((e) => e.unaided).length, pool.length);
+              return (
+                <tr key={skill} className="border-b border-line">
+                  <th scope="row" className="py-1.5 font-normal">{label}</th>
+                  <td className="tabular-nums">{r.attempts === 0 ? 'No attempts' : `${r.correct} of ${r.attempts}`}</td>
+                  <td>{percent(r.rate)}{r.smallSample ? ' (small sample)' : ''}</td>
+                </tr>
+              );
+            })}
+            <tr>
+              <th scope="row" className="py-1.5 font-normal">Multiple choice (recognition)</th>
+              <td className="tabular-nums">{recognition.length === 0 ? 'No attempts' : `${recognition.filter((e) => e.outcome === 'correct').length} of ${recognition.length}`}</td>
+              <td>{percent(recognition.length ? recognition.filter((e) => e.outcome === 'correct').length / recognition.length : null)}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p className="mt-1 text-xs text-ink-soft">Hinted answers, same-session repeats and answers given right after reading a word are excluded. Wrong answers are included.</p>
+
+        <h3 className="mt-5 font-semibold">Missed most this week</h3>
+        {view.weak.length === 0 ? (
+          <p className="text-sm">No recall attempt was missed this week{attempts.filter((e) => e.scored).length === 0 ? ' (none were made)' : ''}.</p>
+        ) : (
+          <ul className="mt-1 text-sm">
+            {view.weak.map(([id, n]) => {
+              const v = data.vocabById.get(id);
+              return v ? (
+                <li key={id} className="flex items-baseline justify-between gap-3 border-b border-line py-1">
+                  <span>{v.meanings.join(' / ')}</span>
+                  <span className="flex items-baseline gap-3">
+                    <span lang="ar" dir="rtl" className="arabic arabic-row">{v.arabic}</span>
+                    <span className="tabular-nums text-ink-soft">{n}×</span>
+                  </span>
+                </li>
+              ) : null;
+            })}
+          </ul>
+        )}
+
+        <h3 className="mt-5 font-semibold">Course content</h3>
+        <ul className="mt-1 list-disc pl-5 text-sm">
+          <li>{data.recallByVocab.size} of {data.vocab.length - held} usable words introduced so far.</li>
+          <li>{held} {held === 1 ? 'entry is' : 'entries are'} held back for review and not practised.</li>
+          {missingSlots.map((s) => (
+            <li key={s.slotId}>Not in the pack: {s.title ?? s.slotId} (reference reading only).</li>
+          ))}
+          <li>{data.vocab.filter((v) => v.evidence.some((e) => e.checkedBy === 'owner')).length} entries reviewed by you; the rest are as supplied by the pack with automated checks.</li>
+        </ul>
+
+        <h3 className="mt-5 font-semibold">Plan for next week</h3>
+        <ul className="mt-1 list-disc pl-5 text-sm">
+          <li>{data.plan.dailyMinutes} minutes on {data.plan.weekdays.length} {data.plan.weekdays.length === 1 ? 'day' : 'days'} a week, up to {data.plan.newPerDay} new words a day.</li>
+          <li>{dueNow} {dueNow === 1 ? 'review is' : 'reviews are'} due right now.</li>
+          {view.weak.length >= 3 ? <li>Run a weak-word repair on the words above before adding more new ones.</li> : null}
+          {week.adherence !== null && week.adherence < 0.6 ? <li>Fewer than 6 in 10 planned days were studied. A shorter daily goal or fewer planned days may be easier to keep.</li> : null}
+          {data.plan.classDate ? <li>Class date: {formatDateLong(data.plan.classDate)}.</li> : null}
+        </ul>
+      </article>
+
+      <section className="no-print mt-4" aria-labelledby="exports">
+        <h2 id="exports" className="font-semibold">Export</h2>
+        <p className="text-sm text-ink-soft">CSV files open in a spreadsheet. They contain your course words, so keep them private. Cells a spreadsheet could run as a formula are neutralised.</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button onClick={() => exportEvents(false)}>This week&rsquo;s attempts (CSV)</Button>
+          <Button onClick={() => exportEvents(true)}>All attempts (CSV)</Button>
+          <Button onClick={exportWords}>Word status (CSV)</Button>
+          <LinkButton href="/settings/#data">Full backup (JSON)</LinkButton>
+        </div>
+      </section>
+    </div>
+  );
+}
