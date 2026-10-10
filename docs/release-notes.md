@@ -1,6 +1,10 @@
 # Release notes
 
-## 0.6.0 — 2026-10-10 — always the published version (not yet published)
+## 0.6.1 — 2026-10-10 — carrying on through a dropped connection, on the hosted app
+
+0.6.0 said that an app left open carries on if the connection drops. That was true on this Mac and not on the hosted app: there, once the connection was gone, tapping a tab or "Start today" did nothing. A session already on screen was not affected, and nothing was wrong while connected. The hosted build now fetches the tabs and the session screen ahead of time, as the local one always did.
+
+## 0.6.0 — 2026-10-10 — always the published version
 
 **The app is loaded from the server every time you open it**, so what you open is always what is published. Nothing of the app is kept on the phone any more. Your course, answers and library still are.
 
@@ -12,7 +16,7 @@
 
 **Getting this version onto a phone that already has the app.** The copy there still works the old way once: the next time it is fully loaded it shows "An app update is ready". Tap "Update now", or close the app fully and open it again. After that, nothing needs doing.
 
-Not published: merging into `main` publishes it, and that waits for the owner's word.
+Published 2026-10-10 by merging into `main`, on the owner's word: "merge and publish all three".
 
 ## 0.5.0 — 2026-10-10 — ayahs from the whole Qur'an
 

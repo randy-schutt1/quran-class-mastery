@@ -2,9 +2,7 @@
 
 Last updated: 2026-10-10 (America/New_York).
 
-**Phase:** 0.5.0: the whole Qur'an linked to the course; sync live. **Status:** published at https://quran-class-mastery.vercel.app from `main`, and running at http://localhost:3036.
-
-**Waiting on the owner:** 0.6.0 on the branch `load-from-server` removes the offline shell so that every opening loads from the server, and makes an open copy update itself (see the decision log, 2026-10-10). It is tested and **not merged**: merging publishes it. With it the app does not open without a connection.
+**Phase:** 0.6.1: no offline shell — every opening loads from the server and an open copy updates itself (owner's decision, 2026-10-10; the app needs a connection to open); the whole Qur'an linked to the course; sync live. **Status:** published at https://quran-class-mastery.vercel.app from `main`, and running at http://localhost:3036.
 
 ## Milestones
 

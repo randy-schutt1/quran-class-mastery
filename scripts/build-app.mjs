@@ -17,7 +17,7 @@
 // shell, and every opening loads from the server.
 
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -25,12 +25,28 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'out');
 const build = Date.now().toString(36);
 
+// Vercel's build sets NEXT_DEPLOYMENT_ID. With it, Next leaves its build id out
+// of the files the router fetches ahead of time and expects the server to
+// vouch for them in a response header instead. This export is served as plain
+// files, with no such header, so the router then fetches no screen ahead of
+// time: every tab and "Start today" need the network at the moment they are
+// tapped, and do nothing if the connection has just dropped. Found on the
+// live site on 2026-10-10; a local build never has the variable.
+const env = { ...process.env, NEXT_PUBLIC_BUILD: build };
+delete env.NEXT_DEPLOYMENT_ID;
+
 const next = spawnSync(process.execPath, [join(ROOT, 'node_modules', 'next', 'dist', 'bin', 'next'), 'build'], {
   cwd: ROOT,
   stdio: 'inherit',
-  env: { ...process.env, NEXT_PUBLIC_BUILD: build },
+  env,
 });
 if (next.status !== 0) process.exit(next.status ?? 1);
+
+// Fail the build rather than publish a copy that cannot fetch screens ahead.
+if (!/^0:\{"b":"/m.test(readFileSync(join(OUT, '__next._tree.txt'), 'utf8'))) {
+  console.error('The export carries no build id in out/__next._tree.txt, so the router will not fetch screens ahead of time. Was it built with a deployment id?');
+  process.exit(1);
+}
 
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {
