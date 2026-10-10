@@ -190,3 +190,37 @@ The launcher job (`com.forge.portal.launcher`) was restarted so it reads the new
 Checked: with the app stopped, opened http://localhost:3010 in a fresh browser, found "Quran Class Mastery" under Personal Projects, pressed Launch, and the app answered on port 3036 a second later (version 0.5.0). The portal's own 46 tests passed on the change before it was applied. The app at http://localhost:3036 is now the copy the launcher started.
 
 Not done: nothing was pushed to the portal's GitHub repository, so its hosted copy does not list the app. The hosted address of this app was left off the portal entries, since it is unlisted.
+
+## 2026-10-10 16:00 America/New_York — 0.6.0: no offline shell; every opening loads from the server (branch load-from-server)
+
+Owner, after an audit of every app they might keep on the phone: "For 99 names, quran class mastery, hifdh, and quran 85 mastery, make them "Every load from the server". Also ensure that they are always fresh." The audit had found this app could go stale: it looked for a new shell only on a full page load, and a found one waited for a tap on "Update now" or a full close. The agent had recommended keeping the offline shell and making it update itself; the owner chose to remove it.
+
+Worked in a separate clone, because another session was committing in the project folder the same afternoon. Branch `load-from-server`, from `main` at `8fb5030`.
+
+Changed:
+- `scripts/build-sw.mjs` and `scripts/sw-template.js` are gone. `scripts/build-app.mjs` names each build, passes the name to `next build` and writes `out/version.json`, `out/build-info.json` (now with the list of exported files) and `out/sw.js`.
+- `scripts/sw-retire.js` (copied to `out/sw.js`) has no fetch listener. It removes the `qcm-shell-*` caches and unregisters itself, taking over as an update did before: on "Update now" in the old copy, or once the app has been closed.
+- `src/lib/keep-current.ts` and `AppShell`: on coming to the front the app asks for `/version.json` and loads itself again once when a newer build is published. It waits while the session screen is showing, a sync is running, a dialog is open, or text typed into a field is still on screen. The "An app update is ready / Update now" notice is removed.
+- `AppShell` prefetches `/session/` once the app is up.
+- Settings and Owner tools say what is true now; the offline notice reads "Offline. Keep the app open: study still works and saves on this device."
+- `scripts/scan-hosted.mjs` takes the file list from `build-info.json` and fails if the host still serves a worker that stores or serves files. `vercel.json` serves `version.json` and `build-info.json` `no-store`, and turns off Vercel's preview build for this branch so that pushing it deploys nothing.
+- `tests/e2e/offline.spec.ts` is replaced by `tests/e2e/updates.spec.ts`; `real-pack.spec.ts` now drops the connection with the app open instead of opening it offline. New `scripts/check-updates.mjs`.
+- No change to the IndexedDB schema or to anything saved.
+
+Found by testing, not by reading:
+- With no shell and the network off, "Start today" did nothing in WebKit and fell to the browser's error page in Chromium, because the session screen had never been fetched. The five tabs worked, since links are fetched ahead of time. Hence the prefetch. With it, the tabs and a whole session work with the network off in both engines. Screens that were never opened (a word's page, Settings, the Library) can still fail to load until the connection is back.
+- React keeps a field's default value in step with its value, so "has something been typed" cannot be read off the page; the app now remembers the last field typed into.
+- Escape in a search field clears the field and leaves the dialog open. That was a fault in the new test, not in the app.
+
+Checks, all in the clone:
+- `npm run check`: typecheck, lint, 150 unit tests, build with a clean artifact scan.
+- `npm run e2e` on ports 3056/3057: 63 passed, 1 skipped (the keyboard test that WebKit already skipped), in desktop Chromium, phone Chromium and phone WebKit. The first run had six failures: three were the Escape mistake above; one was the clone lacking the private PDFs, fixed by pointing it at the project's `private-materials` (read only, not committed); two WebKit tests and one more timed out while the Mac sat idle, one 60-second test taking 11.5 minutes. Run again with the Mac kept awake, all passed.
+- `scripts/check-updates.mjs`, 29 of 29 in WebKit and in Chromium, with real builds: 0.5.0 built from `8fb5030` and this version built twice. A browser holding the 0.5.0 shell, the real course and an answer moved to this version by "Update now" from Today, by "Update now" from an open session (the same card was on screen afterwards), and by being closed and opened again. Each time the shell and its worker were gone, the 467 words and every event, schedule and session were as before, no page was blank, and the next build then arrived by itself on coming to the front. No request went to any other address.
+- `scripts/scan-hosted.mjs` against the new build served locally: 139 of 139 files, clean.
+
+Not checked: anything on an iPhone; a real coming-to-the-front (the page was sent the same event); the hosted site, because nothing is published.
+
+Not done: not merged. Merging into `main` publishes the hosted site, and that waits for the owner's word for this app.
+
+Next: the owner decides. To keep the offline shell instead, close the pull request; the decision log says what to restore.
+

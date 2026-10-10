@@ -16,7 +16,7 @@ App: Quran Class Mastery 0.1.0. URL: http://localhost:3036. Date of agent walkth
 | U08 | Change theme, font size, hints; add note and favourite | Visible effects survive reload; hints are not mastery | Pass (`features.spec` settings, global search) | Not yet tested |
 | U09 | Import PDF, open a source page; invalid pack, then a correction | Source opens; invalid import safe; history kept | Pass in Chromium (inline page shown). In WebKit the inline frame is blank; the new-tab fallback is offered | Not yet tested |
 | U10 | Export backup; restore to a fresh profile; corrupt file | Correct recovery; corrupt file changes nothing | Pass (`features.spec` backup; `real-pack.spec` full backup) | Not yet tested |
-| U11 | Production offline; shell update during a session | Study and reload work; update keeps state | Pass in Chromium and WebKit (`offline.spec`) | Not yet tested |
+| U11 | No offline shell; a newer build published during a session | Nothing kept in the browser; an open copy studies through a dropped connection; the update waits for the session and keeps every answer | Pass in Chromium and WebKit (`updates.spec`, `scripts/check-updates.mjs`) | Not yet tested |
 | U12 | Weekly report with sparse history | Real counts, denominators, "not tested yet" labels | Pass (`features.spec` weekly report; `core.spec` progress on day one) | Not yet tested |
 | U13 | Phone widths, WebKit navigation and keyboard | Usable layout, accessible controls | Pass for layout and touch targets; keyboard test skipped in WebKit | Not yet tested |
 | U14 | Physical iPhone: https install, private import, airplane-mode study | Real device launch, offline, persistence, restore | **Not tested** | Pending owner and device |

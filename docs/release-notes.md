@@ -1,5 +1,19 @@
 # Release notes
 
+## 0.6.0 — 2026-10-10 — always the published version (not yet published)
+
+**The app is loaded from the server every time you open it**, so what you open is always what is published. Nothing of the app is kept on the phone any more. Your course, answers and library still are.
+
+- **If the app has been left open** and you come back to it, it asks the server whether there is a newer version and, if so, loads it by itself: a brief reload, once. It never does this while a session is on screen, a dialog is open or text you typed is still on screen; it waits until you leave that screen.
+- **"An app update is ready / Update now" is gone.** There is nothing to tap.
+- **The offline copy that earlier versions stored is removed.** Nothing you saved is touched.
+
+**What it costs.** The app no longer opens without a connection: with no signal, tapping the icon shows the browser's error page. If the app is already open when the connection drops, the five tabs and a study session carry on and save on the device; a screen you have not opened yet (a word's page, Settings, the Library) may not load until the connection is back. Opening also waits on the network each time.
+
+**Getting this version onto a phone that already has the app.** The copy there still works the old way once: the next time it is fully loaded it shows "An app update is ready". Tap "Update now", or close the app fully and open it again. After that, nothing needs doing.
+
+Not published: merging into `main` publishes it, and that waits for the owner's word.
+
 ## 0.5.0 — 2026-10-10 — ayahs from the whole Qur'an
 
 **Words in ayahs now covers the whole Qur'an.** Every ayah that contains a word you have started is listed, the ones you can read most of first, with the words you know highlighted. After a first session of eight words, 1,228 ayahs were already open in testing. The screen counts the ayahs where you know every word, half or more, and at least one.

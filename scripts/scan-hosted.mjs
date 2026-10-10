@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Checks a deployed copy.
 //
-// Downloads every file the deployed service worker lists into work/hosted-site
+// Downloads every file the deployed build lists (build-info.json) into work/hosted-site
 // (ignored by Git), confirms the built-in course on the host is byte-for-byte
 // the tracked course/pack.json, and runs the same scan the build uses: no
 // course text outside the course files, no PDFs or other private files, no
@@ -25,15 +25,25 @@ if (!/^https?:\/\//.test(base)) {
 const TARGET = join('work', 'hosted-site');
 rmSync(join(ROOT, TARGET), { recursive: true, force: true });
 
-const sw = await (await fetch(`${base}/sw.js`, { cache: 'no-store' })).text();
-const list = sw.match(/const PRECACHE = (\[[^\]]*\]);/);
-if (!list) {
-  console.error('Could not read the file list from sw.js.');
+const info = await (await fetch(`${base}/build-info.json`, { cache: 'no-store' })).json().catch(() => null);
+if (!info || !Array.isArray(info.paths) || info.paths.length === 0) {
+  console.error('Could not read the file list from build-info.json.');
   process.exit(1);
 }
-const paths = ['/sw.js', ...JSON.parse(list[1])];
+const paths = ['/build-info.json', ...info.paths];
+
+// The host must keep nothing of the app in the browser: the only service
+// worker it may serve is the one that retires the old offline shell.
+const worker = await (await fetch(`${base}/sw.js`, { cache: 'no-store' })).text();
+if (/addEventListener\(\s*['"]fetch['"]|caches\.open|\.addAll\(/.test(worker)) {
+  console.error('The deployed sw.js still serves or stores files. It should only retire the old offline shell.');
+  process.exit(1);
+}
+const version = await (await fetch(`${base}/version.json`, { cache: 'no-store' })).json().catch(() => null);
+console.log(`Published build ${version?.build ?? 'unknown'}${version?.build === info.build ? '' : ' (DIFFERENT from build-info.json)'}; no offline shell.`);
 
 let failed = 0;
+if (version?.build !== info.build) failed += 1;
 for (const path of paths) {
   const response = await fetch(base + path, { cache: 'no-store', redirect: 'manual' });
   if (response.status !== 200) {

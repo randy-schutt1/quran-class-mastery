@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { count, finishSession, flipCard, readNewWords, rows, shot, waitForShell } from './helpers';
+import { count, finishSession, flipCard, readNewWords, rows, shot } from './helpers';
 
 // Walkthrough with the real course, which every build carries built in (it is
 // skipped for a copy made with build:public). This file holds counts only, no
@@ -192,11 +192,13 @@ test('real course: reference PDFs are in the Library without being added by hand
   await expect(page).toHaveURL(/\/library\/\?source=workbook&page=19/);
   await expect(page.locator('iframe')).toHaveAttribute('src', /^blob:.*#page=19$/);
 
-  // Offline with the real course.
-  await waitForShell(page);
-  await context.setOffline(true);
+  // The connection drops while the app is open, with the real course.
   await page.goto('/');
-  await expect(page.getByText('Offline. Study still works and saves on this device.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Start today/ })).toBeVisible();
+  // Let the app fetch the session screen ahead of time before the network goes.
+  await page.waitForTimeout(2_500);
+  await context.setOffline(true);
+  await expect(page.getByText('Offline. Keep the app open: study still works and saves on this device.')).toBeVisible();
   await page.getByRole('button', { name: /Start today/ }).click();
   await finishSession(page);
   const events = await count(page, 'events');

@@ -8,6 +8,7 @@ import { isVocabEligible, summarizePack } from '@/domain/content';
 import { ALGORITHM } from '@/domain/scheduler';
 import type { ContentStatus, Evidence, ExampleRow, VocabRow } from '@/domain/types';
 import { foldForSearch } from '@/lib/arabic';
+import { RUNNING_BUILD } from '@/lib/keep-current';
 import { useLive } from '@/lib/use-live';
 import { formatDateShort, studyDateOf } from '@/lib/time';
 import { APP_VERSION, downloadText } from '@/services/backup';
@@ -408,8 +409,8 @@ function HistoryTab({ data }: { data: StudyData }) {
 
 function DiagnosticsTab({ data }: { data: StudyData }) {
   const [health, setHealth] = useState<StorageHealth | null>(null);
-  const [sw, setSw] = useState(() => (typeof navigator !== 'undefined' && !('serviceWorker' in navigator) ? 'Not supported by this browser.' : 'Checking…'));
-  const [build, setBuild] = useState<{ shellVersion: string; files: number; bytes: number } | null>(null);
+  const [kept, setKept] = useState('Checking…');
+  const [build, setBuild] = useState<{ build: string; files: number; bytes: number } | null>(null);
   const [persistMsg, setPersistMsg] = useState<string | null>(null);
   const counts = useLive(async () => {
     const db = getDb();
@@ -425,12 +426,14 @@ function DiagnosticsTab({ data }: { data: StudyData }) {
   };
   useEffect(() => {
     void probeStorage().then(setHealth);
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker
-        .getRegistration()
-        .then((reg) => setSw(!reg ? 'Not registered (normal in development mode; registered in the production build).' : reg.waiting ? 'An update is downloaded and waiting.' : navigator.serviceWorker.controller ? 'Active: the app shell is available offline in this browser.' : 'Installed; it takes control on the next load.'))
-        .catch(() => setSw('Could not be read.'));
-    }
+    // Nothing of the app should be kept in this browser any more. An old copy
+    // of the offline shell is removed when the app starts; this says whether it is gone.
+    Promise.all([navigator.serviceWorker?.getRegistrations() ?? [], typeof caches === 'undefined' ? [] : caches.keys()])
+      .then(([workers, stores]) => {
+        const shells = stores.filter((k) => k.startsWith('qcm-shell-')).length;
+        setKept(workers.length === 0 && shells === 0 ? 'None. The app is loaded from the server each time it is opened.' : 'An offline copy from an earlier version is still being removed. Close the app fully and open it again.');
+      })
+      .catch(() => setKept('Could not be read.'));
     fetch('/build-info.json', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then(setBuild)
@@ -446,8 +449,8 @@ function DiagnosticsTab({ data }: { data: StudyData }) {
       schema: { expected: SCHEMA_VERSION, actual: counts?.verno },
       scheduler: ALGORITHM,
       storage: health,
-      serviceWorker: sw,
-      shell: build,
+      offlineCopy: kept,
+      build: build ? { running: RUNNING_BUILD ?? null, published: build.build, files: build.files, bytes: build.bytes } : null,
       counts: counts?.counts,
       pack: data.pack ? { id: data.pack.id, version: data.pack.version, counts: data.pack.counts } : null,
       lastBackupAt: counts?.lastBackupAt ?? null,
@@ -492,8 +495,10 @@ function DiagnosticsTab({ data }: { data: StudyData }) {
           <dd>{counts ? `${counts.verno} (this build expects ${SCHEMA_VERSION})${counts.verno === SCHEMA_VERSION ? '' : '. Mismatch.'}` : 'Reading…'}</dd>
           <dt className="text-ink-soft">Scheduler</dt>
           <dd>{ALGORITHM}, target recall {Math.round(data.settings.retentionTarget * 100)}%</dd>
-          <dt className="text-ink-soft">Offline shell</dt>
-          <dd>{sw}{build ? ` Shell ${build.shellVersion}, ${build.files} files, ${mbs(build.bytes)}.` : ''}</dd>
+          <dt className="text-ink-soft">Build</dt>
+          <dd>{RUNNING_BUILD ?? 'development'}{build ? (build.build === RUNNING_BUILD ? `. This is the published build: ${build.files} files, ${mbs(build.bytes)}.` : `. The server now publishes ${build.build}; this copy moves to it when it next comes to the front.`) : ''}</dd>
+          <dt className="text-ink-soft">Offline copy</dt>
+          <dd>{kept}</dd>
           <dt className="text-ink-soft">Last backup</dt>
           <dd>{counts?.lastBackupAt ? formatDateShort(studyDateOf(counts.lastBackupAt, data.profile.timezone)) : 'None made from this browser'}</dd>
           <dt className="text-ink-soft">Cloud</dt>

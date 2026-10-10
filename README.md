@@ -16,8 +16,8 @@ Other commands:
 
 | Command | What it does |
 |---|---|
-| `./start.sh dev` | Development server (no offline shell) |
-| `npm run build` | Static export to `out/` with the course built in, offline shell, then a scan of the output |
+| `./start.sh dev` | Development server |
+| `npm run build` | Static export to `out/` with the course built in and a name for the build (`out/version.json`), then a scan of the output |
 | `npm run check` | Typecheck, lint, unit tests, build |
 | `npm run build:public` | The same build without the course (the app then asks for a pack file) |
 | `npm run deploy` | Publish to Vercel, then check the live files |
@@ -60,7 +60,7 @@ Content has been checked by scripts and by the build agent, **not by the owner o
 
 ## Stack
 
-Next.js 16.4 (App Router, static export, client-rendered), TypeScript, Tailwind 4, Dexie over IndexedDB, `ts-fsrs`, zod, a hand-written service worker, Scheherazade New served locally for Arabic. Tests: Vitest with fake-indexeddb, Playwright with axe.
+Next.js 16.4 (App Router, static export, client-rendered), TypeScript, Tailwind 4, Dexie over IndexedDB, `ts-fsrs`, zod, Scheherazade New served locally for Arabic. Tests: Vitest with fake-indexeddb, Playwright with axe.
 
 ```
 src/app          routes (thin wrappers)
@@ -69,7 +69,7 @@ src/components   shell and accessible UI primitives
 src/domain       pure rules: packs, grading, scheduler, mastery, planner, streaks, reports
 src/services     commands: study, plans, content admin, backup, library, logs
 src/storage      IndexedDB schema and migrations
-scripts          launcher, service worker build, artifact scan, content audit
+scripts          launcher, build, artifact scan, content audit, update checks
 tests            unit and browser tests, synthetic fixtures
 supabase         prepared, unapplied schema for a later sync feature
 ```

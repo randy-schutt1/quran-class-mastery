@@ -29,7 +29,7 @@ One learner, one private course, one durable progress record. Help the owner ret
 | FR11 | P0 | Words support Arabic/English global and local search, meaningful filters, sorting, clear-all, counts and no-results recovery. |
 | FR12 | P0 | Progress separates introduced, delayed-tested, stable and overdue; direction/context metrics; small samples labeled; concrete weak-item next steps. |
 | FR13 | P0 | Local repositories, atomic writes, schema migrations, backup/export/validated restore, destructive reset confirmation and rollback. |
-| FR14 | P0 | Responsive PWA shell, manifest/install help, service-worker update handling, cached local content and offline status. |
+| FR14 | P0 | Responsive PWA shell, manifest/install help, service-worker update handling, cached local content and offline status. *Amended by the owner on 2026-10-10: no offline shell and no cached app; every opening loads from the server and an open copy updates itself. Manifest, install help and the offline notice remain.* |
 | FR15 | P1 | Library locally imports PDFs, opens source-page references, tracks originals, handles corrupt/large files without data loss. |
 | FR16 | P1 | Settings: theme/system, Arabic size, transliteration, diacritics display policy, audio preference, goals, timezone, reminder preference, scheduling options, data controls. |
 | FR17 | P1 | Owner admin: import preview, provenance, validation/quarantine, content-version edits, verification evidence, diagnostics, storage/health and redacted error log. |

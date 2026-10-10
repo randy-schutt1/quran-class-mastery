@@ -9,10 +9,12 @@ import { Button, Dialog, IconButton, inputClass, Loading, Notice } from '@/compo
 import { useStudyData, type StudyData } from '@/features/data';
 import { buildSearchIndex, searchRows } from '@/features/search';
 import { useAutoSync } from '@/features/shared/useAutoSync';
+import { dropOfflineShell, newerBuildIsPublished, somethingUnsavedOnScreen, watchTyping } from '@/lib/keep-current';
 import { bootApp } from '@/services/bootstrap';
 import { probeLocalSeed } from '@/services/content-admin';
 import { autoAddLocalMaterials } from '@/services/library';
 import { logError } from '@/services/logs';
+import { syncIsRunning } from '@/services/sync';
 import { describeStorageError } from '@/storage/db';
 
 const TABS = [
@@ -52,59 +54,47 @@ function useOnline(): boolean {
   return online;
 }
 
-/** Registers the offline shell in production builds and surfaces updates without forcing a reload. */
-function useServiceWorker(): { waiting: boolean; applyUpdate: () => void; offlineReady: boolean } {
-  const [waiting, setWaiting] = useState<ServiceWorker | null>(null);
-  const [offlineReady, setOfflineReady] = useState(false);
-  const requested = useRef(false);
+/**
+ * Keeps an open copy of the app current (src/lib/keep-current.ts). When the app
+ * comes to the front and the server publishes a newer build, the page loads
+ * itself again, once. It waits while a session is on screen, a sync is under
+ * way, a dialog is open or typed text is still on screen, and goes as soon as
+ * that is over.
+ * It asks only when brought to the front, never while loading, so it cannot loop.
+ */
+function useLatestBuild(studying: boolean): void {
+  const [stale, setStale] = useState(false);
   useEffect(() => {
-    if (process.env.NODE_ENV !== 'production' || !('serviceWorker' in navigator)) return;
-    let cancelled = false;
-    const hadController = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker
-      .register('/sw.js', { scope: '/' })
-      .then((reg) => {
-        if (cancelled) return;
-        const track = (sw: ServiceWorker | null) => {
-          if (!sw) return;
-          const check = () => {
-            if (sw.state === 'installed' && navigator.serviceWorker.controller) setWaiting(sw);
-            if (sw.state === 'activated') setOfflineReady(true);
-          };
-          check();
-          sw.addEventListener('statechange', check);
-        };
-        if (reg.waiting && navigator.serviceWorker.controller) setWaiting(reg.waiting);
-        if (reg.active) setOfflineReady(true);
-        track(reg.installing);
-        reg.addEventListener('updatefound', () => track(reg.installing));
-      })
-      .catch((err) => void logError('service-worker.register', err));
-    // Reload once when a new worker takes control: after the learner asked for
-    // the update, or when another tab applied it. The very first install takes
-    // control without a reload.
-    const onChange = () => {
-      if (!hadController && !requested.current) return;
-      if (sessionStorage.getItem('qcm-sw-reloaded') === '1') return;
-      sessionStorage.setItem('qcm-sw-reloaded', '1');
-      window.location.reload();
+    if (process.env.NODE_ENV !== 'production') return;
+    dropOfflineShell();
+    watchTyping();
+    const look = () => void newerBuildIsPublished().then((newer) => newer && setStale(true));
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') look();
     };
-    navigator.serviceWorker.addEventListener('controllerchange', onChange);
-    const clear = window.setTimeout(() => sessionStorage.removeItem('qcm-sw-reloaded'), 10_000);
+    const onShow = (event: PageTransitionEvent) => {
+      if (event.persisted) look();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('pageshow', onShow);
+    window.addEventListener('online', look);
     return () => {
-      cancelled = true;
-      window.clearTimeout(clear);
-      navigator.serviceWorker.removeEventListener('controllerchange', onChange);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('pageshow', onShow);
+      window.removeEventListener('online', look);
     };
   }, []);
-  return {
-    waiting: !!waiting,
-    offlineReady,
-    applyUpdate: () => {
-      requested.current = true;
-      waiting?.postMessage({ type: 'SKIP_WAITING' });
-    },
-  };
+  useEffect(() => {
+    if (!stale || studying) return;
+    const go = () => {
+      if (syncIsRunning() || somethingUnsavedOnScreen()) return false;
+      window.location.reload();
+      return true;
+    };
+    if (go()) return;
+    const timer = window.setInterval(() => go() && window.clearInterval(timer), 2_000);
+    return () => window.clearInterval(timer);
+  }, [stale, studying]);
 }
 
 function applyDisplaySettings(data: StudyData | null): void {
@@ -193,7 +183,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const { data, error } = useStudyData();
   const online = useOnline();
-  const sw = useServiceWorker();
 
   useEffect(() => {
     bootApp()
@@ -206,6 +195,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => applyDisplaySettings(data), [data]);
   useAutoSync(booted);
+
+  // The session screen is opened by buttons, which the router does not fetch
+  // ahead of time as it does links. Fetch it once the app is up, so a copy
+  // that is already open can still start studying if the connection drops:
+  // nothing of the app is kept in the browser any more.
+  useEffect(() => {
+    if (booted) router.prefetch('/session/');
+  }, [booted, router]);
 
   // On the owner's Mac, put the reference PDFs in the Library once, in the
   // background, so source-page links work without a manual step.
@@ -224,6 +221,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const onWelcome = pathname.startsWith('/welcome');
   const onHealth = pathname.startsWith('/health');
   const inSession = pathname.startsWith('/session');
+  useLatestBuild(inSession);
   const needsOnboarding = !!data && !data.profile.onboardedAt;
 
   useEffect(() => {
@@ -329,18 +327,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       {!online ? (
         <p role="status" className="no-print flex items-center justify-center gap-2 border-b border-line bg-surface-2 px-3 py-1.5 text-center text-sm">
           <WifiOff aria-hidden className="h-4 w-4" />
-          Offline. Study still works and saves on this device.
+          Offline. Keep the app open: study still works and saves on this device.
         </p>
-      ) : null}
-      {sw.waiting ? (
-        <div className="no-print border-b border-line bg-emerald-wash px-3 py-2 text-sm">
-          <div className="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-2">
-            <span>{data.openSession ? 'An app update is ready. Finish your session first; your answers are already saved.' : 'An app update is ready.'}</span>
-            <Button variant="secondary" onClick={sw.applyUpdate}>
-              Update now
-            </Button>
-          </div>
-        </div>
       ) : null}
 
       <main id="main" className={`mx-auto w-full max-w-2xl px-4 pt-5 ${showTabs ? 'pb-28 lg:pb-12' : 'pb-10'}`}>
