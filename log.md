@@ -163,3 +163,13 @@ Not done: not merged, so not published. No link has been reviewed by a person.
 One-off check in the WebKit phone profile with the real course at http://localhost:3036: after one session the screen showed 1,228 ayahs with at least one known word, 2 with half or more, 0 with every word; ready 134 ms after navigation; no horizontal overflow; no page errors. Screenshots in `evidence/screens/real/`.
 
 Not run: the hosted tests, since this branch is not published.
+
+## 2026-10-10 14:50 America/New_York — 0.5.0 merged and published
+
+Owner: "merge it into main". [Pull request 2](https://github.com/randy-schutt1/quran-class-mastery/pull/2) merged with a merge commit (`a1dc40c`); its preview build had passed. Vercel built production from `main` in 28 s.
+
+Checked on the live site: `health.json` reports 0.5.0; 136 files; the course (version 2026.10.10-1), the links file and the Qur'an text are each byte-for-byte the tracked files; no course text anywhere else, no PDF, no credential. `npm run e2e:hosted`: 36 passed, 5 skipped, including the real-course walkthrough of the new ayah screen against the live address.
+
+A device that already has the app shows "An app update is ready". After updating, the next launch replaces the built-in course with version 2026.10.10-1; progress is not touched.
+
+Still open: the owner has not turned sync on; nothing tested on a physical iPhone; the Qur'an-wide links and their rules are unreviewed.
