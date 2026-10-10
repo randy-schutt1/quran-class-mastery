@@ -78,7 +78,7 @@ supabase         prepared, unapplied schema for a later sync feature
 
 The app is published at **https://quran-class-mastery.vercel.app** (public, unlisted, not indexed) with the course built in. Open it in Safari and add it to the Home Screen; the course is there on first launch. Progress made on the Mac does not appear on the phone by itself: restore a backup, or wait for sync. It has not been tested on a physical iPhone yet; the checklist is in [docs/approval-queue.md](docs/approval-queue.md).
 
-To publish a new version: `npm run deploy`. It builds on Vercel and then checks the live files: the course on the host must be identical to `course/pack.json`, with no course text, PDF or credential anywhere else. `npm run e2e:hosted` runs the browser tests against the live address.
+Publishing happens from GitHub: merging into `main` deploys to the address above, and pushing any other branch makes a preview that needs a Vercel sign-in to open. After a deploy, run `npm run scan:hosted` (the course on the host must be identical to `course/pack.json`, with no course text, PDF or credential anywhere else) and `npm run e2e:hosted` (browser tests against the live address). `npm run deploy` publishes straight from this Mac and runs the scan; it is not normally needed.
 
 ## Sync between devices
 

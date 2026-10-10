@@ -117,3 +117,13 @@ Checks:
 - Live site after deploy: 135 files, course identical to `course/pack.json`, scan clean. `npm run e2e:hosted`: 36 passed, 5 skipped.
 
 Not done: the owner has not turned sync on yet (Mac first, then paste the code on the phone); nothing tested on a physical iPhone; notes, favourites, settings and session summaries do not sync; `main` not merged; Vercel not connected to GitHub.
+
+## 2026-10-10 12:20 America/New_York — merged into main
+
+Owner: "merge it into main". Opened [pull request 1](https://github.com/randy-schutt1/quran-class-mastery/pull/1) from `build/local-platform` (14 commits, 158 files) and merged it with a merge commit (`b9cbbcb`). `main` had no commits of its own, so nothing conflicted. The feature branch is still on GitHub.
+
+Correction to earlier entries: Vercel is connected to GitHub. Linking the project with the CLI connected it, and each push since has built a preview. The merge started a production build from `main`, ready in 21 s. Checked afterwards: 135 live files, course identical to `course/pack.json`, scan clean, `health.json` reports 0.4.0 and `sync-available`. A branch preview address answers with a redirect to Vercel's sign-in, so previews, which also contain the course, are not open to the public. Previews are built without the sync settings.
+
+The time on the previous entry (13:40) was wrong; it was written at about 12:05.
+
+Local checkout is now on `main`. The app at http://localhost:3036 is unchanged.

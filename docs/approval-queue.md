@@ -4,7 +4,7 @@ Nothing here blocked the local build. Each item is something only you can decide
 
 | # | Decision | What is ready | What happens if you say yes | Current state |
 |---|---|---|---|---|
-| 1 | **Merge `build/local-platform` into `main`** | Branch pushed; all checks listed in the morning report | I open a pull request and merge it, or you merge it yourself | Waiting. `main` holds the planning baseline only |
+| 1 | ~~Merge `build/local-platform` into `main`~~ | Done 2026-10-10 at your request: [pull request 1](https://github.com/randy-schutt1/quran-class-mastery/pull/1) | — | Merged. `main` is the working app and is what the hosted site is built from |
 | 2 | ~~Whether the hosted copy carries the course~~ | Decided 2026-10-10: the course is fixed into the app everywhere | — | Done. https://quran-class-mastery.vercel.app has the course built in; nothing to import on the phone |
 | 3 | **Test on the physical iPhone** | Checklist below; the https address now exists | You confirm or report what breaks | Not done; needs the device |
 | 4 | **Wire into the Forge Portal** | `docs/forge/forge-portal-entry.snippet.txt` and `docs/forge/forge-card.snippet.txt`; port 3036 is unused there | The card launches `./start.sh` | Not applied. The portal repository is on branch `codex/forge-resource-os` with five uncommitted files, and its launcher is tied to live daemons, so I left it alone |

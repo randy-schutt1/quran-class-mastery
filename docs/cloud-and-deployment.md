@@ -48,7 +48,7 @@ The section above describes the state before this. What is live now:
 - Verified after deploying: every route returns 200 and unknown paths 404; security headers and `noindex` are present; `/course/*` is absent; all 135 served files were downloaded and scanned clean against the 688 private-pack fingerprints (`npm run scan:hosted`); the core, offline and layout browser tests pass against the address in desktop Chromium, phone-sized Chromium and phone-sized WebKit (`npm run e2e:hosted`: 35 passed, 4 skipped).
 - Not verified: anything on a physical iPhone. The address is public and unlisted; anyone who has it gets an empty app with no course and no data.
 - Roll back: `vercel rollback` to an earlier deployment, or `vercel project rm quran-class-mastery` to remove the site.
-- Not connected to GitHub. Until it is, pushing does not deploy; run `npm run deploy`.
+- Correction, later the same day: the project **is** connected to GitHub (linking it with the CLI did that). Merging into `main` deploys to production; pushing another branch makes a preview, which needs a Vercel sign-in to open. Previews are built without the sync settings, so their Sync panel says the app is not connected.
 
 **Supabase**
 
