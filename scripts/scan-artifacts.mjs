@@ -6,9 +6,12 @@
 //   node scripts/scan-artifacts.mjs --git    scan tracked + staged files
 //
 // It looks for forbidden file types, for distinctive strings taken from the
-// private pack on this machine (Arabic entries, ayah text, longer glosses),
-// and for credential patterns. It prints counts and file names, never the
-// matched course text.
+// course pack (Arabic entries, ayah text, longer glosses), and for credential
+// patterns. It prints counts and file names, never the matched course text.
+//
+// The course itself is meant to be in exactly two places: course/pack.json in
+// the repository and course/{pack,manifest}.json in a build. Finding its text
+// anywhere else (a test, a doc, a source file, a stray copy) is a problem.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -24,8 +27,10 @@ if (!target) {
 
 const FORBIDDEN_EXT = new Set(['.pdf', '.docx', '.mp3', '.wav', '.m4a', '.sqlite']);
 const FORBIDDEN_PATH = /(^|\/)(private-(materials|content|reference)|work|evidence|public\/course)\//;
-// The one place a build may hold the course: the owner's built-in copy.
+// The places the course is meant to be: the built-in copy in a build, and
+// its tracked source in the repository.
 const BUNDLED_COURSE = /(^|\/)course\/(pack|manifest)\.json$/;
+const TRACKED_COURSE = 'course/pack.json';
 const TEXT_EXT = new Set(['.html', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.css', '.json', '.txt', '.md', '.webmanifest', '.svg', '.map', '.sh', '.yml', '.yaml', '.sql', '.toml', '']);
 const SECRET_PATTERNS = [
   ['private key block', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
@@ -61,7 +66,7 @@ if (target === '--git') {
 
 // Fingerprints from the private pack, when it is present on this machine.
 const fingerprints = [];
-const packPath = ['quran-class-mastery-pack.v2.json', 'quran-85-part-1-foundations-pack.json'].map((n) => join(ROOT, 'private-content', n)).find(existsSync);
+const packPath = [join(ROOT, TRACKED_COURSE), join(ROOT, 'private-content', 'quran-class-mastery-pack.v2.json'), join(ROOT, 'private-content', 'quran-85-part-1-foundations-pack.json')].find(existsSync);
 if (packPath) {
   const pack = JSON.parse(readFileSync(packPath, 'utf8'));
   const vocab = pack.vocabulary ?? pack.vocabularyItems ?? [];
@@ -79,7 +84,7 @@ const bundled = [];
 let scannedText = 0;
 for (const file of files) {
   const rel = relative(ROOT, file);
-  if (target !== '--git' && BUNDLED_COURSE.test(rel)) {
+  if (target === '--git' ? rel === TRACKED_COURSE : BUNDLED_COURSE.test(rel)) {
     bundled.push(rel);
     continue;
   }
@@ -91,16 +96,14 @@ for (const file of files) {
   scannedText += 1;
   let hits = 0;
   for (const fp of unique) if (text.includes(fp)) hits += 1;
-  if (hits > 0) findings.push({ file: rel, problem: `${hits} string(s) from the private course pack` });
+  if (hits > 0) findings.push({ file: rel, problem: `${hits} string(s) from the course pack` });
   for (const [name, re] of SECRET_PATTERNS) if (re.test(text)) findings.push({ file: rel, problem: `looks like a ${name}` });
 }
 
-console.log(`Scanned ${files.length} files (${scannedText} as text) in ${label}; ${unique.length} private-pack fingerprints${packPath ? '' : ' (no private pack on this machine, content check skipped)'}.`);
-if (bundled.length > 0) {
-  console.log(`NOTE: this build has the course built in (${bundled.join(', ')}), as the owner asked. It is fine on this Mac. Publishing this build publishes the course text; use "npm run build:public" for a copy without it.`);
-}
+console.log(`Scanned ${files.length} files (${scannedText} as text) in ${label}; ${unique.length} course fingerprints${packPath ? '' : ' (no course pack found, content check skipped)'}.`);
+if (bundled.length > 0) console.log(`The course is where it belongs: ${bundled.join(', ')}.`);
 if (findings.length === 0) {
-  console.log(`Clean: no private course text${bundled.length ? ' outside the built-in course' : ''}, forbidden files or credentials found.`);
+  console.log(`Clean: no course text${bundled.length ? ' anywhere else' : ''}, no forbidden files, no credentials.`);
 } else {
   for (const f of findings) console.log(`PROBLEM  ${f.file}: ${f.problem}`);
   console.log(`${findings.length} problem(s) found.`);

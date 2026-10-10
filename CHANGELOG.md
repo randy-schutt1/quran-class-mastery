@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 — 2026-10-10
+
+- The course is fixed into the app. `course/pack.json` is committed and built into every copy, including the hosted one; nothing is imported on any device.
+- `npm run deploy` checks that the hosted course is identical to the tracked file.
+- The scanners now treat the course files as the only allowed place for course text.
+
 ## 0.2.1 — 2026-10-10
 
 - Published at https://quran-class-mastery.vercel.app as a static build without the course text.

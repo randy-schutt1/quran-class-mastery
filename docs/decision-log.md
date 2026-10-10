@@ -28,5 +28,7 @@
 | 2026-10-10 | Flashcard is a two-sided card; no separate "I don't know" | Owner asked for Quizlet/Brainscape-style flipping | "Shown the answer" is no longer recorded for flashcards; "Missed it" covers it |
 | 2026-10-10 | Ayahs open when the first of their words is introduced; unknown words are not highlighted | Owner: the ayah section should grow with what is learned | An ayah can be open while most of its course words are still unlit |
 | 2026-10-10 | The 80% and 85% word lists were not transcribed into the course | No readable Arabic text layer; typing by eye would add unchecked text | Those lists are reference PDFs only |
+| 2026-10-10 | The audited course pack is fixed into the app: committed as `course/pack.json`, built into every copy, served by the hosted app | Owner: no install step anywhere; chose this over building a separate course pack from the folder | The word lists are in the private repository and reachable at the unlisted hosted address. PDFs stay private. Reverses the earlier "content packs stay out of GitHub" rule for this one file |
+| 2026-10-10 | Planned, not built: sync will use a one-time sync code per device, not email or password | Owner: single user, no account setup wanted | Losing the code on every device means resetting the cloud copy by hand |
 
 Append significant implementation changes with evidence and consequences. Do not overwrite decisions silently.

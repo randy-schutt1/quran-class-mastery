@@ -1,5 +1,15 @@
 # Release notes
 
+## 0.3.0 — 2026-10-10
+
+**The course is part of the app.** The owner chose to fix the workbook's word lists and ayah examples into the app instead of loading them as a pack. Open the app anywhere, including https://quran-class-mastery.vercel.app on a phone, and the 35 lessons, 467 words and 232 ayah examples are there on first launch.
+
+- The PDFs are still not in the app. On a new device the Library starts empty; add the workbook there if you want a word's "source" link to open its page.
+- Progress still stays on each device until sync is built. Use backup and restore to move it.
+- Owner tools can still import a different pack; a pack imported by hand is never replaced by the built-in one.
+
+What this makes public: the word lists and ayah examples are served at the hosted address to anyone who has it. The address is unlisted and marked not to be indexed. The workbook is marked personal use, not for distribution.
+
 ## 0.2.1 — 2026-10-10
 
 Hosting and the cloud database, asked for by the owner. Nothing in the app's behaviour changed.

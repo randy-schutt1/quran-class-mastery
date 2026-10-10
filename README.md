@@ -17,10 +17,11 @@ Other commands:
 | Command | What it does |
 |---|---|
 | `./start.sh dev` | Development server (no offline shell) |
-| `npm run build` | Static export to `out/`, offline shell, then a scan of the output for private content |
+| `npm run build` | Static export to `out/` with the course built in, offline shell, then a scan of the output |
 | `npm run check` | Typecheck, lint, unit tests, build |
-| `npm run build:public` | The same build without the course built in |
-| `npm test` | 104 unit tests (scheduler, storage, dates, streaks, backup, packs, ayahs) |
+| `npm run build:public` | The same build without the course (the app then asks for a pack file) |
+| `npm run deploy` | Publish to Vercel, then check the live files |
+| `npm test` | 120 unit tests (scheduler, storage, dates, streaks, backup, packs, ayahs, cloud schema) |
 | `npm run e2e` | Browser tests in desktop Chromium, phone Chromium and phone WebKit |
 | `npm run audit:content` | Re-run the content audit against the private pack and PDFs |
 | `npm run scan -- --git` | Check tracked and staged files for private content or credentials |
@@ -49,14 +50,11 @@ Other commands:
 - The retention milestone needs unaided recall on three separate days with the latest at least seven days after the one before (both adjustable). It cannot be reached on day one.
 - Every answer is one database transaction with a unique command id, so a double tap, retry or reload cannot save it twice.
 
-## Private material
+## The course, and private material
 
-`private-materials/`, `private-content/`, `private-reference/`, `work/` and `evidence/` are ignored by Git. The repository holds code, documentation and synthetic test fixtures only, and `npm run scan -- --git` checks that against fingerprints taken from the private pack.
+**The course is fixed into the app.** `course/pack.json` holds the word lists and ayah examples from the workbook (35 lessons, 467 words, 232 ayah examples). It is committed, every build includes it, and the app installs it by itself on first launch, on this Mac, on the hosted site and on a phone. There is nothing to import. See [course/README.md](course/README.md).
 
-**The course is built into the app made on this Mac.** `npm run build` copies the audited pack from `private-content/` into `public/course/` (also ignored by Git), so the app installs it by itself and works offline with it. The build scan allows that one file and flags course text anywhere else. Consequences:
-
-- A fresh clone, or a build made from GitHub, has no course and asks for a pack file instead.
-- A build made on this Mac contains the course text. Do not publish it to a public address unless you mean to. `npm run build:public` makes a copy without it.
+The PDFs are not in the app or the repository. `private-materials/`, `private-content/`, `private-reference/`, `work/` and `evidence/` are ignored by Git. `npm run scan -- --git` and the scan at the end of every build check that course text appears only in the course files and that no PDF or credential is present.
 
 Content has been checked by scripts and by the build agent, **not by the owner or a teacher**. Exact counts and limits are in [docs/content-audit.md](docs/content-audit.md).
 
@@ -78,9 +76,9 @@ supabase         prepared, unapplied schema for a later sync feature
 
 ## Phone use
 
-The app is published at **https://quran-class-mastery.vercel.app** (public, unlisted, not indexed). That copy has no course in it. Open it in Safari, complete setup, then either import the pack file or restore a backup made with "Include the course", and add it to the Home Screen. It has not been tested on a physical iPhone yet; the checklist is in [docs/approval-queue.md](docs/approval-queue.md).
+The app is published at **https://quran-class-mastery.vercel.app** (public, unlisted, not indexed) with the course built in. Open it in Safari and add it to the Home Screen; the course is there on first launch. Progress made on the Mac does not appear on the phone by itself: restore a backup, or wait for sync. It has not been tested on a physical iPhone yet; the checklist is in [docs/approval-queue.md](docs/approval-queue.md).
 
-To publish a new version: `npm run deploy`. It builds on Vercel without the course and then scans the live files for private text. `npm run e2e:hosted` runs the browser tests against the live address.
+To publish a new version: `npm run deploy`. It builds on Vercel and then checks the live files: the course on the host must be identical to `course/pack.json`, with no course text, PDF or credential anywhere else. `npm run e2e:hosted` runs the browser tests against the live address.
 
 A cloud schema for progress exists in Supabase but the app does not use it; see [supabase/README.md](supabase/README.md).
 

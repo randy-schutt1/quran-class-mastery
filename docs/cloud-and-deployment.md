@@ -54,3 +54,7 @@ The section above describes the state before this. What is live now:
 
 - Schema `quran_mastery` applied to "Personal Projects". Details, checks and the removal command are in `supabase/README.md`.
 - The app does not use it yet. `health.json` still reports `"cloud": "not-configured"`, which is true.
+
+## Changed later on 2026-10-10 (0.3.0): the hosted copy includes the course
+
+Owner decision: fix the workbook's course into the app rather than import it. The host now runs `npm run build`, which builds `course/pack.json` in. `npm run deploy` then checks that the course on the host is byte-for-byte the tracked file and that no course text, PDF or credential appears anywhere else. The statements above that the hosted build "never includes the course" describe 0.2.1.

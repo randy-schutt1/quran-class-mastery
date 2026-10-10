@@ -9,7 +9,7 @@ playwright-report
 tests
 *.pdf
 *.docx
-# The built-in course is for local builds. A hosted copy gets it only by a deliberate choice.
+# Generated at build time from course/pack.json.
 public/course
 out
 public/sw.js

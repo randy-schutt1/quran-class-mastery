@@ -41,8 +41,8 @@ Checked 2026-10-09/10 on this Mac (Apple M4, macOS 26.3.1, Node 26.9.0, Playwrig
 - [x] Service-worker update during an active session preserves data and avoids a reload loop. *`offline.spec` update test: exactly one reload.*
 - [x] Storage failure is honest; no save-success message on failure. *`features.spec` failed-save test; `study.test` rollback test; `backup.test` failed-restore test.*
 - [ ] Private-browsing mode tried by hand. *Not done. The storage-unavailable screen exists and is reached when the database cannot open.*
-- [x] Git tracked and staged files contain no PDFs, packs, private sources, secrets or private screenshots. *`npm run scan -- --git`: clean, 688 fingerprints.*
-- [x] Build output contains no private source content other than the built-in course the owner asked for (0.2.0), and no developer seed endpoint. *Build scan: clean outside `out/course/`, which it names; `npm run build:public` builds without it. The `/__local/*` routes exist only in `scripts/serve.mjs`, answer loopback requests addressed to localhost only (spoofed Host header returned 404), and are never cached by the service worker.*
+- [x] Git tracked and staged files contain no PDFs, private sources, secrets or private screenshots, and course text only in `course/pack.json`. *`npm run scan -- --git`: clean, 688 fingerprints.*
+- [x] Build output contains course text only in the built-in course files (owner decision, 0.3.0), no PDF, and no developer seed endpoint. *Build scan names `out/course/` and is clean elsewhere. The `/__local/*` routes exist only in the local launcher.*
 - [x] Mobile widths 360, 390, 430 and desktop 1440 inspected; WebKit recorded separately. *`layout.spec` passes in desktop Chromium, phone Chromium and phone WebKit; screenshots per width.*
 - [ ] Hosted owner and RLS tests. *Pending activation. Nothing is hosted.*
 - [ ] Physical iPhone install, offline and restore. *Pending owner and device.*

@@ -3,11 +3,10 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { count, finishSession, flipCard, readNewWords, rows, shot, waitForShell } from './helpers';
 
-// Walkthrough with the owner's real course, which the local build carries
-// built in. It is skipped wherever the build has no course (a clean clone, CI,
-// a copy built with build:public). This file holds counts only, no course
-// text. Screenshots it takes contain course content and go to the ignored
-// evidence/ folder.
+// Walkthrough with the real course, which every build carries built in (it is
+// skipped for a copy made with build:public). This file holds counts only, no
+// course text. Screenshots it takes contain course content and go to the
+// ignored evidence/ folder.
 
 test.describe.configure({ mode: 'serial' });
 test.use({ builtInCourse: true });
@@ -156,6 +155,7 @@ test('real course: built in on first launch with true counts; study, path, words
 });
 
 test('real course: reference PDFs are in the Library without being added by hand; source links open; works offline; full backup restores', async ({ page, context }, info) => {
+  test.skip(!!process.env.E2E_BASE_URL, 'The reference PDFs are offered only by the local launcher on the Mac that has them.');
   test.setTimeout(240_000);
   await firstLaunch(page);
   await page.getByRole('button', { name: 'Skip and use the defaults' }).click();

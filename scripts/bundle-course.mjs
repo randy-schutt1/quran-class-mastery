@@ -1,13 +1,11 @@
 #!/usr/bin/env node
-// Builds the owner's course into the app so there is no pack to import.
+// Builds the course into the app so there is nothing to install.
 //
-// Copies the audited pack from private-content/ to public/course/ (ignored by
-// Git) with a small manifest. The app installs it automatically on first
-// launch. On a machine without the private pack (a fresh clone, a hosted
-// build from Git) nothing is written and the app falls back to importing.
+// Copies course/pack.json (tracked; see course/README.md) to public/course/
+// (generated, ignored by Git) with a small manifest. The app installs it
+// automatically on first launch and checks the manifest's hash first.
 //
-// Set QCM_BUNDLE_COURSE=0 to build without the course on purpose, for a copy
-// that may be published.
+// Set QCM_BUNDLE_COURSE=0 to build a copy without the course on purpose.
 
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,7 +13,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const SOURCE = join(ROOT, 'private-content', 'quran-class-mastery-pack.v2.json');
+const SOURCE = join(ROOT, 'course', 'pack.json');
 const TARGET = join(ROOT, 'public', 'course');
 
 rmSync(TARGET, { recursive: true, force: true });
@@ -23,7 +21,7 @@ rmSync(TARGET, { recursive: true, force: true });
 if (process.env.QCM_BUNDLE_COURSE === '0') {
   console.log('Course not built in (QCM_BUNDLE_COURSE=0). The app will ask for a pack file.');
 } else if (!existsSync(SOURCE)) {
-  console.log('No audited course pack on this machine; the app will ask for a pack file. Run: npm run audit:content');
+  console.log('course/pack.json is missing; the app will ask for a pack file.');
 } else {
   const text = readFileSync(SOURCE, 'utf8');
   const pack = JSON.parse(text);

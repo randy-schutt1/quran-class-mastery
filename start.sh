@@ -41,7 +41,7 @@ if [ "$MODE" = "dev" ]; then
 fi
 
 # Rebuild when there is no build or any source file is newer than it.
-if [ ! -f out/build-info.json ] || [ -n "$(find src public/icons scripts/sw-template.js scripts/bundle-course.mjs package.json next.config.ts private-content/quran-class-mastery-pack.v2.json -newer out/build-info.json -type f -print -quit 2>/dev/null)" ]; then
+if [ ! -f out/build-info.json ] || [ -n "$(find src public/icons scripts/sw-template.js scripts/bundle-course.mjs package.json next.config.ts course/pack.json -newer out/build-info.json -type f -print -quit 2>/dev/null)" ]; then
   echo "Building..."
   npm run build
 fi
