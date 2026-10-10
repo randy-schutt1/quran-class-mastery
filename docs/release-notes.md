@@ -1,6 +1,6 @@
 # Release notes
 
-## 0.4.0 — 2026-10-10 — sync, built but not switched on
+## 0.4.0 — 2026-10-10 — sync between devices
 
 **Sync without an account.** In Settings → Sync between your devices, the first device makes a sync code; you paste it once on each other device. From then on answers and study plans are the same everywhere, sent in the background a few seconds after you answer and fetched when you open the app. Each device rebuilds its schedules from the merged history, so both show the same due dates.
 
@@ -9,9 +9,9 @@
 - What does not sync: notes, favourites, settings, typed answers, sessions in progress, library files.
 - Turning sync off deletes nothing. A reset turns sync off on that device.
 
-**Not live.** This release is not deployed and the database has not been changed for it. Until it is switched on, the panel says the app is not connected to a database and nothing is sent. Switching it on is approval-queue item 6.
+**Live.** Deployed at https://quran-class-mastery.vercel.app and on this Mac. Sync is off on every device until you turn it on there: Mac first (it makes the code), then paste the code on the phone.
 
-Verified on this Mac only: 133 unit tests, including 14 for the database rules and 15 for sync between two simulated devices; three two-device browser tests in desktop Chromium and phone-sized WebKit against a stand-in for the database's API. Not verified: Supabase's real API, a real phone.
+Verified: 133 unit tests, including 14 for the database rules and 15 for sync between two simulated devices; three two-device browser tests in desktop Chromium and phone-sized WebKit against a stand-in for the database's API; access checks on the real database (rolled back); and one end-to-end run on the hosted app against the real database with a throwaway code, removed afterwards: 16 answers went from one browser to the other, 8 came back, both ended with identical schedules, and a third browser with a different code was refused. Not verified: a physical iPhone.
 
 ## 0.3.0 — 2026-10-10
 

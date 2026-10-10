@@ -95,3 +95,25 @@ What is now where: the word lists and ayah examples are in the private GitHub re
 Checks: `npx tsc --noEmit` clean; `npx eslint` 0 problems; `npx vitest run` 120/120; `npm run build` shell 136 files 3.11 MB, scan clean; `npx playwright test` 57 passed, 1 skipped, 0 failed (7.2 min); Git scan clean with the course only in `course/pack.json`. Live site after `npm run deploy`: 137 files downloaded, course identical to the tracked file, scan clean, `health.json` 0.3.0. `npm run e2e:hosted` (core, offline, layout in three configurations plus the real-course walkthrough in desktop Chromium): 36 passed, 5 skipped. One-off WebKit iPhone-profile check on the live site: 467 words on first launch with nothing to import, then an offline reload and a session start, 0 page errors.
 
 Not done: sync (planned as a one-time sync code per device, since the owner wants no email or password; nothing built yet); physical iPhone test; merge to `main`; Vercel is not connected to GitHub.
+
+## 2026-10-10 13:40 America/New_York — 0.4.0: sync with a one-time code, built and switched on
+
+Owner, asked which sign-in sync should use: "It's only for me so we don't need the entire set up of email and password." Later: "go ahead and switch sync on."
+
+Built: `src/services/cloud.ts` (the one outside connection), `src/services/sync.ts` (send what this device has, fetch what it lacks, rebuild schedules and day totals from the merged events), `SyncPanel` in Settings, background sync at launch, on reconnect and a few seconds after new answers. Local database schema 3 adds the list of events the database has confirmed. Reset unlinks a device; a restore makes the next sync read the whole cloud copy again. Plans that tie on start date are now chosen the same way everywhere. In-app privacy text updated to say what sync sends.
+
+Database: `supabase/migrations/20261010130000_sync_code.sql` replaces the unused account-based tables with one hashed sync code in a single slot, append-only events and plans, and functions that run with the caller's rights. Applied to "Personal Projects" in one transaction after confirming the old tables were empty; recorded in the migration history.
+
+Found while exposing the schema: this project keeps its real exposed-schema list on the `authenticator` role (eight entries, covering other apps), while the project setting listed only three. `quran_mastery` was appended to both; nothing was removed. Checked afterwards that every schema previously exposed still answers through the API. The project setting was changed through the management API using the Supabase CLI's saved sign-in from the keychain; the token was not printed or stored. Written up in `supabase/README.md`.
+
+Builds: `.env.local` (ignored by Git) and two Vercel production variables hold the project address and the publishable key, both public values. Deployed as 0.4.0; `health.json` reports `sync-available`; the page may connect only to its own origin and that database address.
+
+Checks:
+- `npx tsc --noEmit` clean; `npx eslint` 0 problems; `npx vitest run` 133/133 (8 files), including 14 schema tests and 15 two-device sync tests on an in-process Postgres.
+- `npx playwright test`: 63 passed, 1 skipped, 0 failed (8.1 min), including 3 two-device sync tests in desktop Chromium and phone-sized WebKit against a stand-in for the API. Two earlier full runs each had one failure, both test expectations that the change made out of date (the database version number; `health.json` reporting sync as available); corrected.
+- Real database, rolled back: 15 access checks as the API's anonymous role, all as intended, 0 rows left.
+- Real API with the public key: no code gets `owner: false` and zero counts; an unregistered code reads nothing and its upload is refused with 42501.
+- Hosted app, real database, throwaway code: desktop Chromium studied 16 answers and turned sync on; a WebKit phone profile pasted the code and received 16 with identical schedules; it studied 8 more, which the first browser then fetched, again with identical schedules; a third browser with a different code was refused; 0 page errors. No typed answers were stored. The throwaway code and its 24 events and 2 plans were then deleted; the tables are empty and the slot is free.
+- Live site after deploy: 135 files, course identical to `course/pack.json`, scan clean. `npm run e2e:hosted`: 36 passed, 5 skipped.
+
+Not done: the owner has not turned sync on yet (Mac first, then paste the code on the phone); nothing tested on a physical iPhone; notes, favourites, settings and session summaries do not sync; `main` not merged; Vercel not connected to GitHub.

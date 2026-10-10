@@ -10,7 +10,7 @@ Nothing here blocked the local build. Each item is something only you can decide
 | 4 | **Wire into the Forge Portal** | `docs/forge/forge-portal-entry.snippet.txt` and `docs/forge/forge-card.snippet.txt`; port 3036 is unused there | The card launches `./start.sh` | Not applied. The portal repository is on branch `codex/forge-resource-os` with five uncommitted files, and its launcher is tied to live daemons, so I left it alone |
 | 5 | **Review held-back and noted content** | Owner tools → Review, with evidence per record | Each decision is stored with your note; corrections create a new revision | 1 word held back, 36 spelling notes, 108 ayah links held back |
 | 7 | ~~Put the course text in the private GitHub repository~~ | Decided 2026-10-10 with item 2 | — | Done. `course/pack.json` is committed. The PDFs are still not in the repository |
-| 6 | **Switch sync on for real** | Built and tested locally (0.4.0): one sync code per device, no account. Steps are in `supabase/README.md`, "Going live" | I apply the sync-code schema to "Personal Projects" (replacing the empty account-based tables), add `quran_mastery` to the API's exposed schemas, give the Mac and Vercel builds the project address and public key, and redeploy. You then turn sync on in Settings on the Mac and paste the code on the phone | Waiting for your go. Nothing live has changed for sync |
+| 6 | ~~Switch sync on for real~~ | Done 2026-10-10 at your request: schema applied, exposed through the API, builds configured, deployed as 0.4.0, checked end to end | — | Live. **Your part:** on the Mac open Settings → Sync → "Turn on sync on this device", copy the code, and paste it in the same place on the phone |
 
 ## Item 2: what was decided
 

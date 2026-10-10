@@ -2,7 +2,7 @@
 
 Last updated: 2026-10-10 (America/New_York).
 
-**Phase:** 0.4.0: sync by a one-time code is built and tested locally, not yet live. **Status:** running at http://localhost:3036 and published at https://quran-class-mastery.vercel.app (0.3.0, course built in, no sync).
+**Phase:** 0.4.0: sync by a one-time code is live. **Status:** running at http://localhost:3036 and published at https://quran-class-mastery.vercel.app, both with the course built in and sync available. The owner has not turned sync on yet.
 
 ## Milestones
 
@@ -23,7 +23,7 @@ All P0 (FR01–FR14) and P1 (FR15–FR21) requirements, traced in [requirements-
 ## Open
 
 - Physical iPhone test (needs the device; the https address now exists).
-- Sync going live: needs the owner's go-ahead (approval queue item 6). Until then the Sync panel says the app is not connected.
+- Owner: turn sync on on the Mac, paste the code on the phone.
 - Vercel is not connected to GitHub; deploys are run from this Mac with `npm run deploy`.
 - Forge Portal wiring (snippets ready; portal repository busy on another branch).
 - Owner review of 1 held-back word, 36 spelling notes, 108 ayah links.
@@ -35,7 +35,7 @@ None for local use.
 
 ## Next action
 
-Owner: open https://quran-class-mastery.vercel.app in Safari on the iPhone and follow the checklist in [approval-queue.md](approval-queue.md) item 3. Then choose the sign-in method for sync.
+Owner: on the Mac, Settings → Sync → Turn on sync on this device. Then open https://quran-class-mastery.vercel.app in Safari on the iPhone, add it to the Home Screen, paste the code in Settings → Sync, and follow the checklist in [approval-queue.md](approval-queue.md) item 3.
 
 ## Resume notes for an agent
 

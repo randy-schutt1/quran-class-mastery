@@ -2,8 +2,8 @@
 
 ## 0.4.0 — 2026-10-10
 
-- Sync between devices with a one-time sync code and no account (Settings → Sync). Built and tested locally; not live.
-- New migration `20261010130000_sync_code.sql` replacing the unused account-based tables. Not applied.
+- Sync between devices with a one-time sync code and no account (Settings → Sync). Live on the hosted app and this Mac; off on each device until turned on there.
+- New migration `20261010130000_sync_code.sql` replacing the unused account-based tables. Applied to "Personal Projects".
 - Local database schema 3: adds the list of events confirmed by the sync database.
 - Plans that start on the same date are now chosen the same way on every device.
 - In-app privacy text now says what sync sends.

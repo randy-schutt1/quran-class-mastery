@@ -489,9 +489,13 @@ test('weekly report prints real counts and exports safe CSV', async ({ page }, i
 test('health page reports the build and a real storage check; direct routes reload', async ({ page, request }) => {
   const res = await request.get('/health.json');
   expect(res.ok()).toBe(true);
-  expect(await res.json()).toMatchObject({ app: 'quran-class-mastery', mode: 'local', cloud: 'not-configured' });
+  const health = (await res.json()) as { cloud: string };
+  expect(health).toMatchObject({ app: 'quran-class-mastery', mode: 'local' });
+  // Whether this build was given a sync database address. Either way sync is off until a device turns it on.
+  expect(['not-configured', 'sync-available']).toContain(health.cloud);
   await page.goto('/health/');
   await expect(page.getByTestId('health-storage')).toContainText('Working.');
+  await expect(page.getByText(health.cloud === 'sync-available' ? 'Local. Sync is available and off on this device, so nothing is sent. No account.' : 'Local. No account, no server-side data, no cloud connection configured.')).toBeVisible();
   await setUp(page);
   for (const route of ['/path/', '/practice/', '/words/', '/progress/', '/plan/', '/library/', '/report/', '/settings/', '/admin/']) {
     await page.goto(route);

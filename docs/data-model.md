@@ -56,7 +56,7 @@ Backup envelope (`services/backup.ts`): `format: qcm-backup`, `schemaVersion: 1`
 
 The Supabase model in `supabase/` mirrors `events`, `plans` and `days` only, and is unapplied.
 
-## Sync database — 0.4.0 (2026-10-10, not live)
+## Sync database — 0.4.0 (2026-10-10)
 
 Local schema version 3 adds `syncedEvents` and these `meta` keys: `sync.code`, `sync.cursor` (last arrival number read), `sync.lastOkAt`, `sync.lastError`, `sync.linkedAt`, `sync.rebuildNeeded`.
 

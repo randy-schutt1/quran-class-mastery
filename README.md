@@ -82,7 +82,7 @@ To publish a new version: `npm run deploy`. It builds on Vercel and then checks 
 
 ## Sync between devices
 
-Built, tested on this Mac, **not live yet**. There is no account, email or password: Settings → Sync on the first device makes a sync code, and you paste it once on each other device. Answers and study plans then stay the same everywhere; each device rebuilds its schedules from the merged history. Notes, settings and library files do not sync. Until the database steps in [supabase/README.md](supabase/README.md) are done, the panel says the app is not connected and nothing is sent.
+There is no account, email or password. On the first device: Settings → Sync → "Turn on sync on this device" makes a sync code. On each other device: paste it in the same place, once. Answers and study plans then stay the same everywhere, and each device rebuilds its schedules from the merged history. Notes, settings and library files do not sync. The code is the only key to the cloud copy, so keep it private. Details, checks and how to reset: [supabase/README.md](supabase/README.md).
 
 ## Privacy
 
