@@ -79,6 +79,8 @@ export interface AttemptFacts {
   hintCount: number;
   revealed: boolean;
   selfRating?: Rating | null;
+  /** The word is new today, or its answer was just on screen: "Easy" is not on offer. */
+  capAtGood?: boolean;
 }
 
 export function isUnaided(a: AttemptFacts): boolean {
@@ -92,5 +94,7 @@ export function isUnaided(a: AttemptFacts): boolean {
 export function resolveRating(a: AttemptFacts): Rating | null {
   if (!isScoringTask(a.taskType)) return null;
   if (!isUnaided(a)) return 'again';
-  return a.selfRating && a.selfRating !== 'again' ? a.selfRating : 'good';
+  const rating = a.selfRating && a.selfRating !== 'again' ? a.selfRating : 'good';
+  // An answer seconds after reading a word says nothing about next week.
+  return a.capAtGood && rating === 'easy' ? 'good' : rating;
 }

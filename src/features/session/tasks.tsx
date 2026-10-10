@@ -43,6 +43,10 @@ const REASON_TEXT: Record<ItemReason, string> = {
   relearn: 'You missed this a moment ago. It returns once more in this session; this repeat is practice and does not count as delayed recall.',
   extra: 'Optional extra practice. This card was not due yet.',
   quiz: 'Part of the quiz you started.',
+  step: 'One of the words of the step you are working on.',
+  recent: 'Introduced in the last few days and not yet recalled on a later day, so it is mixed in.',
+  older: 'An older word, mixed in so that earlier lessons stay in play.',
+  filler: 'Added so that the card you missed has other cards in front of it before it returns.',
 };
 
 export function sourceLine(data: StudyData, vocab: VocabRow): ReactNode {
@@ -186,9 +190,15 @@ function Prompt({ children, label }: { children: ReactNode; label: string }) {
   );
 }
 
+/** Same-spelling entries the learner has met. Until all of them have been introduced, nothing asks for "all". */
+export function knownTwins(data: StudyData, vocab: VocabRow): { all: VocabRow[]; allKnown: boolean } {
+  const all = sameSpelling(data.vocab, vocab);
+  return { all, allKnown: all.length > 0 && all.every((t) => data.recallByVocab.has(t.id)) };
+}
+
 function twinNote(data: StudyData, vocab: VocabRow): ReactNode {
-  const n = sameSpelling(data.vocab, vocab).length;
-  return n > 0 ? <p className="mt-2 text-center text-sm text-ink-soft">This spelling has {n + 1} entries in your course. Recall them all.</p> : null;
+  const { all, allKnown } = knownTwins(data, vocab);
+  return allKnown ? <p className="mt-2 text-center text-sm text-ink-soft">This spelling has {all.length + 1} entries in your course. Recall them all.</p> : null;
 }
 
 // ---------- Teach ----------
@@ -271,7 +281,7 @@ export function FlashTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
           <span className="flip-face" aria-hidden={side !== 'front'}>
             <span className="text-sm font-medium text-ink-soft">{production ? 'Say or write the Arabic for' : 'What does this mean?'}</span>
             {production ? meaning : arabic(hide)}
-            {!production && twins.length > 0 ? <span className="text-sm text-ink-soft">This spelling has {twins.length + 1} entries in your course. Recall them all.</span> : null}
+            {!production && knownTwins(data, vocab).allKnown ? <span className="text-sm text-ink-soft">This spelling has {twins.length + 1} entries in your course. Recall them all.</span> : null}
             {production && sameGloss.length > 0 ? <span className="text-sm text-ink-soft">This meaning has {sameGloss.length + 1} entries in your course. Recall them all.</span> : null}
             <span className="mt-2 text-xs text-ink-soft">Answer in your head or aloud, then tap the card to turn it over</span>
           </span>

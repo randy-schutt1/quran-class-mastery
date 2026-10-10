@@ -154,6 +154,32 @@ export type Skill = 'recall' | 'produce' | 'context';
 export const SKILLS: Skill[] = ['recall', 'produce', 'context'];
 
 export type TaskType = 'teach' | 'flashcard' | 'typed' | 'recognition' | 'production' | 'context';
+/**
+ * The exercise actually shown. It is stored beside the task type, which stays
+ * one of the six kinds every build knows, so older copies, backups and the
+ * sync database read new answers without change. See domain/formats.ts.
+ */
+export type Format =
+  | 'teach'
+  | 'mc-meaning'
+  | 'mc-arabic'
+  | 'match'
+  | 'typed-meaning'
+  | 'flash-meaning'
+  | 'bank-arabic'
+  | 'say-arabic'
+  | 'typed-arabic'
+  | 'spot-form'
+  | 'cloze-ar'
+  | 'context-meaning'
+  | 'context-typed'
+  | 'cloze-en'
+  | 'cloze-en-ar'
+  | 'contrast';
+/** The six stages of a Path step. */
+export type StageId = 's1' | 's2' | 's3' | 's4' | 's5' | 's6';
+/** Where an answer was given: a stage, or one of the other kinds of practice the Path starts. */
+export type StageTag = StageId | 's6r' | 'repair' | 'warmup' | 'review' | 'lesson-check' | 'part-check' | 'weekly';
 export type Rating = 'again' | 'hard' | 'good' | 'easy';
 export type Outcome = 'correct' | 'incorrect' | 'revealed' | 'viewed';
 
@@ -241,11 +267,30 @@ export interface EventRow {
   gapDays: number | null;
   contentRev: number;
   retention: number;
+  // Everything below was added with the Path stages. All of it is optional, so
+  // events written before then, or by an older copy, are still whole.
+  format?: Format;
+  /** The Path step this answer belongs to, as `lessonId#n`. */
+  unitId?: string | null;
+  stage?: StageTag | null;
+  /** The words of the step, written on the cards that introduce them. */
+  unitWords?: string[];
+  /** A recall exercise that did not move the schedule, because the day's one attempt had been used. */
+  practice?: boolean;
+  /** 2: at most one schedule-moving attempt per card per study day. */
+  rules?: number;
+  /** Cards answered since this word's answer was last on screen in this session; null if it had not been. */
+  sinceExposure?: number | null;
+  mappingId?: string | null;
+  /** For written Arabic: how close the letters were. Marks are never required. */
+  spelling?: 'exact' | 'letters' | 'near' | 'wrong' | null;
+  /** How many questions the check this answer belongs to had. */
+  runSize?: number;
 }
 
-export type SessionKind = 'daily' | 'lesson' | 'quiz' | 'exam' | 'repair' | 'classprep' | 'extra';
+export type SessionKind = 'daily' | 'lesson' | 'quiz' | 'exam' | 'repair' | 'classprep' | 'extra' | 'stage' | 'check';
 export type SessionStatus = 'active' | 'grading' | 'completed' | 'abandoned';
-export type ItemReason = 'overdue' | 'due' | 'weak' | 'class' | 'new' | 'transfer' | 'relearn' | 'extra' | 'quiz';
+export type ItemReason = 'overdue' | 'due' | 'weak' | 'class' | 'new' | 'transfer' | 'relearn' | 'extra' | 'quiz' | 'step' | 'recent' | 'older' | 'filler';
 
 export interface ExamResponse {
   text: string | null;
@@ -271,6 +316,24 @@ export interface SessionItem {
   eventId?: string;
   response?: ExamResponse;
   requeueOf?: string;
+  format?: Format;
+  unitId?: string;
+  stage?: StageTag;
+  unitWords?: string[];
+  /** What to show for each choice when the choices are words of an ayah rather than course entries. Parallel to `choices`. */
+  options?: string[];
+  /** The words on a matching board, or every right answer of a "choose all" question. */
+  group?: string[];
+  /** The easier form a missed card comes back in first. */
+  stepDown?: { format: Format; choices: string[] };
+  /** Set when the card is answered: it was wrong, hinted or shown. Decides whether it returns. */
+  missed?: boolean;
+  /** Why this card was added after the session was built. */
+  returnKind?: 'step-down' | 'retry' | 'confirm' | 'filler';
+  /** The content behind this card has not been reviewed, so the answer is practice and moves no schedule. */
+  practiceOnly?: boolean;
+  mappingId?: string;
+  runSize?: number;
 }
 
 export interface SessionRow {
@@ -281,7 +344,7 @@ export interface SessionRow {
   exam: boolean;
   planVersion: number;
   budgetMinutes: number | null;
-  scope: { lessonIds?: string[]; partId?: string; label?: string } | null;
+  scope: { lessonIds?: string[]; partId?: string; label?: string; unitId?: string; stage?: StageTag } | null;
   items: SessionItem[];
   position: number;
   startedAt: string;
@@ -353,6 +416,14 @@ export interface SettingsRow {
   celebrations: boolean;
   showXp: boolean;
   wordsList: WordsListState | null;
+  /** How much practice a Path step carries. */
+  pathDepth: 'standard' | 'thorough';
+  /** How Arabic is supplied in meaning-to-Arabic exercises. Choosing is always available. */
+  arabicInput: 'select' | 'tiles' | 'keyboard';
+  /** 'typed': the app checks a typed meaning. 'self': turn the card and grade yourself. */
+  recallInput: 'typed' | 'self';
+  /** A new step waits while this many words have not yet been recalled on a later day. */
+  maxUnconfirmed: number;
 }
 
 export interface DayRow {
@@ -443,6 +514,10 @@ export const DEFAULT_SETTINGS: SettingsRow = {
   celebrations: true,
   showXp: true,
   wordsList: null,
+  pathDepth: 'thorough',
+  arabicInput: 'select',
+  recallInput: 'typed',
+  maxUnconfirmed: 15,
 };
 
 export const DAILY_MINUTE_CHOICES = [5, 10, 15, 20, 30] as const;

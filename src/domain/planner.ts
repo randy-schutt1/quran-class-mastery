@@ -77,13 +77,20 @@ export function lookAlikes(vocab: VocabRow[], v: VocabRow): VocabRow[] {
   return vocab.filter((o) => o.id !== v.id && !o.retired && baseLetters(o.arabic) === letters);
 }
 
-/** Up to three plausible wrong choices that cannot also be right. */
-export function pickDistractors(course: CourseData, target: VocabRow, seed: string, mode: 'meaning' | 'arabic' = 'meaning'): string[] {
+/** One key per written form: entries that share it cannot be told apart by the Arabic alone. */
+export const spellingKey = (v: Pick<VocabRow, 'arabic'>): string => v.arabic.normalize('NFC');
+
+/**
+ * Plausible wrong choices that cannot also be right. A choice is left out if
+ * its meaning is one the course lists for the target's spelling (under the
+ * target or under an entry spelled the same), or if it is written with the
+ * target's letters. So neither direction can offer two acceptable answers.
+ */
+export function pickDistractors(course: CourseData, target: VocabRow, seed: string, mode: 'meaning' | 'arabic' = 'meaning', count = 3): string[] {
   const lessonPart = new Map(course.lessons.map((l) => [l.id, l.partId]));
   const targetLetters = baseLetters(target.arabic);
-  const usable = course.vocab.filter(
-    (v) => v.id !== target.id && isVocabEligible(v) && !meaningsOverlap(v.meanings, target.meanings) && baseLetters(v.arabic) !== targetLetters,
-  );
+  const acceptable = [...target.meanings, ...sameSpelling(course.vocab, target).flatMap((t) => t.meanings)];
+  const usable = course.vocab.filter((v) => v.id !== target.id && isVocabEligible(v) && !meaningsOverlap(v.meanings, acceptable) && baseLetters(v.arabic) !== targetLetters);
   const tiers = [
     usable.filter((v) => v.lessonId === target.lessonId),
     usable.filter((v) => v.lessonId !== target.lessonId && lessonPart.get(v.lessonId) === lessonPart.get(target.lessonId)),
@@ -92,11 +99,12 @@ export function pickDistractors(course: CourseData, target: VocabRow, seed: stri
   const chosen: VocabRow[] = [];
   for (const tier of tiers) {
     for (const cand of shuffled(tier, `${seed}:${mode}:${tier.length}`)) {
-      if (chosen.length >= 3) break;
-      const clash = chosen.some((c) => (mode === 'meaning' ? meaningsOverlap(c.meanings, cand.meanings) : baseLetters(c.arabic) === baseLetters(cand.arabic)));
+      if (chosen.length >= count) break;
+      // Two choices must not read the same either: not the same meaning, not the same letters.
+      const clash = chosen.some((c) => meaningsOverlap(c.meanings, cand.meanings) || baseLetters(c.arabic) === baseLetters(cand.arabic));
       if (!clash) chosen.push(cand);
     }
-    if (chosen.length >= 3) break;
+    if (chosen.length >= count) break;
   }
   return chosen.map((c) => c.id);
 }
@@ -170,7 +178,7 @@ export interface DailyPlan {
   };
 }
 
-const emptyCounts = (): Record<ItemReason, number> => ({ overdue: 0, due: 0, weak: 0, class: 0, new: 0, transfer: 0, relearn: 0, extra: 0, quiz: 0 });
+const emptyCounts = (): Record<ItemReason, number> => ({ overdue: 0, due: 0, weak: 0, class: 0, new: 0, transfer: 0, relearn: 0, extra: 0, quiz: 0, step: 0, recent: 0, older: 0, filler: 0 });
 
 /** Split new words into groups of three to five, never leaving a group of one or two when avoidable. */
 export function chunkIntroductions<T>(items: T[]): T[][] {
@@ -273,16 +281,22 @@ export function buildDailyPlan(input: DailyPlanInput): DailyPlan {
   const due = live.filter((s) => isDue(s, now)).sort((a, b) => a.due.localeCompare(b.due));
   const dayAgo = now.getTime() - 86_400_000;
 
+  // One card per word, and one per written form: entries spelled the same would be the same prompt twice.
   const used = new Set<string>();
+  const claim = (v: VocabRow) => {
+    used.add(v.id);
+    used.add(spellingKey(v));
+  };
+  const taken = (v: VocabRow) => used.has(v.id) || used.has(spellingKey(v));
   const reviews: SessionItem[] = [];
   let spent = 0;
   const take = (s: ScheduleRow, reason: ItemReason): boolean => {
     const v = vocabById.get(s.vocabId);
-    if (!v || used.has(v.id)) return false;
+    if (!v || taken(v)) return false;
     const item = makeItem(course, v, s.skill, reason, seed);
     if (!item) return false;
     reviews.push(item);
-    used.add(v.id);
+    claim(v);
     spent += secondsPerReview;
     counts[reason] += 1;
     return true;
@@ -332,9 +346,9 @@ export function buildDailyPlan(input: DailyPlanInput): DailyPlan {
       const steps = introductionSteps(course, v, profile, assignment.has(v.lessonId) ? 'class' : 'new', seed);
       const cost = steps.reduce((n, s) => n + secondsFor(s, secondsPerReview), 0);
       if (spent + cost > budgetSeconds && (introductions.length > 0 || reviews.length > 0)) break;
-      if (used.has(v.id) || steps.length === 0) continue;
+      if (taken(v) || steps.length === 0) continue;
       introductions.push(steps);
-      used.add(v.id);
+      claim(v);
       spent += cost;
       counts[steps[0].reason] += 1;
     }
@@ -348,13 +362,13 @@ export function buildDailyPlan(input: DailyPlanInput): DailyPlan {
   for (const s of live.filter((x) => x.skill === 'recall' && x.stats.delayedCorrect >= 1).sort((a, b) => a.introducedAt.localeCompare(b.introducedAt))) {
     if (transfer >= transferCap || spent + secondsPerReview > budgetSeconds) break;
     const v = vocabById.get(s.vocabId);
-    if (!v || used.has(v.id)) continue;
+    if (!v || taken(v)) continue;
     const next = (['context', 'produce'] as Skill[]).find((skill) => enabled.has(skill) && !have.has(cardIdOf(v.id, skill)));
     if (!next) continue;
     const item = makeItem(course, v, next, 'transfer', seed);
     if (!item) continue;
     reviews.push(item);
-    used.add(v.id);
+    claim(v);
     spent += secondsPerReview;
     counts.transfer += 1;
     transfer += 1;
@@ -469,8 +483,11 @@ export function buildQuiz(input: QuizInput): SessionItem[] {
               ? [{ skill: 'context', task: 'context' }]
               : [{ skill: 'produce', task: 'production' }];
   let i = 0;
+  const asked = new Set<string>();
   for (const v of pool) {
     if (items.length >= count) break;
+    if (asked.has(spellingKey(v))) continue;
+    asked.add(spellingKey(v));
     // Try the preferred task for this slot, then fall back within the cycle.
     for (let k = 0; k < cycle.length; k += 1) {
       const c = cycle[(i + k) % cycle.length];

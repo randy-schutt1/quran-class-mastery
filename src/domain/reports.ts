@@ -1,5 +1,6 @@
 import { addDays, studyDateOf, weekStartOf, weekdayOf } from '@/lib/time';
 import { isVocabEligible } from './content';
+import { isScoringTask } from './grading';
 import { emptyStageCounts, isWeak, overdueDays, stageOf, type Stage, type StageCounts } from './mastery';
 import { isDue, type MasteryPolicy } from './scheduler';
 import { computeStreaks, isPlannedDay, summarizeWeek, type StreakSummary, type WeekSummary } from './streaks';
@@ -159,7 +160,8 @@ export function buildProgressReport(input: ReportInput): ProgressReport {
     .sort((a, b) => b.misses - a.misses || (b.lastAttemptAt ?? '').localeCompare(a.lastAttemptAt ?? ''))
     .slice(0, 20);
 
-  const repeats = events.filter((e) => e.scored && (e.repeatInSession || e.afterTeach));
+  // Recall answers given again in the same session or straight after the word was shown. They are practice whether or not they moved a schedule.
+  const repeats = events.filter((e) => isScoringTask(e.taskType) && (e.repeatInSession || e.afterTeach));
   const xp = totalXp(events, days);
   const weekStart = weekStartOf(today);
   const perDate = xpByDate(events, days);

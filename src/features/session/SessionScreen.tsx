@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ayahRef, AyahText, WordArabic } from '@/components/arabic';
 import { Bar, Button, Dialog, EmptyState, LinkButton, Loading, Notice, Panel } from '@/components/ui';
 import { ActiveTimer } from '@/domain/active-timer';
+import { isScoringTask } from '@/domain/grading';
 import { XP, xpForEvents } from '@/domain/xp';
 import type { EventRow, MilestoneRow, SessionItem, SessionRow, VocabRow } from '@/domain/types';
 import { sameSpelling } from '@/domain/planner';
@@ -461,8 +462,11 @@ function Summary({ session, data }: { session: SessionRow; data: StudyData }) {
   if (!events) return <Loading label="Adding up your session" />;
 
   const attempts = events.filter((e) => e.taskType !== 'teach');
-  const scored = attempts.filter((e) => e.scored);
-  const unaided = scored.filter((e) => e.unaided && !e.repeatInSession);
+  // Recall exercises, whether or not a given answer moved its schedule.
+  const scored = attempts.filter((e) => isScoringTask(e.taskType));
+  // An answer given straight after the word was shown is reported apart: it is not recall yet.
+  const unaided = scored.filter((e) => e.unaided && !e.repeatInSession && !e.afterTeach);
+  const afterReading = scored.filter((e) => e.unaided && e.afterTeach && !e.repeatInSession);
   const assisted = scored.filter((e) => e.outcome === 'correct' && !e.unaided);
   const missed = scored.filter((e) => e.outcome !== 'correct');
   const repeats = scored.filter((e) => e.repeatInSession);
@@ -473,7 +477,7 @@ function Summary({ session, data }: { session: SessionRow; data: StudyData }) {
   const notReached = session.items.filter((i) => i.state === 'pending').length;
   const stoppedEarly = notReached > 0;
   const missedWords = [...new Set(missed.map((e) => e.vocabId))].map((id) => data.vocabById.get(id)).filter((v): v is VocabRow => !!v);
-  const cardIds = [...new Set(scored.map((e) => e.cardId))];
+  const cardIds = [...new Set(scored.filter((e) => e.scored).map((e) => e.cardId))];
   const nextDue = cardIds.map((id) => data.scheduleByCard.get(id)?.due).filter((d): d is string => !!d).sort()[0];
   const today = studyDateOf(now, tz);
   const day = data.days.find((d) => d.studyDate === today);
@@ -523,6 +527,13 @@ function Summary({ session, data }: { session: SessionRow; data: StudyData }) {
             <dd className="text-xl font-bold">{unaided.length}</dd>
             <dd className="text-xs text-ink-soft">first try in this session, no hint</dd>
           </div>
+          {afterReading.length > 0 ? (
+            <div>
+              <dt className="text-ink-soft">Right after reading</dt>
+              <dd className="text-xl font-bold">{afterReading.length}</dd>
+              <dd className="text-xs text-ink-soft">correct with the word just seen; not counted as recall</dd>
+            </div>
+          ) : null}
           <div>
             <dt className="text-ink-soft">Correct with a hint</dt>
             <dd className="text-xl font-bold">{assisted.length}</dd>
@@ -537,11 +548,11 @@ function Summary({ session, data }: { session: SessionRow; data: StudyData }) {
           </div>
           {recognition.length > 0 ? (
             <div>
-              <dt className="text-ink-soft">Multiple choice</dt>
+              <dt className="text-ink-soft">Chosen answers</dt>
               <dd className="text-xl font-bold">
                 {recognition.filter((e) => e.outcome === 'correct').length} of {recognition.length}
               </dd>
-              <dd className="text-xs text-ink-soft">not counted as recall</dd>
+              <dd className="text-xs text-ink-soft">chosen from options; not counted as recall</dd>
             </div>
           ) : null}
           {data.settings.showXp ? (

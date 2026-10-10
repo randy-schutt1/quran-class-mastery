@@ -125,7 +125,10 @@ export const eventSchema = z.object({
   cardId: z.string().min(1),
   vocabId: z.string().min(1),
   skill: z.enum(['recall', 'produce', 'context']),
-  taskType: z.enum(['teach', 'flashcard', 'typed', 'recognition', 'production', 'context']),
+  // Any name: a newer copy of the app may save a kind of exercise this one does
+  // not have. Such an answer is kept as it is. Whether it moved a schedule is
+  // stored on the answer itself, so nothing here needs to understand it.
+  taskType: z.string().min(1),
   outcome: z.enum(['correct', 'incorrect', 'revealed', 'viewed']),
   rating: z.enum(['again', 'hard', 'good', 'easy']).nullable(),
   scored: z.boolean(),

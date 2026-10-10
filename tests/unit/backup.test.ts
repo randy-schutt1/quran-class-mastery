@@ -360,8 +360,8 @@ describe('progress report', () => {
     // Day 1 is the first exposure (no delay). Day 2 and 3 are delayed attempts: 8 in all, one missed.
     expect(report.recall.allTime).toMatchObject({ correct: 7, attempts: 8, smallSample: true });
     expect(report.recall.allTime.rate).toBeCloseTo(7 / 8);
-    // The repeat of the missed card in the same session is excluded from delayed recall.
-    expect(report.sameSession.attempts).toBe(1);
+    // The missed card comes back twice in the same session (once to get it right, once to confirm). Neither is delayed recall.
+    expect(report.sameSession.attempts).toBe(2);
     expect(report.stages.new).toBe(14);
     expect(report.stages.maintaining).toBe(3);
     expect(report.stages.learning + report.stages.strengthening + report.stages.refresh).toBe(1);

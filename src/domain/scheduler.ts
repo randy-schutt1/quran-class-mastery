@@ -159,7 +159,18 @@ export function rebuildSchedules(events: EventRow[], policy: MasteryPolicy): Map
   const ordered = events
     .filter((e) => e.scored && e.rating)
     .sort((a, b) => (a.happenedAt === b.happenedAt ? a.id.localeCompare(b.id) : a.happenedAt.localeCompare(b.happenedAt)));
+  // One schedule-moving attempt per card per study day, for answers saved
+  // under that rule (rules: 2). Two devices can each save a "first" answer for
+  // the same card on the same day before they sync; replaying keeps the
+  // earlier one, and one later miss. Answers from before the rule all apply,
+  // exactly as they did when they were saved.
+  const day = new Map<string, { moved: boolean; missed: boolean }>();
   for (const e of ordered) {
+    const key = `${e.cardId}|${e.studyDate}`;
+    const seen = day.get(key) ?? { moved: false, missed: false };
+    const miss = e.rating === 'again';
+    if (e.rules === 2 && seen.moved && !(miss && !seen.missed)) continue;
+    day.set(key, { moved: true, missed: seen.missed || miss });
     out.set(
       e.cardId,
       applyAttempt(

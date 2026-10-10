@@ -23,7 +23,9 @@ export function xpForEvents(events: EventRow[]): Map<string, number> {
     let xp = 0;
     if (e.taskType === 'teach') xp = 0;
     else if (e.taskType === 'recognition') xp = e.outcome === 'correct' ? XP.recognitionCorrect : XP.recognitionMissed;
-    else if (e.repeatInSession) {
+    else if (e.repeatInSession || e.afterTeach || e.practice) {
+      // A repeat, an answer given straight after reading the word, or a second
+      // go at a card the same day: effort, at the repeat rate and with its cap.
       const key = `${e.cardId}|${e.studyDate}`;
       const n = repeatCount.get(key) ?? 0;
       repeatCount.set(key, n + 1);
