@@ -6,7 +6,7 @@ import { Button, Dialog, inputClass, Notice, Segmented, Toggle } from '@/compone
 import { useLive } from '@/lib/use-live';
 import { formatDateShort, studyDateOf } from '@/lib/time';
 import { downloadText, exportBackup, inspectBackup, listSnapshots, rebuildProjections, resetData, restoreBackup, restoreSnapshot, type BackupInspection, type RestoreMode } from '@/services/backup';
-import { ensureBootstrap } from '@/services/bootstrap';
+import { bootApp } from '@/services/bootstrap';
 import { logError } from '@/services/logs';
 import { describeStorageError, getDb } from '@/storage/db';
 
@@ -75,8 +75,8 @@ export function DataPanel({ tz }: { tz: string }) {
       await resetData({ progress: true, content: resetCourse, library: resetLibrary });
       setResetOpen(false);
       setResetText('');
-      // Recreate the empty profile so the app returns to setup; the snapshot stays available.
-      await ensureBootstrap();
+      // Recreate the empty profile (and the built-in course, if it was removed) so the app returns to setup.
+      await bootApp();
       router.replace('/welcome/');
     });
 
@@ -218,7 +218,7 @@ export function DataPanel({ tz }: { tz: string }) {
           This erases {meta?.events ?? 0} attempts, every schedule, your notes, plan and settings. A snapshot of your progress is taken first and can be restored from Settings after you set up again, as long as this browser&rsquo;s data is not cleared.
         </p>
         <div className="mt-2 divide-y divide-line">
-          <Toggle label="Also remove the course" hint="You would need to import the pack again." checked={resetCourse} onChange={setResetCourse} />
+          <Toggle label="Also remove the course" hint="A built-in course is installed again straight away, without your corrections and review decisions. An imported one must be imported again." checked={resetCourse} onChange={setResetCourse} />
           <Toggle label="Also remove library PDFs" checked={resetLibrary} onChange={setResetLibrary} />
         </div>
         <label htmlFor="reset-confirm" className="mt-3 block text-sm font-semibold">

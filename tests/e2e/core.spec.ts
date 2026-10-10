@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { collectErrors, count, finishSession, readNewWords, rows, setUp, shot } from './helpers';
+import { expect, test } from './fixtures';
+import { collectErrors, count, finishSession, flipCard, readNewWords, rows, setUp, shot } from './helpers';
 
 test.describe('first launch and study', () => {
   test('first launch needs no account or env, shows no invented progress, and imports a course', async ({ page }, info) => {
@@ -43,20 +43,20 @@ test.describe('first launch and study', () => {
     // Card 1: correct, unaided.
     await expect(page.getByText('What does this mean?')).toBeVisible();
     await shot(page, info.project.name, '04-recall-prompt');
-    await page.getByRole('button', { name: 'Show answer' }).click();
+    await flipCard(page).click();
     await shot(page, info.project.name, '05-recall-answer');
     await page.getByRole('button', { name: 'Good', exact: true }).click();
     await expect.poll(() => count(page, 'schedules')).toBe(1);
 
     // Card 2: missed. It will come back later in this session.
-    await page.getByRole('button', { name: 'Show answer' }).click();
+    await flipCard(page).click();
     await page.getByRole('button', { name: 'Missed it' }).click();
     await expect.poll(() => count(page, 'schedules')).toBe(2);
 
     // Card 3: with a hint. Only assisted grades are offered.
     await page.getByRole('button', { name: 'Give me a hint' }).click();
     await expect(page.getByText('saved as assisted')).toBeVisible();
-    await page.getByRole('button', { name: 'Show answer' }).click();
+    await flipCard(page).click();
     await expect(page.getByRole('button', { name: 'Good', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Got it with the hint' }).click();
     await expect.poll(() => count(page, 'schedules')).toBe(3);
@@ -67,10 +67,10 @@ test.describe('first launch and study', () => {
     await expect(page.getByText(/^Card \d+ of \d+/)).toHaveText(before as string);
     expect(await count(page, 'events')).toBe(taught + 3);
 
-    // The next group of new words, then card 4: gave up.
+    // The next group of new words, then card 4: turned over and missed.
     await readNewWords(page);
-    await page.getByRole('button', { name: 'I don’t know' }).click();
-    await page.getByRole('button', { name: 'Continue' }).click();
+    await flipCard(page).click();
+    await page.getByRole('button', { name: 'Missed it' }).click();
 
     await finishSession(page);
     await shot(page, info.project.name, '06-summary');
@@ -81,7 +81,6 @@ test.describe('first launch and study', () => {
     expect(new Set(events.map((e) => e.commandId)).size).toBe(events.length);
     expect(scored.filter((e) => e.outcome === 'incorrect').every((e) => e.rating === 'again')).toBe(true);
     expect(scored.filter((e) => e.hintCount > 0).every((e) => e.rating === 'again' && !e.unaided)).toBe(true);
-    expect(scored.filter((e) => e.revealed).every((e) => e.rating === 'again' && e.outcome === 'revealed')).toBe(true);
     expect(scored.some((e) => e.repeatInSession)).toBe(true);
     // Every first recall came right after reading the word, so none is delayed evidence.
     const schedules = await rows<{ stats: { delayedCorrect: number; milestoneAt: string | null; successDates: string[] } }>(page, 'schedules');
@@ -100,7 +99,7 @@ test.describe('first launch and study', () => {
     await setUp(page);
     await page.getByRole('button', { name: /Start today/ }).click();
     const taught = await readNewWords(page);
-    await page.getByRole('button', { name: 'Show answer' }).click();
+    await flipCard(page).click();
     await expect(page.getByRole('button', { name: 'Good', exact: true })).toBeVisible();
     // Three clicks in the same instant, faster than any re-render.
     await page.evaluate(() => {
@@ -140,6 +139,57 @@ test.describe('first launch and study', () => {
     expect(schedules.every((s) => s.stats.milestoneAt === null)).toBe(true);
     await page.goto('/');
     await expect(page.getByText('2 days studied')).toBeVisible();
+  });
+
+  test('the flashcard shows one side at a time and turns over and back', async ({ page }, info) => {
+    await setUp(page);
+    await page.getByRole('button', { name: /Start today/ }).click();
+    await readNewWords(page);
+    const card = flipCard(page);
+    const prompt = (await page.locator('.flip-face .arabic-prompt').textContent()) as string;
+    const word = (await rows<{ arabic: string; meanings: string[] }>(page, 'vocab')).find((v) => v.arabic === prompt)!;
+
+    // Front: the Arabic only. The meaning is not on the page at all, and there is nothing to grade yet.
+    await expect(card).toHaveAccessibleName('Flip card to see the answer');
+    await expect(page.getByText(word.meanings[0], { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Good', exact: true })).toHaveCount(0);
+    // What is actually painted in the middle of the card is the front face.
+    const faceShown = () =>
+      page.evaluate(() => {
+        const box = (document.querySelector('.flip') as HTMLElement).getBoundingClientRect();
+        const el = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return el?.closest('.flip-face')?.classList.contains('flip-back') ? 'back' : el?.closest('.flip-face') ? 'front' : 'none';
+      });
+    expect(await faceShown()).toBe('front');
+    await expect(page.locator('.flip-face .arabic-prompt')).toBeVisible();
+    await shot(page, info.project.name, '08-flip-front');
+
+    // Turn it over: the meaning shows and grading appears.
+    await card.click();
+    await expect(card).toHaveAccessibleName('Flip card back to the question');
+    await expect(page.locator('.flip-inner')).toHaveAttribute('data-side', 'back');
+    await expect(page.locator('.flip-back')).toContainText(word.meanings[0]);
+    await expect(page.locator('.flip-back')).toHaveAttribute('aria-hidden', 'false');
+    await expect(page.getByRole('button', { name: 'Good', exact: true })).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(await faceShown()).toBe('back');
+    await expect(page.locator('.flip-face .arabic-prompt')).toBeHidden();
+    await shot(page, info.project.name, '09-flip-back');
+
+    // Turn it back with the keyboard, and over again. Nothing is saved by flipping.
+    await card.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.flip-inner')).toHaveAttribute('data-side', 'front');
+    await expect(page.locator('.flip-back')).toHaveAttribute('aria-hidden', 'true');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.flip-inner')).toHaveAttribute('data-side', 'back');
+    expect(await count(page, 'schedules')).toBe(0);
+
+    // One grade, one saved answer, and the next card starts on its front.
+    await page.getByRole('button', { name: 'Good', exact: true }).click();
+    await expect.poll(() => count(page, 'schedules')).toBe(1);
+    await expect(page.locator('.flip-inner')).toHaveAttribute('data-side', 'front');
+    await expect(page.getByRole('button', { name: 'Good', exact: true })).toHaveCount(0);
   });
 
   test('a reference PDF is stored in this browser, survives a reload and opens', async ({ page }, info) => {

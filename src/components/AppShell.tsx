@@ -1,6 +1,6 @@
 'use client';
 
-import { BookA, ChartColumn, Ellipsis, FileText, House, Layers, Library, Route, Search, Settings, Target, WifiOff, Wrench } from 'lucide-react';
+import { BookA, BookOpen, ChartColumn, Ellipsis, FileText, House, Layers, Library, Route, Search, Settings, Target, WifiOff, Wrench } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -8,7 +8,9 @@ import { Arabic } from '@/components/arabic';
 import { Button, Dialog, IconButton, inputClass, Loading, Notice } from '@/components/ui';
 import { useStudyData, type StudyData } from '@/features/data';
 import { buildSearchIndex, searchRows } from '@/features/search';
-import { ensureBootstrap } from '@/services/bootstrap';
+import { bootApp } from '@/services/bootstrap';
+import { probeLocalSeed } from '@/services/content-admin';
+import { autoAddLocalMaterials } from '@/services/library';
 import { logError } from '@/services/logs';
 import { describeStorageError } from '@/storage/db';
 
@@ -22,6 +24,7 @@ const TABS = [
 
 const MORE = [
   { href: '/plan/', label: 'Study plan', hint: 'Minutes, days, class date', Icon: Target },
+  { href: '/ayahs/', label: 'Words in ayahs', hint: 'Ayahs open up as you learn', Icon: BookOpen },
   { href: '/library/', label: 'Library', hint: 'Your reference PDFs', Icon: Library },
   { href: '/report/', label: 'Weekly report', hint: 'Print or export', Icon: FileText },
   { href: '/settings/', label: 'Settings', hint: 'Display, scheduling, backup', Icon: Settings },
@@ -192,7 +195,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const sw = useServiceWorker();
 
   useEffect(() => {
-    ensureBootstrap()
+    bootApp()
       .then(() => setBooted(true))
       .catch((err) => {
         void logError('bootstrap', err);
@@ -201,6 +204,20 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => applyDisplaySettings(data), [data]);
+
+  // On the owner's Mac, put the reference PDFs in the Library once, in the
+  // background, so source-page links work without a manual step.
+  const packId = data?.pack?.id;
+  useEffect(() => {
+    if (!packId || !data?.pack) return;
+    if ((window as unknown as { __qcmSkipBundledCourse?: boolean }).__qcmSkipBundledCourse) return;
+    const sources = data.pack.sources;
+    probeLocalSeed()
+      .then((seed) => (seed.materials.length ? autoAddLocalMaterials(seed.materials, sources) : 0))
+      .catch((err) => void logError('library.auto-add', err));
+    // Once per installed course.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [packId]);
 
   const onWelcome = pathname.startsWith('/welcome');
   const onHealth = pathname.startsWith('/health');

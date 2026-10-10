@@ -55,3 +55,17 @@ Prepared, not applied: vercel.json, .vercelignore, supabase/ migration and READM
 Running: http://localhost:3036 via ./start.sh (node scripts/serve.mjs, 127.0.0.1). Restart with ./start.sh.
 
 Remaining blockers for local use: none. Open external items: docs/approval-queue.md. Next action: owner review.
+
+## 2026-10-10 08:20 America/New_York — 0.2.0: owner feedback
+
+Owner asked for three changes. Done: (1) flashcards are two-sided cards that turn over and back (tap, Space or Enter); the answer is absent from the page until the first turn; (2) new "Words in ayahs" screen: an ayah opens when the first of its course words is introduced and lights up more words as they are learned; (3) the audited course is copied into `public/course/` at build time (gitignored) and installed automatically on first launch, and on this Mac the three reference PDFs under 60 MB are added to the Library in the background.
+
+Not done, on purpose: the course text was not committed to GitHub (existing owner rule; hard to undo; listed as approval item 7). The 80% and 85% word-list PDFs were not transcribed into study content (no readable Arabic text layer).
+
+Found and fixed while testing: the flip card's front was blank in WebKit (reverse-face hiding is unreliable inside a button there); now each face is hidden outright at the half-turn, and a test checks which face is painted.
+
+Checks: `npx tsc --noEmit` clean; `npx eslint` 0 problems; `npx vitest run` 104/104 (6 files); `npm run build` 19 routes (16 screens plus the not-found page, health.json and the manifest), shell 136 files 3.11 MB including the course, build scan clean outside the built-in course; `npx playwright test` 57 passed, 1 skipped, 0 failed (6.7 min); Git scan clean. Real-course walkthrough: course present on first launch with no import (467 words, 35 lessons, 232 examples), 5 of 212 ayahs open after the first session, 3 PDFs in the Library without a manual step, offline session, full backup restore.
+
+Running: http://localhost:3036 (same process; it serves the new build). A browser that already had the app open shows "An app update is ready".
+
+Correction to the two entries above this one: they say the 0.1.0 build exported 16 routes. The build listed 18: 15 screens plus the not-found page, `health.json` and the manifest. The reports have been corrected.

@@ -1,8 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
-import { finishSession, readNewWords, setUp, shot } from './helpers';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
+import { finishSession, flipCard, readNewWords, setUp, shot } from './helpers';
 
-const ROUTES = ['/', '/path/', '/lesson/?id=syn-l01', '/practice/', '/words/', '/word/?id=syn-syn-l01-001', '/progress/', '/report/', '/plan/', '/library/', '/settings/', '/admin/'];
+const ROUTES = ['/', '/ayahs/', '/path/', '/lesson/?id=syn-l01', '/practice/', '/words/', '/word/?id=syn-syn-l01-001', '/progress/', '/report/', '/plan/', '/library/', '/settings/', '/admin/'];
 const WIDTHS = [360, 390, 430, 1440];
 
 async function prepare(page: Page): Promise<void> {
@@ -65,7 +66,7 @@ test('active study card fits a 360px phone with large Arabic and keeps its contr
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
   expect(await smallTargets(page)).toEqual([]);
-  await page.getByRole('button', { name: 'Show answer' }).click();
+  await flipCard(page).click();
   for (const name of ['Missed it', 'Hard', 'Good', 'Easy']) await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 0.9 }).catch(async () => {
     await page.getByRole('button', { name, exact: true }).scrollIntoViewIfNeeded();
     await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
@@ -136,7 +137,7 @@ for (const theme of ['light', 'dark'] as const) {
     // Let the card's short entrance finish so colours are measured at rest.
     await page.waitForTimeout(400);
     await scan('session prompt');
-    await page.getByRole('button', { name: 'Show answer' }).click();
+    await flipCard(page).click();
     await page.waitForTimeout(400);
     await scan('session answer');
     if (theme === 'dark') await shot(page, info.project.name, 'dark-session-answer');

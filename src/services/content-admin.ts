@@ -205,3 +205,58 @@ export async function fetchLocalPack(): Promise<string> {
   if (!res.ok) throw new Error('The local course pack could not be read.');
   return res.text();
 }
+
+// ---------- Built-in course ----------
+
+export interface BundledManifest {
+  id: string;
+  version: string;
+  title: string;
+  sha256: string;
+  bytes: number;
+  counts: { lessons: number; vocabulary: number; examples: number };
+}
+
+export type BundledResult = 'installed' | 'updated' | 'current' | 'kept-imported' | 'none';
+
+/** The course built into this copy of the app, if there is one. */
+export async function fetchBundledManifest(): Promise<BundledManifest | null> {
+  if (typeof window === 'undefined') return null;
+  // Browser tests set this to study a synthetic course instead of the owner's.
+  if ((window as unknown as { __qcmSkipBundledCourse?: boolean }).__qcmSkipBundledCourse) return null;
+  try {
+    const res = await fetch('/course/manifest.json');
+    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) return null;
+    const m = (await res.json()) as BundledManifest;
+    return m && typeof m.sha256 === 'string' && m.counts ? m : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Install the built-in course when none is installed, or replace an earlier
+ * built-in one when the build carries a newer version. A course the owner
+ * imported by hand is never replaced. Study history is never touched.
+ */
+export async function installBundledCourse(now = new Date()): Promise<BundledResult> {
+  const manifest = await fetchBundledManifest();
+  if (!manifest) return 'none';
+  const db = getDb();
+  const [packs, marker] = await Promise.all([db.packs.toArray(), db.meta.get('bundledCourse')]);
+  const installed = packs[0];
+  const previous = (marker?.value as { sha256?: string } | undefined)?.sha256;
+  if (installed) {
+    if (installed.fileHash === manifest.sha256) return 'current';
+    if (!previous || installed.fileHash !== previous) return 'kept-imported';
+  }
+  const res = await fetch('/course/pack.json');
+  if (!res.ok) throw new Error('The built-in course file could not be read.');
+  const preview = await previewImport(await res.text());
+  if (!preview.ok) throw new Error(`The built-in course did not pass validation: ${preview.issues.find((i) => i.level === 'error')?.message ?? 'unknown problem'}`);
+  if (preview.fileHash !== manifest.sha256) throw new Error('The built-in course file does not match its recorded hash.');
+  await activatePack(preview, now);
+  await db.meta.put({ key: 'bundledCourse', value: { sha256: manifest.sha256, version: manifest.version, at: now.toISOString() } });
+  await audit('content.builtin', `${manifest.id}@${manifest.version}`, 'ok', installed ? 'updated from the build' : 'installed from the build');
+  return installed ? 'updated' : 'installed';
+}

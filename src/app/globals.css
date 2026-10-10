@@ -164,6 +164,64 @@ dialog::backdrop {
   background: linear-gradient(var(--line), var(--line)) no-repeat 21px 0 / 2px 100%;
 }
 
+/* Flashcard: one side at a time, turned over like a paper card. Both faces
+   share one grid cell so the card is as tall as its taller side. */
+.flip {
+  display: block;
+  width: 100%;
+  perspective: 1400px;
+  text-align: center;
+  cursor: pointer;
+  border-radius: var(--radius-card);
+}
+.flip-inner {
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.flip-inner[data-side="back"] { transform: rotateY(180deg); }
+.flip-face {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 15rem;
+  padding: 1.25rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  /* Safari does not reliably hide the reverse of a face inside a button, so
+     the side facing away is also hidden outright, switching at the half-way
+     point of the turn when the card is edge-on. */
+  transition: visibility 0s linear 210ms;
+}
+.flip-back {
+  transform: rotateY(180deg);
+  background: var(--surface-2);
+  border-color: var(--gold);
+}
+.flip-inner[data-side="front"] > .flip-back,
+.flip-inner[data-side="back"] > .flip-face:not(.flip-back) {
+  visibility: hidden;
+}
+
+/* A known word inside an ayah: tappable, never restyles the letters. */
+.ayah-word {
+  border-radius: 0.375rem;
+  background: var(--gold-wash);
+  padding: 0 0.2em;
+  text-decoration: underline;
+  text-decoration-color: var(--gold);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.45em;
+  cursor: pointer;
+}
+.ayah-word[aria-pressed="true"] { background: var(--emerald-wash); text-decoration-color: var(--emerald); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.001ms !important;

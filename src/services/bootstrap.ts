@@ -2,7 +2,8 @@ import { DEFAULT_SETTINGS, type PlanRow, type ProfileRow, type ReadingComfort, t
 import { deviceTimeZone, isValidTimeZone, studyDateOf } from '@/lib/time';
 import { newId } from '@/lib/random';
 import { getDb } from '@/storage/db';
-import { audit } from './logs';
+import { installBundledCourse, type BundledResult } from './content-admin';
+import { audit, logError } from './logs';
 
 // Reversible defaults: English meaning recall, 10 minutes every day, device
 // timezone. Everything here can be changed later in Plan and Settings.
@@ -94,4 +95,19 @@ export async function completeOnboarding(choices: OnboardingChoices | null, now 
     }
   });
   await audit('onboarding', 'profile', 'ok', choices ? 'choices saved' : 'skipped with defaults');
+}
+
+/**
+ * Everything the app needs before the first screen: the local profile and,
+ * when this build carries one, the built-in course. A course problem is
+ * logged and never blocks the app; importing a pack by hand still works.
+ */
+export async function bootApp(now = new Date()): Promise<BundledResult> {
+  await ensureBootstrap(now);
+  try {
+    return await installBundledCourse(now);
+  } catch (err) {
+    await logError('course.builtin', err);
+    return 'none';
+  }
 }

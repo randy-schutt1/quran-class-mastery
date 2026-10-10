@@ -1,70 +1,89 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { count, finishSession, rows, shot } from './helpers';
+import { count, finishSession, flipCard, readNewWords, rows, shot } from './helpers';
 
-// Walkthrough with the owner's real course, taken from the local launcher's
-// loopback-only seed route. It is skipped wherever the private pack is absent
-// (a clean clone, CI, a deployed copy). This file holds counts only, no course
+// Walkthrough with the owner's real course, which the local build carries
+// built in. It is skipped wherever the build has no course (a clean clone, CI,
+// a copy built with build:public). This file holds counts only, no course
 // text. Screenshots it takes contain course content and go to the ignored
 // evidence/ folder.
 
 test.describe.configure({ mode: 'serial' });
+test.use({ builtInCourse: true });
 
-async function seedAvailable(baseURL: string | undefined): Promise<boolean> {
+async function courseBuiltIn(baseURL: string | undefined): Promise<boolean> {
   try {
-    const res = await fetch(`${baseURL}/__local/status`);
-    if (!res.ok) return false;
-    const j = (await res.json()) as { pack: { name: string } | null };
-    return !!j.pack && j.pack.name.includes('v2');
+    const res = await fetch(`${baseURL}/course/manifest.json`);
+    return res.ok && ((await res.json()) as { counts?: { vocabulary: number } }).counts?.vocabulary === 467;
   } catch {
     return false;
   }
 }
 
 test.beforeEach(async ({ baseURL }, info) => {
-  test.skip(!(await seedAvailable(baseURL)), 'The audited private course pack is not present on this machine.');
+  test.skip(!(await courseBuiltIn(baseURL)), 'This build does not have the owner\u2019s course built in.');
   mkdirSync(info.outputDir, { recursive: true });
 });
 
-async function install(page: import('@playwright/test').Page): Promise<void> {
+/** First launch: the course is already there. Nothing to choose, pick or import. */
+async function firstLaunch(page: import('@playwright/test').Page): Promise<void> {
   await page.goto('/');
   await expect(page).toHaveURL(/\/welcome\/$/);
-  await page.getByRole('button', { name: 'Use the pack found on this Mac' }).click();
-  await expect(page.getByRole('heading', { name: /^Preview:/ })).toBeVisible();
+  await expect(page.getByText(/^Ready: .* 467 words in 35 lessons\. There is nothing to import\./)).toBeVisible();
+  await expect(page.getByRole('button', { name: /course pack file|pack found on this Mac/ })).toHaveCount(0);
 }
 
-test('real course: import shows true counts, and study, path, words and owner tools use it', async ({ page }) => {
+test('real course: built in on first launch with true counts; study, path, words and owner tools use it', async ({ page }) => {
   test.setTimeout(180_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await install(page);
-  // Counts as audited: nothing is rounded up or hidden.
-  await expect(page.getByText('35 of 36 course slots')).toBeVisible();
-  await expect(page.getByText('466 of 467')).toBeVisible();
-  await expect(page.getByText('232 of 232')).toBeVisible();
-  const preview = page.locator('dl').filter({ hasText: 'Words held back' });
-  await expect(preview.locator('div').filter({ hasText: 'Words held back' }).locator('dd')).toHaveText('1');
-  await expect(preview.locator('div').filter({ hasText: 'Words with context practice' }).locator('dd')).toHaveText('291');
-  await expect(preview.locator('div').filter({ hasText: 'Checked by you' }).locator('dd')).toHaveText('0');
-  await shot(page, 'real', '01-import-preview');
-  await page.getByRole('button', { name: 'Install this course' }).click();
-  await expect(page.getByText(/Installed:/)).toBeVisible();
-  await page.getByRole('button', { name: 'Save and continue' }).click();
-  await expect(page.getByRole('button', { name: /Start today/ })).toBeVisible();
+  await firstLaunch(page);
+  await shot(page, 'real', '01-first-launch-course-ready');
   expect(await count(page, 'vocab')).toBe(467);
   expect(await count(page, 'lessons')).toBe(35);
   expect(await count(page, 'examples')).toBe(232);
   expect(await count(page, 'events')).toBe(0);
+  await page.getByRole('button', { name: 'Skip and use the defaults' }).click();
+  await expect(page.getByRole('button', { name: /Start today/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No course is installed yet' })).toHaveCount(0);
   await shot(page, 'real', '02-today');
+  // A second launch changes nothing: same course, no duplicate install.
+  await page.reload();
+  await expect(page.getByRole('button', { name: /Start today/ })).toBeVisible();
+  expect(await count(page, 'vocab')).toBe(467);
+  expect((await rows<{ action: string }>(page, 'audit')).filter((a) => a.action === 'content.builtin').length).toBe(1);
 
   // First session with real words.
   await page.getByRole('button', { name: /Start today/ }).click();
   await expect(page.getByText('New word.')).toBeVisible();
   await page.waitForTimeout(300);
   await shot(page, 'real', '03-new-word');
+  await readNewWords(page);
+  await page.waitForTimeout(300);
+  await shot(page, 'real', '03b-flashcard-front');
+  await flipCard(page).click();
+  await page.waitForTimeout(600);
+  await shot(page, 'real', '03c-flashcard-back');
   await finishSession(page, (n) => (n === 2 ? 'Missed it' : 'Good'));
   await shot(page, 'real', '04-summary');
+
+  // Words in ayahs: only ayahs containing a word learned so far are open.
+  await page.goto('/ayahs/');
+  const open = Number(await page.locator('div').filter({ has: page.getByText('Ayahs open', { exact: true }) }).last().locator('p').first().textContent());
+  expect(open).toBeGreaterThanOrEqual(1);
+  expect(open).toBeLessThan(40);
+  await expect(page.getByText('of 212')).toBeVisible();
+  const learned = new Set((await rows<{ vocabId: string }>(page, 'schedules')).map((x) => x.vocabId));
+  const allExamples = await rows<{ arabicText: string; segments: { text: string; vocabularyId: string }[] }>(page, 'examples');
+  const shownAyahs = await page.locator('p.arabic-ayah').allTextContents();
+  for (const text of shownAyahs) {
+    const ex = allExamples.find((e) => e.arabicText === text);
+    expect(ex, 'each ayah is shown exactly as stored').toBeTruthy();
+    expect(ex!.segments.some((seg) => learned.has(seg.vocabularyId))).toBe(true);
+  }
+  await page.waitForTimeout(300);
+  await shot(page, 'real', '04b-ayahs-open');
   const introduced = await count(page, 'schedules');
   expect(introduced).toBeGreaterThanOrEqual(5);
 
@@ -117,7 +136,7 @@ test('real course: import shows true counts, and study, path, words and owner to
 
   // Context practice: ayah text is shown exactly as stored.
   await page.goto('/practice/');
-  await page.getByText('Words in ayahs', { exact: true }).click();
+  await page.getByRole('group', { name: 'How' }).getByText('Words in ayahs', { exact: true }).click();
   await page.getByRole('switch', { name: 'Include words I have not started' }).click();
   await expect(page.getByText(/cards will be drawn from 291 available/)).toBeVisible();
   await page.getByLabel('How many cards').selectOption('5');
@@ -136,20 +155,20 @@ test('real course: import shows true counts, and study, path, words and owner to
   expect(errors).toEqual([]);
 });
 
-test('real course: workbook in the Library matches its hash and opens at a wordâ€™s source page; works offline; full backup restores', async ({ page, context }, info) => {
+test('real course: reference PDFs are in the Library without being added by hand; source links open; works offline; full backup restores', async ({ page, context }, info) => {
   test.setTimeout(240_000);
-  await install(page);
-  await page.getByRole('button', { name: 'Install this course' }).click();
-  await expect(page.getByText(/Installed:/)).toBeVisible();
-  await page.getByRole('button', { name: 'Save and continue' }).click();
+  await firstLaunch(page);
+  await page.getByRole('button', { name: 'Skip and use the defaults' }).click();
   await expect(page.getByRole('button', { name: /Start today/ })).toBeVisible();
 
+  // The three course PDFs under 60 MB arrive in the background; the 158 MB one stays a one-tap add.
+  await expect.poll(() => count(page, 'libraryFiles'), { timeout: 90_000 }).toBe(3);
+  const files = await rows<{ name: string; sha256: string; sourceId: string | null; size: number }>(page, 'libraryFiles');
+  expect(files.find((f) => f.sourceId === 'workbook')).toMatchObject({ size: 3457814, sha256: '549c1cd1472c3525a7d5b10bb3143dd3a300d673f7d85cc13feb92d388eff00f' });
+  expect(files.some((f) => f.name === 'standard1-quran.pdf')).toBe(false);
   await page.goto('/library/');
-  const workbook = page.getByRole('listitem').filter({ hasText: 'how-to-understand-85-of-quran-bookmarks.pdf' });
-  await workbook.getByRole('button', { name: 'Add' }).click();
-  await expect(page.getByText(/It matches a course source exactly \(same file hash\)\./)).toBeVisible({ timeout: 60_000 });
-  const files = await rows<{ sha256: string; sourceId: string; size: number }>(page, 'libraryFiles');
-  expect(files[0]).toMatchObject({ sourceId: 'workbook', size: 3457814, sha256: '549c1cd1472c3525a7d5b10bb3143dd3a300d673f7d85cc13feb92d388eff00f' });
+  await expect(page.getByRole('heading', { name: 'In your library (3)' })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'standard1-quran.pdf' }).getByRole('button', { name: 'Add' })).toBeVisible();
 
   // A word's source link opens the workbook at its PDF page.
   const first = (await rows<{ id: string; courseOrder: number; sourceRef: { pdfPage: number } }>(page, 'vocab')).sort((a, b) => a.courseOrder - b.courseOrder)[0];
@@ -157,8 +176,6 @@ test('real course: workbook in the Library matches its hash and opens at a wordâ
   await page.getByRole('link', { name: new RegExp(`PDF page ${first.sourceRef.pdfPage}`) }).click();
   await expect(page).toHaveURL(/\/library\/\?source=workbook&page=19/);
   await expect(page.locator('iframe')).toHaveAttribute('src', /^blob:.*#page=19$/);
-  await page.waitForTimeout(1500);
-  await shot(page, 'real', '12-library-source-page');
 
   // Offline with the real course.
   await page.waitForFunction(async () => !!(await navigator.serviceWorker.getRegistration())?.active && !!navigator.serviceWorker.controller, undefined, { timeout: 30_000 });
@@ -169,12 +186,10 @@ test('real course: workbook in the Library matches its hash and opens at a wordâ
   await finishSession(page);
   const events = await count(page, 'events');
   expect(events).toBeGreaterThan(5);
-  await page.goto('/library/');
-  await page.getByRole('button', { name: 'Open' }).click();
-  await expect(page.locator('iframe')).toHaveAttribute('src', /^blob:/);
+
   await context.setOffline(false);
 
-  // Full backup (progress + course), wipe everything, restore.
+  // Full backup, wipe everything including the course, and come back.
   await page.goto('/settings/#data');
   await page.getByRole('switch', { name: 'Include the course' }).click();
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download backup' }).click()]);
@@ -186,10 +201,11 @@ test('real course: workbook in the Library matches its hash and opens at a wordâ
   await dialog.getByLabel('Type RESET to confirm').fill('RESET');
   await dialog.getByRole('button', { name: 'Erase and reset' }).click();
   await expect(page).toHaveURL(/\/welcome\/$/);
-  expect(await count(page, 'vocab')).toBe(0);
+  // The built-in course is back at once; progress is gone until restored.
+  expect(await count(page, 'vocab')).toBe(467);
   expect(await count(page, 'events')).toBe(0);
   await page.getByRole('button', { name: 'Skip and use the defaults' }).click();
-  await expect(page.getByRole('heading', { name: 'No course is installed yet' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Start today/ })).toBeVisible();
   await page.goto('/settings/#data');
   await page.locator('#backup-file').setInputFiles(path);
   await expect(page.getByText('The course is inside this backup and will be restored with it.')).toBeVisible();

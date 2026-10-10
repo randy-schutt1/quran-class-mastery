@@ -2,7 +2,7 @@
 
 Private, iPhone-first study companion for one learner: work through a Quran vocabulary course with a daily time budget, spaced recall, a lesson path, and reports that separate what you have covered from what you actually retain.
 
-**Status (2026-10-10): local release 0.1.0, built and tested on this Mac.** Not deployed, not installed on a phone, no cloud sync. See [docs/morning-report.md](docs/morning-report.md) for what was verified and what was not.
+**Status (2026-10-10): local release 0.2.0, built and tested on this Mac.** Not deployed, not installed on a phone, no cloud sync. See [docs/morning-report.md](docs/morning-report.md) for what was verified and what was not.
 
 ## Run it
 
@@ -19,7 +19,8 @@ Other commands:
 | `./start.sh dev` | Development server (no offline shell) |
 | `npm run build` | Static export to `out/`, offline shell, then a scan of the output for private content |
 | `npm run check` | Typecheck, lint, unit tests, build |
-| `npm test` | 100 unit tests (scheduler, storage, dates, streaks, backup, packs) |
+| `npm run build:public` | The same build without the course built in |
+| `npm test` | 104 unit tests (scheduler, storage, dates, streaks, backup, packs, ayahs) |
 | `npm run e2e` | Browser tests in desktop Chromium, phone Chromium and phone WebKit |
 | `npm run audit:content` | Re-run the content audit against the private pack and PDFs |
 | `npm run scan -- --git` | Check tracked and staged files for private content or credentials |
@@ -27,16 +28,15 @@ Other commands:
 ## First use
 
 1. Open the app. Choose reading comfort, what to practise, minutes per day and timezone, or skip to use the defaults (10 minutes every day, meaning recall plus ayah context).
-2. Import the course. On this Mac the setup screen offers **Use the pack found on this Mac** (the audited pack in `private-content/`). Anywhere else, use **Choose a course pack file**. You see exact counts before anything is installed.
-3. Press **Start today's session**.
-4. Optional: add the workbook PDF in **More → Library** so source-page links open at the right page.
-5. Make a backup in **More → Settings → Your data** once you have studied. Progress lives only in the browser you study in.
+2. Press **Start today's session**. The course is already there: the build made on this Mac carries it, and it installs itself on first launch. The workbook and the two word-list PDFs are added to the Library in the background.
+3. Make a backup in **More → Settings → Your data** once you have studied. Progress lives only in the browser you study in.
 
 ## What is in the app
 
 - **Today**: one session sized to your minutes. Due reviews first, then weak words, the class assignment, new words, and known words tried in a new way. Goal ring, week strip, streak.
 - **Path**: the course's parts and lessons with soft gates, a part checkpoint exam, and the one course section that has no word list shown as reference reading.
-- **Practice**: flashcards, typed recall, multiple choice, words in ayahs, meaning to Arabic, mixed quiz, exam mode, weak-word repair, class preparation.
+- **Practice**: two-sided flashcards you turn over and back, typed recall, multiple choice, words in ayahs, meaning to Arabic, mixed quiz, exam mode, weak-word repair, class preparation.
+- **Words in ayahs**: ayahs open as you learn. Each appears once you know the first of its course words, and more of its words light up as you learn them.
 - **Words**: Arabic or English search (with or without vowel marks), seven filters, six sort orders, notes, favourites.
 - **Progress**: recall after a gap with real denominators, each kind of practice reported separately, stages, reviews due, calendar, milestones, weak words. Weekly printable report and CSV export.
 - **More**: study plan (5/10/15/20/30/custom minutes, days, scope, class date and assignment), library, settings, backup/restore/reset, owner tools (import preview, review queue, corrections with history, diagnostics, logs).
@@ -51,7 +51,12 @@ Other commands:
 
 ## Private material
 
-`private-materials/`, `private-content/`, `private-reference/`, `work/` and `evidence/` are ignored by Git and never built or deployed. The repository holds code, documentation and synthetic test fixtures only. `npm run build` and `npm run scan -- --git` check this against fingerprints taken from the private pack. A fresh clone therefore contains no course: import the pack on each device.
+`private-materials/`, `private-content/`, `private-reference/`, `work/` and `evidence/` are ignored by Git. The repository holds code, documentation and synthetic test fixtures only, and `npm run scan -- --git` checks that against fingerprints taken from the private pack.
+
+**The course is built into the app made on this Mac.** `npm run build` copies the audited pack from `private-content/` into `public/course/` (also ignored by Git), so the app installs it by itself and works offline with it. The build scan allows that one file and flags course text anywhere else. Consequences:
+
+- A fresh clone, or a build made from GitHub, has no course and asks for a pack file instead.
+- A build made on this Mac contains the course text. Do not publish it to a public address unless you mean to. `npm run build:public` makes a copy without it.
 
 Content has been checked by scripts and by the build agent, **not by the owner or a teacher**. Exact counts and limits are in [docs/content-audit.md](docs/content-audit.md).
 

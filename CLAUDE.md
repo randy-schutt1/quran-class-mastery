@@ -9,7 +9,7 @@ Read handoff.md, docs/requirements.md, docs/learning-methodology.md, docs/design
 - Default Next.js App Router/TypeScript; local IndexedDB, no required auth/backend. If a Vite PWA reuse substantially reduces risk, document the tradeoff before adopting it. Do not rewrite working code only for stack conformity.
 - Scope is docs/requirements.md P0+P1; P2 remains deferred. All named user requests have functional acceptance criteria.
 - No API/AI service, model key, SQL entry, live Supabase, paid tool, or content download is required for core study.
-- Private PDFs, content packs, extracted text, reference code, screenshots of course pages, and audio stay out of GitHub and deployment artifacts. Check generated files and the staged diff before each push.
+- Private PDFs, content packs, extracted text, reference code, screenshots of course pages, and audio stay out of GitHub. Check generated files and the staged diff before each push. Owner decision 2026-10-10: the course is built into the local app so nothing has to be imported. `scripts/bundle-course.mjs` copies the audited pack into `public/course/` (gitignored) at build time; it is never committed. A build that contains it must not be published to a public address without the owner saying so; `npm run build:public` builds without it.
 - Confirm inherited content against sources; never invent or silently fix Quran text. Keep source assertions separate from verification evidence.
 - Build one scheduler; distinguish hints/guesses/recognition/production/context. Never award mastery from card reveals or repeated immediate answers.
 - Persist answers, scheduling, and session progress transactionally; handle resume, duplicate submissions, midnight, timezone, rollback and storage errors.

@@ -23,5 +23,10 @@
 | 2026-10-10 | Library files stored as Blob with ArrayBuffer fallback | WebKit refused Blobs; Chromium stalled on large ArrayBuffers | Two storage shapes to read |
 | 2026-10-10 | Forge Portal not edited; snippets prepared | Portal repository mid-change on another branch, daemon-tied | Workspace completion gate stays open |
 | 2026-10-10 | `agentRules: false` in the Next config | `next dev` otherwise appends to the owner's AGENTS.md | Agents must be told to read the bundled Next docs themselves |
+| 2026-10-10 | Course built into local builds from `private-content/` at build time; not committed | Owner: no pack to load, content will not change | The local build contains course text; a GitHub build does not; hosting needs a choice |
+| 2026-10-10 | Built-in course replaces only an earlier built-in course, never a hand-imported one | Do not overwrite the owner's own import | Two ways a course can arrive |
+| 2026-10-10 | Flashcard is a two-sided card; no separate "I don't know" | Owner asked for Quizlet/Brainscape-style flipping | "Shown the answer" is no longer recorded for flashcards; "Missed it" covers it |
+| 2026-10-10 | Ayahs open when the first of their words is introduced; unknown words are not highlighted | Owner: the ayah section should grow with what is learned | An ayah can be open while most of its course words are still unlit |
+| 2026-10-10 | The 80% and 85% word lists were not transcribed into the course | No readable Arabic text layer; typing by eye would add unchecked text | Those lists are reference PDFs only |
 
 Append significant implementation changes with evidence and consequences. Do not overwrite decisions silently.

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { Button, EmptyState, Field, inputClass, LinkButton, Loading, Notice, PageTitle, Panel, Toggle } from '@/components/ui';
+import { ayahOverview } from '@/domain/ayahs';
 import { isWeak } from '@/domain/mastery';
 import type { QuizMode } from '@/domain/planner';
 import { useStudyData } from '../data';
@@ -21,7 +22,7 @@ const MODES: ModeInfo[] = [
   { mode: 'flashcard', label: 'Flashcards', what: 'See the Arabic, recall the meaning, then grade yourself.', counts: 'Counts as recall and updates each word’s schedule.', examAllowed: false },
   { mode: 'typed', label: 'Typed recall', what: 'Type the meaning. Close wording is accepted, and you can correct the check.', counts: 'Counts as recall and updates each word’s schedule.', examAllowed: true },
   { mode: 'recognition', label: 'Multiple choice', what: 'Pick the meaning from four. A gentle start for new words.', counts: 'Reported separately. Never counts as recall or moves a schedule.', examAllowed: true },
-  { mode: 'context', label: 'Words in ayahs', what: 'Meet a word inside an ayah whose wording has been checked, and recall its course meaning.', counts: 'Tracked as its own skill, apart from single-word recall.', examAllowed: true },
+  { mode: 'context', label: 'Words in ayahs', what: 'Meet a word you have learned inside an ayah, and recall its course meaning. More ayahs open as you learn more words.', counts: 'Tracked as its own skill, apart from single-word recall.', examAllowed: true },
   { mode: 'production', label: 'Meaning to Arabic', what: 'See the meaning, say or write the Arabic, then grade yourself.', counts: 'Tracked as its own skill. Optional.', examAllowed: false },
   { mode: 'mixed', label: 'Mixed quiz', what: 'Typed recall, multiple choice and ayah context in turn.', counts: 'Each kind is recorded under its own heading.', examAllowed: true },
 ];
@@ -56,6 +57,7 @@ export function PracticeScreen() {
     );
   }
 
+  const ayahs = ayahOverview(data.examples, data.vocabById, data.recallByVocab);
   const weak = data.schedules.filter((x) => x.skill === 'recall' && (isWeak(x) || x.stats.lastResult === 'fail')).length;
   const isExam = exam && info.examAllowed;
   const scopeLabel = scope === 'all' ? 'all lessons' : scope === 'assignment' ? 'class assignment' : scope.startsWith('part:') ? (data.pack?.outline.find((p) => p.id === scope.slice(5))?.title ?? 'part') : (data.lessonById.get(scope)?.title ?? 'lesson');
@@ -141,6 +143,18 @@ export function PracticeScreen() {
         <Button className="mt-3 w-full sm:w-auto" variant="primary" busy={s.busy} disabled={available === 0} onClick={() => s.start((replace) => startQuiz(data, { mode, count, lessonIds, includeNew, exam: isExam, title, kind: isExam && scope === 'assignment' ? 'classprep' : undefined }, replace))}>
           Start {isExam ? 'exam' : 'practice'}
         </Button>
+      </Panel>
+
+      <Panel className="mt-3">
+        <h2 className="font-semibold">Words in ayahs</h2>
+        <p className="mt-1 text-sm text-ink-soft">
+          {ayahs.open.length === 0
+            ? `No ayah is open yet. The first opens as soon as you learn a word that appears in one; ${ayahs.total} are waiting.`
+            : `${ayahs.open.length} of ${ayahs.total} ayahs are open, with ${ayahs.knownWords} ${ayahs.knownWords === 1 ? 'word' : 'words'} you can spot in them. The rest open as you learn their words.`}
+        </p>
+        <LinkButton href="/ayahs/" className="mt-3">
+          {ayahs.open.length === 0 ? 'See how it works' : 'Read your ayahs'}
+        </LinkButton>
       </Panel>
 
       <Panel className="mt-3">

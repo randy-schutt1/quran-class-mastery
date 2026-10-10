@@ -40,7 +40,8 @@ Every interactive control in release 0.1.0, what it does, and whether a browser 
 |---|---|---|
 | I have read it | Records the word as viewed (no schedule) | core |
 | Give me a hint / Another hint | Shows a hint; the answer becomes assisted | core |
-| Show answer / I don't know | Reveals; the second records "shown the answer" | core |
+| Flashcard (tap, Space or Enter) | Turns the card over and back; saves nothing | core (flashcard…) |
+| Show answer / I don't know (ayah and typed cards) | Reveals; the second records "shown the answer" | features (context) |
 | Missed it, Hard, Good, Easy | One saved answer and schedule step | core |
 | Still missed it / Got it with the hint | Both saved as assisted or missed, rated Again | core |
 | Check, Continue, My answer meant the same, Always accept… | Typed checking, save, manual correction, personal accepted answer | features (practice) |
@@ -53,6 +54,15 @@ Every interactive control in release 0.1.0, what it does, and whether a browser 
 | Try saving again / Download a backup now | Retries the same command / exports a backup | features (failed save) |
 | Why this card? | Shows the reason, stage and schedule | manual |
 | Summary links | Navigate | core |
+
+## Words in ayahs
+
+| Control | Outcome | Test |
+|---|---|---|
+| Highlighted word in an ayah | Shows that word's meaning, linked to its page; tap again to hide | features (words in ayahs grow…) |
+| Practise words in these ayahs | Context practice on learned words only | features (words in ayahs grow…) |
+| Show more | Lists further open ayahs | manual |
+| Read your ayahs / See how it works (on Practice) | Navigate | manual |
 
 ## Path, Lesson, Practice
 

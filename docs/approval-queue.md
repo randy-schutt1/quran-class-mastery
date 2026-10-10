@@ -5,18 +5,22 @@ Nothing here blocked the local build. Each item is something only you can decide
 | # | Decision | What is ready | What happens if you say yes | Current state |
 |---|---|---|---|---|
 | 1 | **Merge `build/local-platform` into `main`** | Branch pushed; all checks listed in the morning report | I open a pull request and merge it, or you merge it yourself | Waiting. `main` holds the planning baseline only |
-| 2 | **How to reach the app from your phone** | Static build in `out/` (2.6 MB, no private content); `vercel.json` with security headers and `noindex`; `.vercelignore` | The app shell is published at an https address. It contains no course and no progress; you import the pack on the phone | Not deployed. See the options below |
+| 2 | **How to reach the app from your phone, and whether the hosted copy carries the course** | `vercel.json` with security headers and `noindex`; `.vercelignore`; `npm run build:public` | The app is published at an https address, with or without the course built in (your choice below) | Not deployed. See the options below |
 | 3 | **Test on the physical iPhone** | Checklist below | You confirm or report what breaks | Not done; cannot be done without the device and an https address |
 | 4 | **Wire into the Forge Portal** | `docs/forge/forge-portal-entry.snippet.txt` and `docs/forge/forge-card.snippet.txt`; port 3036 is unused there | The card launches `./start.sh` | Not applied. The portal repository is on branch `codex/forge-resource-os` with five uncommitted files, and its launcher is tied to live daemons, so I left it alone |
 | 5 | **Review held-back and noted content** | Owner tools → Review, with evidence per record | Each decision is stored with your note; corrections create a new revision | 1 word held back, 36 spelling notes, 108 ayah links held back |
+| 7 | **Put the course text in the private GitHub repository** | Nothing needed; one commit | A fresh clone would build with the course, and any build from GitHub would contain it | Not done. You asked for no import step, which the local build now gives you. Committing the text is a separate, hard-to-undo step, and the project rules you wrote said to keep it out of GitHub, so I left it for you to decide |
 | 6 | **Cloud sync** | `supabase/migrations/20261010000000_quran_mastery_progress.sql` and `supabase/README.md` | A further build: sign-in, outbox, merge, two-device test. The SQL must first be run on a local or branch database | Not built. The SQL has never been executed |
 
 ## Item 2: options for the phone
 
+Since 0.2.0 the course is built into the app on this Mac. A hosted copy can go either way:
+
 | Option | Effort | Trade-off |
 |---|---|---|
-| **A. Vercel, unlisted address** (recommended to start) | One deploy | The address is public to anyone who has it. They would get an empty app: no course, no progress. Your data never leaves your phone |
-| B. Vercel with deployment protection | One deploy plus a setting | Only you can load the shell. Depends on your plan's protection features |
+| **A. Hosted without the course, unlisted address** (recommended to start) | One deploy from GitHub | Anyone with the address gets an empty app. On the phone you import the pack once (AirDrop the file, or restore a backup that includes the course). Nothing of the workbook is published |
+| B. Hosted with the course built in, behind deployment protection | A deploy from this Mac plus a protection setting | No import on the phone. The course text sits on the host, reachable only after sign-in. Depends on your plan's protection features. The workbook is marked personal use, not for distribution |
+| B2. Hosted with the course built in, unprotected | One deploy from this Mac | No import on the phone, but anyone with the address can download the word lists. I do not recommend this |
 | C. Same Wi-Fi preview from this Mac (`node scripts/serve.mjs --host 0.0.0.0`) | None | Plain http: usable in the phone's browser on a network you trust, but no install and no offline shell. The private-file shortcut stays loopback-only |
 
 Whichever you choose, the app shell is not the security boundary for your data; the phone is.
@@ -24,7 +28,7 @@ Whichever you choose, the app shell is not the security boundary for your data; 
 ## Item 3: iPhone checklist
 
 1. Open the https address in Safari. Complete setup.
-2. Get the pack onto the phone (AirDrop or Files), then import it. Confirm the counts: 466 of 467 words, 232 of 232 examples.
+2. If the hosted copy has no course: get the pack onto the phone (AirDrop or Files) and import it. Either way, confirm the counts in Owner tools: 466 of 467 words, 232 of 232 examples.
 3. Share → Add to Home Screen. Open from the icon.
 4. Study a session. Close the app fully and reopen: the session or its summary is still there.
 5. Turn on Airplane Mode. Open from the icon, study, close, reopen.

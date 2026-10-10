@@ -6,7 +6,7 @@ Checked 2026-10-09/10 on this Mac (Apple M4, macOS 26.3.1, Node 26.9.0, Playwrig
 
 - [x] Clean install from lockfile; no required environment file. *Fresh `git clone`, `npm ci`, typecheck, 100 tests and build with no `.env` and no private folders.*
 - [x] `./start.sh` launches from an arbitrary caller directory; port availability checked. *Run from `/tmp`; second run reports port 3036 in use and exits.*
-- [x] Production build, typecheck, lint and unit tests pass. *16 routes; 0 lint problems; 100/100.*
+- [x] Production build, typecheck, lint and unit tests pass. *18 routes in 0.1.0 (15 screens plus the not-found page, `health.json` and the manifest), 19 in 0.2.0; 0 lint problems; 100 unit tests in 0.1.0, 104 in 0.2.0.*
 - [x] App opens; direct routes, reload, back, More and search work; console has no errors. *`features.spec` "health page… direct routes reload"; `core.spec` tests assert an empty error list.*
 - [x] Safe `/health` and owner storage diagnostics report true state. *`/health.json` describes the build only; the Health page and Owner tools run a real write/read/delete probe.*
 
@@ -42,7 +42,7 @@ Checked 2026-10-09/10 on this Mac (Apple M4, macOS 26.3.1, Node 26.9.0, Playwrig
 - [x] Storage failure is honest; no save-success message on failure. *`features.spec` failed-save test; `study.test` rollback test; `backup.test` failed-restore test.*
 - [ ] Private-browsing mode tried by hand. *Not done. The storage-unavailable screen exists and is reached when the database cannot open.*
 - [x] Git tracked and staged files contain no PDFs, packs, private sources, secrets or private screenshots. *`npm run scan -- --git`: clean, 688 fingerprints.*
-- [x] Build output contains no private source content or developer seed endpoint. *Build scan clean. The `/__local/*` routes exist only in `scripts/serve.mjs`, answer loopback requests addressed to localhost only (spoofed Host header returned 404), and are never cached by the service worker.*
+- [x] Build output contains no private source content other than the built-in course the owner asked for (0.2.0), and no developer seed endpoint. *Build scan: clean outside `out/course/`, which it names; `npm run build:public` builds without it. The `/__local/*` routes exist only in `scripts/serve.mjs`, answer loopback requests addressed to localhost only (spoofed Host header returned 404), and are never cached by the service worker.*
 - [x] Mobile widths 360, 390, 430 and desktop 1440 inspected; WebKit recorded separately. *`layout.spec` passes in desktop Chromium, phone Chromium and phone WebKit; screenshots per width.*
 - [ ] Hosted owner and RLS tests. *Pending activation. Nothing is hosted.*
 - [ ] Physical iPhone install, offline and restore. *Pending owner and device.*

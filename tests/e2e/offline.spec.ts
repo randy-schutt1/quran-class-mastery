@@ -1,7 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { count, finishSession, readNewWords, setUp, shot } from './helpers';
+import { count, finishSession, flipCard, readNewWords, setUp, shot } from './helpers';
 
 // Runs against the production build on localhost, which browsers treat as a
 // secure context, so the real service worker is registered and used.
@@ -45,7 +46,7 @@ test('the installed shell and the imported course work with no network, across r
   const nav = page.getByRole('navigation', { name: 'Main' }).first();
   await nav.getByRole('link', { name: 'Path' }).click();
   await expect(page.getByRole('heading', { name: 'Path', level: 1 })).toBeVisible();
-  await nav.getByRole('link', { name: 'Words' }).click();
+  await nav.getByRole('link', { name: 'Words', exact: true }).click();
   await expect(page.getByText('18 of 18 words')).toBeVisible();
   // A direct load of a deep route, offline.
   await page.goto('/progress/');
@@ -57,7 +58,7 @@ test('the installed shell and the imported course work with no network, across r
   await page.goto('/');
   await page.getByRole('button', { name: /Start today/ }).click();
   const taught = await readNewWords(page);
-  await page.getByRole('button', { name: 'Show answer' }).click();
+  await flipCard(page).click();
   await page.getByRole('button', { name: 'Good', exact: true }).click();
   await expect.poll(() => count(page, 'events')).toBe(taught + 1);
   await page.reload();
@@ -94,7 +95,7 @@ test('a shell update during a session waits for the learner and keeps every answ
     await waitForShell(page);
     await page.getByRole('button', { name: /Start today/ }).click();
     const taught = await readNewWords(page);
-    await page.getByRole('button', { name: 'Show answer' }).click();
+    await flipCard(page).click();
     await page.getByRole('button', { name: 'Good', exact: true }).click();
     await expect.poll(() => count(page, 'events')).toBe(taught + 1);
     const position = await page.getByText(/^Card \d+ of \d+/).textContent();
@@ -105,7 +106,7 @@ test('a shell update during a session waits for the learner and keeps every answ
     await expect(page.getByText('An app update is ready. Finish your session first; your answers are already saved.')).toBeVisible({ timeout: 20_000 });
     // It does not reload on its own, and study continues on the old shell.
     await expect(page.getByText(position as string)).toBeVisible();
-    await page.getByRole('button', { name: 'Show answer' }).click();
+    await flipCard(page).click();
     await page.getByRole('button', { name: 'Good', exact: true }).click();
     await expect.poll(() => count(page, 'events')).toBe(taught + 2);
     await shot(page, info.project.name, '31-update-ready');

@@ -23,7 +23,9 @@ if (!target) {
 }
 
 const FORBIDDEN_EXT = new Set(['.pdf', '.docx', '.mp3', '.wav', '.m4a', '.sqlite']);
-const FORBIDDEN_PATH = /(^|\/)(private-(materials|content|reference)|work|evidence)\//;
+const FORBIDDEN_PATH = /(^|\/)(private-(materials|content|reference)|work|evidence|public\/course)\//;
+// The one place a build may hold the course: the owner's built-in copy.
+const BUNDLED_COURSE = /(^|\/)course\/(pack|manifest)\.json$/;
 const TEXT_EXT = new Set(['.html', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.css', '.json', '.txt', '.md', '.webmanifest', '.svg', '.map', '.sh', '.yml', '.yaml', '.sql', '.toml', '']);
 const SECRET_PATTERNS = [
   ['private key block', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
@@ -73,9 +75,14 @@ if (packPath) {
 const unique = [...new Set(fingerprints)].filter((s) => s.length >= 5);
 
 const findings = [];
+const bundled = [];
 let scannedText = 0;
 for (const file of files) {
   const rel = relative(ROOT, file);
+  if (target !== '--git' && BUNDLED_COURSE.test(rel)) {
+    bundled.push(rel);
+    continue;
+  }
   const ext = extname(file).toLowerCase();
   if (FORBIDDEN_EXT.has(ext)) findings.push({ file: rel, problem: `forbidden file type ${ext}` });
   if (target === '--git' ? FORBIDDEN_PATH.test(rel) : /(^|\/)__local(\/|$)/.test(rel)) findings.push({ file: rel, problem: 'private or local-only path' });
@@ -89,8 +96,11 @@ for (const file of files) {
 }
 
 console.log(`Scanned ${files.length} files (${scannedText} as text) in ${label}; ${unique.length} private-pack fingerprints${packPath ? '' : ' (no private pack on this machine, content check skipped)'}.`);
+if (bundled.length > 0) {
+  console.log(`NOTE: this build has the course built in (${bundled.join(', ')}), as the owner asked. It is fine on this Mac. Publishing this build publishes the course text; use "npm run build:public" for a copy without it.`);
+}
 if (findings.length === 0) {
-  console.log('Clean: no private course text, forbidden files or credentials found.');
+  console.log(`Clean: no private course text${bundled.length ? ' outside the built-in course' : ''}, forbidden files or credentials found.`);
 } else {
   for (const f of findings) console.log(`PROBLEM  ${f.file}: ${f.problem}`);
   console.log(`${findings.length} problem(s) found.`);

@@ -18,6 +18,8 @@ export interface SyntheticOptions {
   wordsPerLesson?: number;
   withExamples?: boolean;
   version?: string;
+  /** Adds one example that contains a word from lesson 1 and a word from lesson 2. */
+  sharedExample?: boolean;
   schemaVersion?: 1 | 2;
 }
 
@@ -66,6 +68,27 @@ export function syntheticPackJson(opts: SyntheticOptions = {}): Record<string, u
       n += 1;
     }
     lessons.push({ id: lessonId, partId: l < Math.ceil(lessonCount / 2) ? 'syn-part-1' : 'syn-part-2', order: l, title: `Synthetic lesson ${l + 1}`, prerequisiteIds: l === 0 ? [] : [`syn-l${String(l).padStart(2, '0')}`], vocabularyIds: ids, sourceRef: { sourceId: 'synthetic-source', pdfPages: [10 + l], printedPages: [l] } });
+  }
+  if (opts.sharedExample && lessonCount >= 2 && per >= 2) {
+    const first = vocabulary[1] as { id: string; exampleIds: string[] };
+    const second = vocabulary[per + 1] as { id: string; exampleIds: string[] };
+    first.exampleIds.push('syn-ex-shared');
+    second.exampleIds.push('syn-ex-shared');
+    examples.push({
+      id: 'syn-ex-shared',
+      surah: 2,
+      ayah: 2,
+      arabicText: `PLACEHOLDER ${syntheticToken(1)} AND ${syntheticToken(per + 1)} TEXT`,
+      translation: null,
+      segments: [
+        { text: syntheticToken(1), vocabularyId: first.id, occurrences: 1, linkStatus: 'source-provided', linkNotes: [] },
+        { text: syntheticToken(per + 1), vocabularyId: second.id, occurrences: 1, linkStatus: 'source-provided', linkNotes: [] },
+      ],
+      sourceRef: { sourceId: 'synthetic-source', label: 'Synthetic placeholder, not Qur\u2019an text' },
+      inheritedVerified: true,
+      status: 'source-checked',
+      evidence: [{ checkedBy: 'agent-automated', checkedAt: '2026-01-01T00:00:00.000Z', scope: 'fixture', method: 'synthetic', outcome: 'exact' }],
+    });
   }
   const partIds = [...new Set(lessons.map((l) => l.partId))];
   return {

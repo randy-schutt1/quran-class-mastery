@@ -1,5 +1,19 @@
 # Release notes
 
+## 0.2.0 — 2026-10-10
+
+Three changes asked for by the owner after trying 0.1.0.
+
+- **Flashcards turn over.** A card shows one side; tap it (or press Space or Enter) to turn it over, and again to turn it back. The answer is not on the page until the first turn, and grading appears after it. The separate "I don't know" button is gone from flashcards: turn the card and choose "Missed it".
+- **Words in ayahs grows with you.** A new screen (More → Words in ayahs, also linked from Practice) lists only ayahs that contain a word you have learned. Each shows how many of its course words you know, highlights those, and lets you tap one to check its meaning. Words you have not learned are never highlighted. With the real course, 5 ayahs opened after the first session of 8 words; 212 are available in all.
+- **No course pack to load.** The audited course is built into the app made on this Mac and installs itself on first launch. The workbook and the two word-list PDFs are added to the Library in the background; the 158 MB mushaf stays a one-tap add.
+
+Fixed while testing: the first version of the flip card showed a blank front in WebKit.
+
+Verified: typecheck and lint clean; 104 unit tests; 57 browser tests passed and 1 skipped across desktop Chromium, phone Chromium and phone WebKit; repository scan clean.
+
+Not changed: the course text is still not in GitHub. See known issue L22 for what building it in means for hosting.
+
 ## 0.1.0 — First local release — 2026-10-10
 
 Branch `build/local-platform`. Runs at http://localhost:3036 with `./start.sh`. Not deployed.

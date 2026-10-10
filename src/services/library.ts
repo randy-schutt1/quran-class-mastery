@@ -148,3 +148,30 @@ export async function probeStorage(): Promise<StorageHealth> {
   }
   return base;
 }
+
+/** Largest file added to the Library without being asked for. */
+export const AUTO_ADD_MAX_BYTES = 60 * 1024 * 1024;
+
+/**
+ * On the owner's Mac the local launcher offers the reference PDFs. Add the
+ * ones that are not huge to the Library once, so source links work without a
+ * manual step. Runs at most once per browser; failures are left for the
+ * Library screen to report when the owner adds a file by hand.
+ */
+export async function autoAddLocalMaterials(materials: { name: string; bytes: number }[], sources: SourceInfo[]): Promise<number> {
+  const db = getDb();
+  if ((await db.meta.get('libraryAutoAdded'))?.value) return 0;
+  if ((await db.libraryFiles.count()) > 0) return 0;
+  let added = 0;
+  for (const m of materials.filter((x) => x.bytes <= AUTO_ADD_MAX_BYTES)) {
+    try {
+      const r = await addLibraryFile(await fetchLocalMaterial(m.name), m.name, sources);
+      if (r.ok && !r.duplicate) added += 1;
+    } catch {
+      // Leave it for a manual add.
+    }
+  }
+  await db.meta.put({ key: 'libraryAutoAdded', value: new Date().toISOString() });
+  if (added > 0) await audit('library.auto-add', 'local materials', 'ok', `${added} file(s)`);
+  return added;
+}

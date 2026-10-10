@@ -1,5 +1,7 @@
 # Morning report — 2026-10-10
 
+> **Update, later on 2026-10-10 (release 0.2.0).** After your first look you asked for three changes; all are in. Flashcards now turn over and back. A "Words in ayahs" screen opens ayahs as you learn their words. The course is built into the app, so there is nothing to import: open http://localhost:3036 and start. Checks after the change: typecheck and lint clean, 104 unit tests, 57 browser tests passed and 1 skipped. Details are in [release-notes.md](release-notes.md); what building the course in means for hosting is item 2 in [approval-queue.md](approval-queue.md). The rest of this report describes 0.1.0 and still holds except where it mentions importing the pack.
+
 **The local platform is built and running on this Mac. Every P0 and P1 requirement has a working implementation and a passing check.** It has not been deployed, has not been opened on a physical iPhone, and no cloud service is connected. Those three are decisions for you, listed in [approval-queue.md](approval-queue.md).
 
 ## Open it
@@ -19,7 +21,7 @@ All commands were run on 2026-10-09/10 on this Mac (Apple M4, 24 GB, macOS 26.3.
 | Types | `npx tsc --noEmit` | Clean |
 | Lint | `npx eslint` | 0 errors, 0 warnings |
 | Unit tests | `npx vitest run` | 100 of 100 passed, 5 files |
-| Production build | `npm run build` | 16 routes exported; offline shell precaches 128 files (2.23 MB) |
+| Production build | `npm run build` | 18 routes exported (15 screens plus the not-found page, `health.json` and the manifest; an earlier version of this report said 16); offline shell precaches 128 files (2.23 MB) |
 | Private content in the build | part of `npm run build` | Clean against 688 strings taken from the private pack |
 | Private content in Git | `npm run scan -- --git` | Clean; no PDF, pack or credential tracked |
 | Browser tests | `npx playwright test` | 53 passed, 1 skipped, 0 failed (6.5 min) |

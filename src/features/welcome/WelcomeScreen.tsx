@@ -51,7 +51,7 @@ export function WelcomeScreen() {
   return (
     <div>
       <h1 className="text-[1.9rem] font-bold">Set up your study</h1>
-      <p className="mt-2 text-ink-soft">Four choices and your course file. Everything here can be changed later in Plan and Settings, and nothing leaves this device.</p>
+      <p className="mt-2 text-ink-soft">{data?.pack ? 'Four choices, then you can start.' : 'Four choices and your course file.'} Everything here can be changed later in Plan and Settings, and nothing leaves this device.</p>
 
       <div className="mt-6 space-y-5">
         <Panel>
@@ -100,7 +100,7 @@ export function WelcomeScreen() {
           <h2 className="text-sm font-semibold">Your course</h2>
           {data?.pack ? (
             <Notice tone="good" className="mt-2">
-              Installed: {data.pack.title} ({data.pack.counts.vocabulary} words). You can replace it later in Owner tools.
+              Ready: {data.pack.title}. {data.vocab.length} words in {data.lessons.length} lessons. There is nothing to import.
             </Notice>
           ) : (
             <p className="mb-3 mt-1 text-sm text-ink-soft">Import the course pack now, or do it later from Today. The app has no built-in words: it studies only what you import.</p>

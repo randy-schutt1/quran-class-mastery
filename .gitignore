@@ -26,3 +26,4 @@ playwright-report/
 *.tsbuildinfo
 next-env.d.ts
 /public/sw.js
+/public/course/

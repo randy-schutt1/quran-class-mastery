@@ -80,8 +80,11 @@ export async function rows<T = Record<string, unknown>>(page: Page, store: strin
 }
 
 /** Read every new word in the current batch. */
+/** The two-sided flashcard. Its accessible name starts with "Flip card". */
+export const flipCard = (page: Page) => page.getByRole('button', { name: /^Flip card/ });
+
 export async function readNewWords(page: Page): Promise<number> {
-  await expect(page.getByRole('button', { name: 'I have read it' }).or(page.getByRole('button', { name: 'Show answer' }))).toBeVisible();
+  await expect(page.getByRole('button', { name: 'I have read it' }).or(flipCard(page))).toBeVisible();
   let n = 0;
   while (await page.getByRole('button', { name: 'I have read it' }).isVisible().catch(() => false)) {
     await page.getByRole('button', { name: 'I have read it' }).click();
@@ -102,7 +105,13 @@ export async function finishSession(page: Page, grade: (n: number) => 'Good' | '
   for (let i = 0; i < 200; i += 1) {
     if (await done.isVisible().catch(() => false)) break;
     if (await visible('I have read it')) await tap('I have read it');
-    else if (await visible('Show answer')) {
+    else if (await flipCard(page).isVisible().catch(() => false)) {
+      // Turn the card over once, then grade it.
+      const turned = await visible(grade(answered));
+      if (turned || (await flipCard(page).click({ timeout: 2_000 }).then(() => true, () => false))) {
+        if (await tap(grade(answered))) answered += 1;
+      }
+    } else if (await visible('Show answer')) {
       if ((await tap('Show answer')) && (await tap(grade(answered)))) answered += 1;
     } else if (await visible('Continue')) await tap('Continue');
     await page.waitForTimeout(120);

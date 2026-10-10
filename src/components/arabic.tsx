@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { withoutVowelMarks } from '@/lib/arabic';
+import { highlightRanges } from '@/domain/ayahs';
 import type { ExampleRow } from '@/domain/types';
 
 type Size = 'row' | 'word' | 'prompt' | 'ayah';
@@ -43,6 +44,32 @@ export function AyahText({ example, segmentIndex, className = '' }: { example: E
       {example.arabicText.slice(0, at)}
       <mark className="rounded-md bg-gold-wash px-1 text-ink underline decoration-gold decoration-2 underline-offset-[0.45em]">{seg.text}</mark>
       {example.arabicText.slice(at + seg.text.length)}
+    </Arabic>
+  );
+}
+
+/**
+ * Ayah text with several known words highlighted and tappable. The text is
+ * rebuilt from untouched slices of the stored string, so every character,
+ * mark and space is exactly as stored.
+ */
+export function AyahWords({ example, indexes, active, onPick, className = '' }: { example: ExampleRow; indexes: number[]; active: number | null; onPick: (index: number) => void; className?: string }) {
+  const ranges = highlightRanges(example, indexes);
+  const parts: ReactNode[] = [];
+  let at = 0;
+  for (const r of ranges) {
+    if (r.start > at) parts.push(example.arabicText.slice(at, r.start));
+    parts.push(
+      <button key={r.index} type="button" className="ayah-word" aria-pressed={active === r.index} onClick={() => onPick(r.index)}>
+        {example.arabicText.slice(r.start, r.end)}
+      </button>,
+    );
+    at = r.end;
+  }
+  if (at < example.arabicText.length) parts.push(example.arabicText.slice(at));
+  return (
+    <Arabic as="p" size="ayah" className={`text-center ${className}`}>
+      {parts}
     </Arabic>
   );
 }

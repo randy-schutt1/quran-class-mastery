@@ -1,6 +1,6 @@
 # Known issues and verification boundaries
 
-Release 0.1.0, 2026-10-10. "Local-ready" and "phone-ready" are separate; only the first is claimed. Severity is the impact on the owner's study if left as is.
+Release 0.2.0, 2026-10-10. "Local-ready" and "phone-ready" are separate; only the first is claimed. Severity is the impact on the owner's study if left as is.
 
 ## Not verified
 
@@ -38,6 +38,11 @@ Release 0.1.0, 2026-10-10. "Local-ready" and "phone-ready" are separate; only th
 | L19 | The server started by `./start.sh` does not survive a reboot. | Low | Run `./start.sh` again, or launch from the Forge Portal once wired | Accepted |
 | L20 | The app shell works offline only after it has loaded once online in that browser, and again once after each update. | Low | Open it once while connected | By design |
 | L21 | npm 11 reported one dependency install script (`unrs-resolver`, used by the linter's import resolver) as not approved. It was left unapproved; lint runs without it. | None observed | `npm install-scripts approve unrs-resolver` if you want it | Open |
+
+| L22 | The build made on this Mac now contains the course text (`out/course/pack.json`), because the owner asked for no import step. Publishing that build to a public address would publish the workbook's word lists, which the workbook marks as personal use, not for distribution. | High if hosted carelessly | A build from GitHub has no course. `npm run build:public` makes a local build without it. `.vercelignore` excludes the course from a CLI upload. Hosting it deliberately needs a protected address | Waiting for the hosting decision |
+| L23 | "Everything in the folder" is not all in the course. The two extra word lists (80% and 85%) are in the Library as PDFs but their words were not added as study content: one is page images with no text, the other has no readable Arabic text, and typing Arabic in by eye would add unchecked text. | Low to medium | Read them in the Library. They overlap heavily with the course: 183 of its 467 English glosses also appear in the 80% list | Open; needs a person to transcribe and check |
+| L24 | Flashcards no longer have an "I don't know" button. | Low | Turn the card and choose "Missed it"; it is saved the same way for scheduling | By design |
+| L25 | A course imported by hand is never replaced by the built-in one. After "Reset → also remove the course", the built-in course returns without earlier corrections or review decisions. | Low | Restore a backup that includes the course to bring corrections back | By design |
 
 ## Fixed during the build
 

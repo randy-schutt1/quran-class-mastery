@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 — 2026-10-10
+
+- Flashcards are two-sided cards that turn over and back.
+- New "Words in ayahs" screen that opens ayahs and lights up words as they are learned.
+- The audited course is built into local builds and installs itself; no pack import. Reference PDFs under 60 MB are added to the Library automatically on this Mac.
+- `npm run build:public` builds without the course. The repository still contains no course text.
+- 104 unit tests, 57 passing browser tests (1 skipped in WebKit).
+
 ## 0.1.0 — 2026-10-10 — First local release
 
 - Built the local platform: setup, staged course import, daily sessions, practice modes, exam mode, course path, words, progress, weekly report, study plan, library, settings, backup and restore, owner tools.

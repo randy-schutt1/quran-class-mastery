@@ -241,27 +241,62 @@ export function TeachTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
 
 // ---------- Flashcard (Arabic to meaning) and production (meaning to Arabic) ----------
 
+/**
+ * A two-sided card. One side shows at a time; tapping it (or Space / Enter)
+ * turns it over, and it can be turned back as often as wanted. The answer side
+ * is not in the page at all until the first turn. Grading appears after that.
+ */
 export function FlashTask({ item, vocab, data, busy, onAnswer, onInteract }: TaskProps) {
   const production = item.taskType === 'production';
-  const [shown, setShown] = useState(false);
-  const [gaveUp, setGaveUp] = useState(false);
+  const [side, setSide] = useState<'front' | 'back'>('front');
+  const [turned, setTurned] = useState(false);
   const [hints, setHints] = useState(0);
   const [attempt, setAttempt] = useState('');
   const hide = data.settings.diacritics === 'hide-on-prompts';
+  const twins = sameSpelling(data.vocab, vocab);
   const sameGloss = production ? data.vocab.filter((o) => o.id !== vocab.id && o.meanings.join('|') === vocab.meanings.join('|')) : [];
+  const note = data.annotations.get(vocab.id);
+  const flip = () => {
+    setSide((s) => (s === 'front' ? 'back' : 'front'));
+    setTurned(true);
+    onInteract();
+  };
+  const meaning = <span className="text-3xl font-bold">{vocab.meanings.join(' / ')}</span>;
+  const arabic = (hideMarks: boolean) => <WordArabic text={vocab.arabic} size="prompt" hideMarks={hideMarks} className="block" />;
+
   return (
     <div>
-      {production ? (
-        <Prompt label="Say or write the Arabic for">
-          <p className="py-3 text-3xl font-bold">{vocab.meanings.join(' / ')}</p>
-        </Prompt>
-      ) : (
-        <Prompt label="What does this mean?">
-          <WordArabic text={vocab.arabic} size="prompt" hideMarks={hide && !shown} className="block" />
-        </Prompt>
-      )}
-      {!production ? twinNote(data, vocab) : sameGloss.length > 0 ? <p className="mt-2 text-center text-sm text-ink-soft">This meaning has {sameGloss.length + 1} entries in your course. Recall them all.</p> : null}
-      {production && !shown ? (
+      <button type="button" className="flip" onClick={flip} aria-label={side === 'front' ? 'Flip card to see the answer' : 'Flip card back to the question'}>
+        <span className="flip-inner" data-side={side}>
+          <span className="flip-face" aria-hidden={side !== 'front'}>
+            <span className="text-sm font-medium text-ink-soft">{production ? 'Say or write the Arabic for' : 'What does this mean?'}</span>
+            {production ? meaning : arabic(hide)}
+            {!production && twins.length > 0 ? <span className="text-sm text-ink-soft">This spelling has {twins.length + 1} entries in your course. Recall them all.</span> : null}
+            {production && sameGloss.length > 0 ? <span className="text-sm text-ink-soft">This meaning has {sameGloss.length + 1} entries in your course. Recall them all.</span> : null}
+            <span className="mt-2 text-xs text-ink-soft">Answer in your head or aloud, then tap the card to turn it over</span>
+          </span>
+          <span className="flip-face flip-back" aria-hidden={side !== 'back'}>
+            {turned ? (
+              <>
+                <span className="text-sm font-medium text-ink-soft">Answer</span>
+                {production ? arabic(false) : meaning}
+                {production ? <span className="text-lg">{vocab.meanings.join(' / ')}</span> : <WordArabic text={vocab.arabic} size="row" className="text-ink-soft" />}
+                {!production && twins.length > 0 ? <span className="text-sm">Same spelling, other entries: {twins.map((t) => t.meanings.join(' / ')).join('; ')}</span> : null}
+                {production && sameGloss.length > 0 ? (
+                  <span className="text-sm">
+                    Also listed with this meaning: {sameGloss.map((o) => <WordArabic key={o.id} text={o.arabic} size="row" className="mx-1" />)}
+                  </span>
+                ) : null}
+                {data.settings.showTransliteration && note?.transliteration ? <span className="text-sm italic text-ink-soft">Your transliteration: {note.transliteration}</span> : null}
+                {note?.mnemonic ? <span className="text-sm">Your reminder: {note.mnemonic}</span> : null}
+                <span className="mt-2 text-xs text-ink-soft">Tap to turn back</span>
+              </>
+            ) : null}
+          </span>
+        </span>
+      </button>
+
+      {production && !turned ? (
         <div className="mt-4">
           <label htmlFor="produce" className="block text-sm font-medium">
             Type it if you like (optional, not checked automatically)
@@ -270,36 +305,18 @@ export function FlashTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
         </div>
       ) : null}
 
-      {!shown ? (
-        <>
-          {!production ? <HintBar vocab={vocab} enabled={data.settings.hintsEnabled} hints={hints} onHint={() => { setHints((h) => h + 1); onInteract(); }} /> : null}
-          <div className="mt-5 grid grid-cols-2 gap-2">
-            <Button onClick={() => { setGaveUp(true); setShown(true); onInteract(); }}>I don&rsquo;t know</Button>
-            <Button variant="primary" onClick={() => { setShown(true); onInteract(); }}>
-              Show answer
-            </Button>
-          </div>
-          <p className="mt-2 text-center text-xs text-ink-soft">Answer in your head or aloud first, then show the answer.</p>
-        </>
+      {!turned ? (
+        !production ? <HintBar vocab={vocab} enabled={data.settings.hintsEnabled} hints={hints} onHint={() => { setHints((h) => h + 1); onInteract(); }} /> : null
       ) : (
-        <>
-          <Answer vocab={vocab} data={data} show={production ? 'both' : 'meaning'} />
+        <div aria-live="polite">
           {production && attempt.trim() ? (
-            <p className="mt-2 text-center text-sm text-ink-soft">
+            <p className="mt-3 text-center text-sm text-ink-soft">
               You typed: <span lang="ar" dir="rtl" className="arabic arabic-row">{attempt}</span>
             </p>
           ) : null}
-          {production && sameGloss.length > 0 ? (
-            <p className="mt-2 text-center text-sm">Also listed with this meaning: {sameGloss.map((o) => <WordArabic key={o.id} text={o.arabic} size="row" className="mx-1" />)}</p>
-          ) : null}
-          {gaveUp ? (
-            <Button className="mt-5 w-full" variant="primary" busy={busy} onClick={() => onAnswer({ outcome: 'revealed', hintCount: hints, revealed: true })}>
-              Continue
-            </Button>
-          ) : (
-            <GradeRow assisted={hints > 0} busy={busy} onGrade={(outcome, rating) => onAnswer({ outcome, hintCount: hints, revealed: false, selfRating: rating, response: production ? attempt.trim() || null : null })} />
-          )}
-        </>
+          <div className="mt-3 text-center">{sourceLine(data, vocab)}</div>
+          <GradeRow assisted={hints > 0} busy={busy} onGrade={(outcome, rating) => onAnswer({ outcome, hintCount: hints, revealed: false, selfRating: rating, response: production ? attempt.trim() || null : null })} />
+        </div>
       )}
     </div>
   );
