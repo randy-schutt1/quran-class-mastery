@@ -240,3 +240,19 @@ Cause, found by comparing what the two builds fetch: Vercel sets `NEXT_DEPLOYMEN
 
 Checked before merging: built locally with `NEXT_DEPLOYMENT_ID` set, as on Vercel — the export has its build id, no address carries `?dpl=`, and with the network off the Path, Words and Today tabs and "Start today" all open in WebKit and in Chromium. `npm run check` passes.
 
+## 2026-10-10 17:05 America/New_York — 0.6.1 merged and published; live checks pass
+
+[Pull request 4](https://github.com/randy-schutt1/quran-class-mastery/pull/4) merged with a merge commit (`1d8aebb`), under the owner's "merge and publish all three". Vercel's preview build of the branch had passed, which already showed that the export built there carries its build id, since the build now stops without one. Production answered with the new build about 35 seconds after the merge.
+
+Checked on the live site:
+- `health.json` reports 0.6.1. `/__next._tree.txt` carries its build id and no address carries `?dpl=`.
+- A probe in WebKit and in Chromium at iPhone size: first launch, then the network turned off — the Path, Words and Today tabs and "Start today" all opened. No request went to any other address.
+- `npm run scan:hosted`: 139 of 139 files; the course (version 2026.10.10-1), the links file and the Qur'an text byte-for-byte the tracked files; clean.
+- `npm run e2e:hosted`: 36 passed, 5 skipped, none failed, in desktop Chromium, phone Chromium and phone WebKit.
+
+A device that already has the app from 0.5.0 or earlier shows "An app update is ready" the next time the app is fully loaded. Tapping "Update now", or closing the app fully and opening it again, moves it to this version; after that an update needs nothing done.
+
+Still open: nothing tested on a physical iPhone, including an update arriving by itself there. The app does not open without a connection (owner's decision). Screens that were never opened and are not one of the five tabs or the session may not load while the connection is down.
+
+This entry is itself a push to `main`, so Vercel publishes once more with no change to the app; a copy left open loads itself again once when it next comes to the front.
+
