@@ -83,3 +83,15 @@ Browser tests against the live address (`npm run e2e:hosted`; core, offline and 
 Checks on this Mac: `npx tsc --noEmit` clean; `npx eslint` 0 problems; `npx vitest run` 120/120 (7 files); `npx playwright test` 57 passed, 1 skipped, 0 failed (6.9 min); Git scan clean; local build rebuilt with the course, still served at http://localhost:3036.
 
 Not done: Vercel is not connected to GitHub (deploy with `npm run deploy`); `main` not merged; no sign-in or sync code; nothing tested on a physical iPhone; the schema has not been used through the REST API by a real signed-in user. The phone copy has no course until the pack is imported or a backup that includes it is restored.
+
+## 2026-10-10 11:20 America/New_York — 0.3.0: the course is fixed into the app
+
+Owner, after hearing that the hosted copy needed a pack import: "I don't like that fact that I have to install a course pack." Of the two options offered by the owner (fix the "How to understand" booklet in, or build a new course pack from the folder plus a Quran text the owner would add), the owner recommended the first. Done.
+
+Changed: the audited pack is now tracked as `course/pack.json` (SHA-256 `5d83d355…`, unchanged content) with `course/README.md`. `scripts/bundle-course.mjs` builds from it; `start.sh` watches it; `vercel.json` runs the normal build. The scanners now allow course text only in the course files and fail if it appears anywhere else. `npm run scan:hosted` checks that the course served by the host is byte-for-byte the tracked file. `CLAUDE.md`, README, approval queue (items 2 and 7 closed), known issues, security, QA checklist and decision log updated. No app code changed.
+
+What is now where: the word lists and ayah examples are in the private GitHub repository and are served at https://quran-class-mastery.vercel.app to anyone who has the address (unlisted, `noindex`). The PDFs, the legacy pack and the reference code are not in the repository and not served (the private paths and the PDF name return 404 on the host).
+
+Checks: `npx tsc --noEmit` clean; `npx eslint` 0 problems; `npx vitest run` 120/120; `npm run build` shell 136 files 3.11 MB, scan clean; `npx playwright test` 57 passed, 1 skipped, 0 failed (7.2 min); Git scan clean with the course only in `course/pack.json`. Live site after `npm run deploy`: 137 files downloaded, course identical to the tracked file, scan clean, `health.json` 0.3.0. `npm run e2e:hosted` (core, offline, layout in three configurations plus the real-course walkthrough in desktop Chromium): 36 passed, 5 skipped. One-off WebKit iPhone-profile check on the live site: 467 words on first launch with nothing to import, then an offline reload and a session start, 0 page errors.
+
+Not done: sync (planned as a one-time sync code per device, since the owner wants no email or password; nothing built yet); physical iPhone test; merge to `main`; Vercel is not connected to GitHub.
