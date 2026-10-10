@@ -300,6 +300,11 @@ export function syncNow(now = new Date()): Promise<SyncResult> {
   return running;
 }
 
+/** Whether a sync is under way right now. The page is not loaded again while one is. */
+export function syncIsRunning(): boolean {
+  return running !== null;
+}
+
 /** For background use: a failure is recorded for the Sync panel instead of thrown. */
 export async function syncQuietly(): Promise<SyncResult | null> {
   try {

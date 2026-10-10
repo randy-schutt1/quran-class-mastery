@@ -14,9 +14,9 @@ Suggested folders: src/app (routes), components (accessible UI), features (today
 
 One completed answer command atomically inserts an immutable event, advances the relevant schedule, checkpoints the session, and updates/rebuilds projections. Idempotency key prevents double-tap/retry duplicates. Debouncing is insufficient. Serialize writes or use version checks for concurrent tabs; detect active-session ownership and notify rather than clobber. Reload/retry recovers from committed records, not a temporary UI state.
 
-## Offline/PWA
+## Updates and connection
 
-Cache versioned shell and licensed fonts; course data/library lives in IndexedDB. Local study needs no network after initial load/import. Never cache auth/error/API responses indiscriminately. Update notice offers safe session completion before reload; data migrations preserve export/recovery. Detect quota/unavailable storage, stop fake saves and explain recovery. A browser cache is not a backup.
+Superseded on 2026-10-10 by the owner's decision (see the decision log): there is no offline shell. Nothing of the app is kept in the browser; every opening loads it from the server. Course data, answers and the library still live in IndexedDB. Detect quota/unavailable storage, stop fake saves and explain recovery. A browser cache is not a backup.
 
 ## Optional cloud
 
@@ -37,6 +37,6 @@ Add a safe /health route/page exposing version and local-mode capability only; d
 - **Answer command.** `services/study.ts` `submitAnswer` runs one read-write transaction over events, schedules, sessions and days. The event's `commandId` is `sessionId:itemKey` with a unique index, so a retry returns the first result. The session row carries a `revision`; a stale revision or a different owner tab is refused.
 - **Projections.** `schedules` and `days` are rebuilt from `events` by `rebuildProjections`. The same code runs after a merge restore. XP is never stored.
 - **Exam mode.** Answers are checkpointed on the session row and become events only at "Save results", one transaction, idempotent per item.
-- **Offline shell.** `scripts/build-sw.mjs` writes `out/sw.js` with the exported file list and a content hash. Install precaches everything; activation never skips waiting on its own; navigation and the router's `HEAD` probes are answered from cache. Cross-origin requests and `/__local/*` are never handled.
+- **No offline shell; updates by themselves.** `scripts/build-app.mjs` gives each build a name, passes it to `next build` (`NEXT_PUBLIC_BUILD`) and writes it to `out/version.json`. `AppShell` asks for that file when the app comes to the front (`src/lib/keep-current.ts`) and loads the page again, once, when the published build is not the one running, waiting while a session is on screen, a sync is under way, a dialog is open or something typed is unsaved. It asks only when brought to the front, never while loading, so it cannot loop. `out/sw.js` (`scripts/sw-retire.js`) has no fetch listener: it only removes the shell and worker that 0.4.0 to 0.5.0 installed, taking over as an update did then. The session screen is prefetched so an open copy can start studying through a dropped connection.
 - **Local launcher.** `scripts/serve.mjs` serves `out/` on 127.0.0.1 with a content security policy, and offers the private pack and PDFs at `/__local/*` to loopback requests addressed to localhost only. Those routes are not in the build.
 - **Deviation from the workspace default stack:** no Supabase and no shadcn/ui package. Storage is local by requirement; UI primitives are a small hand-written set in `src/components/ui.tsx` to keep dependencies few.

@@ -136,21 +136,15 @@ export function collectErrors(page: Page): string[] {
   return errors;
 }
 
-/**
- * Waits until the offline shell is installed and in charge of the page.
- * Polls from the test side: page.waitForFunction does not wait for an async
- * function's answer, which only shows up once the host is slower than localhost.
- */
-export async function waitForShell(page: Page): Promise<void> {
-  await expect
-    .poll(
-      () =>
-        page.evaluate(async () => {
-          if (!('serviceWorker' in navigator)) return false;
-          const reg = await navigator.serviceWorker.getRegistration();
-          return !!reg?.active && !!navigator.serviceWorker.controller;
-        }),
-      { timeout: 60_000 },
-    )
-    .toBe(true);
+/** What this browser keeps of the app itself: service workers, then stored shells. Both should be none. */
+export async function keptInBrowser(page: Page): Promise<{ workers: number; shells: number }> {
+  return page.evaluate(async () => ({
+    workers: (await navigator.serviceWorker.getRegistrations()).length,
+    shells: (await caches.keys()).filter((k) => k.startsWith('qcm-shell-')).length,
+  }));
+}
+
+/** What the phone does when the app is brought back from behind another one. */
+export async function bringToFront(page: Page): Promise<void> {
+  await page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange'))).catch(() => undefined);
 }

@@ -11,7 +11,6 @@ Every interactive control in release 0.1.0, what it does, and whether a browser 
 | Search button, ⌘K / Ctrl+K | Opens the search dialog; disabled content during an exam with the reason | features (global search) |
 | More (mobile) | Opens a sheet with Study plan, Library, Weekly report, Settings, Owner tools | layout (keyboard) |
 | Rail links (desktop) | Same five destinations | features (direct routes) |
-| Update now | Applies the downloaded app shell and reloads once | offline |
 | Skip to content | Moves focus to the main region | layout |
 
 ## Setup

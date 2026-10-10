@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0 — 2026-10-10 (not yet published)
+
+By the owner's decision: every opening loads from the server.
+
+- **No offline shell.** Nothing of the app is kept in the browser; the service worker that served it is gone. The app needs a connection to open.
+- **A copy that stays open stays current.** Each build has a name (`out/version.json`). When the app comes to the front it asks which build is published and loads itself again, once, if it is not the one running. It waits while a session is on screen, a sync is under way, a dialog is open or something typed is unsaved. The "An app update is ready / Update now" notice is gone.
+- A browser that still holds the shell of 0.4.0 to 0.5.0 drops it (`scripts/sw-retire.js`). The course, answers and library are in IndexedDB and are not touched.
+- The session screen is fetched ahead of time, so a copy that is already open can still start studying if the connection drops.
+- `scripts/build-app.mjs` replaces `scripts/build-sw.mjs`; `scripts/scan-hosted.mjs` reads the file list from `build-info.json` and fails if the host still serves a caching service worker; new `scripts/check-updates.mjs`.
+- Browser tests: `offline.spec` is replaced by `updates.spec`.
+
 ## 0.5.0 — 2026-10-10
 
 - The whole Qur'an is linked to the course: 50,608 of 77,433 words are forms of course entries, across 6,081 ayahs. Tanzil's Uthmani text ships with the app, unchanged and credited.

@@ -1,11 +1,11 @@
 {
   "name": "quran-class-mastery",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Private, local-first Quran vocabulary study companion.",
   "scripts": {
     "dev": "node scripts/bundle-course.mjs && next dev -p 3036 -H 127.0.0.1",
-    "build": "node scripts/bundle-course.mjs && next build && node scripts/build-sw.mjs && node scripts/scan-artifacts.mjs out",
+    "build": "node scripts/bundle-course.mjs && node scripts/build-app.mjs && node scripts/scan-artifacts.mjs out",
     "serve": "node scripts/serve.mjs",
     "start": "node scripts/serve.mjs",
     "lint": "eslint",
@@ -18,7 +18,7 @@
     "link:ayahs": "node scripts/link-ayahs.mjs --hold-examples && node scripts/link-ayahs.mjs",
     "course:update": "cp private-content/quran-class-mastery-pack.v2.json course/pack.json",
     "scan:hosted": "node scripts/scan-hosted.mjs https://quran-class-mastery.vercel.app",
-    "e2e:hosted": "E2E_BASE_URL=https://quran-class-mastery.vercel.app playwright test core offline layout real-pack",
+    "e2e:hosted": "E2E_BASE_URL=https://quran-class-mastery.vercel.app playwright test core updates layout real-pack",
     "deploy": "vercel deploy --prod --yes && npm run scan:hosted",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
     "build:public": "QCM_BUNDLE_COURSE=0 npm run build"

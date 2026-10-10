@@ -177,9 +177,12 @@ export function SettingsScreen() {
         </Panel>
 
         <Panel aria-labelledby="s-install">
-          <h2 id="s-install" className="mb-1 text-lg font-semibold">Install and offline use</h2>
+          <h2 id="s-install" className="mb-1 text-lg font-semibold">Install, updates and connection</h2>
           <ul className="list-disc space-y-1 pl-5 text-sm">
-            <li>On this Mac the app runs at a localhost address. Once loaded it keeps working offline in this browser, including after a reload.</li>
+            <li>The app is loaded from the server each time it is opened, so it is always the published version. It needs a connection to open, and nothing of the app is kept on the device.</li>
+            <li>If it has been left open, it checks for a newer version when you come back to it and loads it by itself, once. It never does this while a session is on screen.</li>
+            <li>If the connection drops while the app is open, study carries on and saves on this device. Some screens you have not opened yet may not load until it is back.</li>
+            <li>On this Mac the app runs at a localhost address.</li>
             <li>An iPhone cannot reach this Mac&rsquo;s localhost. To install on a phone the app must first be served from a secure (https) address you approve; then open it in Safari, tap Share, then Add to Home Screen.</li>
             <li>Each browser and device has its own separate storage. On a new device, import the course pack (or a backup that includes it) and restore your progress backup.</li>
             <li>Installing has not been tested on a physical iPhone from this build.</li>

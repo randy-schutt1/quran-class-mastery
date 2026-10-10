@@ -3,8 +3,8 @@ import { sha256Hex } from '@/lib/hash';
 import { logError } from './logs';
 
 // Loads the Qur'an text and its links, which ship with the app as two static
-// files, and keeps the result for as long as the page is open. Both files are
-// in the offline shell, so this works with no network once the app is installed.
+// files, and keeps the result for as long as the page is open. They are
+// fetched from the server the first time a screen needs them.
 
 const LINKS_URL = '/course/ayah-links.json';
 const TEXT_URL = '/course/quran-uthmani.txt';

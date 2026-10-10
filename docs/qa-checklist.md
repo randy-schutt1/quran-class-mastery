@@ -16,7 +16,7 @@ Checked 2026-10-09/10 on this Mac (Apple M4, macOS 26.3.1, Node 26.9.0, Playwrig
 - [x] Correct, incorrect, hinted, revealed, recognition, production and context outcomes remain distinct. *`study.test` "keeps wrong, hinted, revealed and correct outcomes distinct", "recognition and teaching never create or move a recall schedule", "keeps per-skill state"; `core.spec` session test.*
 - [x] FSRS transitions deterministic across time fixtures; actual library API tested. *`scheduler.test` (7 tests against `ts-fsrs` 5.4.2).*
 - [x] Duplicate tap, command or retry yields one event, one schedule advance and one reward. *`study.test` "a double tap or retry…"; `core.spec` "double taps and replays save one answer"; XP is derived, `scheduler.test` "is a pure function of the log".*
-- [x] Reload, close and resume preserve completed attempts and position. *`core.spec` reload mid-session; `offline.spec` reload and new page.*
+- [x] Reload, close and resume preserve completed attempts and position. *`core.spec` reload mid-session; `updates.spec` reload.*
 - [x] Delayed mastery never awarded from immediate repeats; sibling leakage controlled. *`scheduler.test` "never reaches the retention milestone from immediate repeats"; `study.test` "never puts two cards for the same word in one session", "interleaves without ever testing a word before it has been shown".*
 - [x] Midnight, timezone and DST changes, idle time, rest days and plan edits covered. *`time.test`; `study.test` dates section; `grading.test` active timer; `scheduler.test` streaks. Fixed clocks, not real waiting.*
 - [ ] Background-tab behaviour observed in a real browser. *Covered only by the timer's unit tests (hidden time is not counted).*
@@ -37,8 +37,8 @@ Checked 2026-10-09/10 on this Mac (Apple M4, macOS 26.3.1, Node 26.9.0, Playwrig
 
 ## Production, offline, security
 
-- [x] Offline production shell, reload and cached course survive a restart in a secure desktop context. *`offline.spec` in Chromium and WebKit on localhost.*
-- [x] Service-worker update during an active session preserves data and avoids a reload loop. *`offline.spec` update test: exactly one reload.*
+- [x] Nothing of the app is kept in the browser; an open copy studies through a dropped connection and everything answered is there after a reload. *`updates.spec` in Chromium and WebKit on localhost. Since 0.6.0 the app does not open with no connection.*
+- [x] A newer build published during an active session waits for the session, preserves data and avoids a reload loop. *`updates.spec`: exactly one reload per build. `scripts/check-updates.mjs`: real builds, and a browser holding the 0.5.0 shell.*
 - [x] Storage failure is honest; no save-success message on failure. *`features.spec` failed-save test; `study.test` rollback test; `backup.test` failed-restore test.*
 - [ ] Private-browsing mode tried by hand. *Not done. The storage-unavailable screen exists and is reached when the database cannot open.*
 - [x] Git tracked and staged files contain no PDFs, private sources, secrets or private screenshots, and course text only in `course/pack.json`. *`npm run scan -- --git`: clean, 688 fingerprints.*
