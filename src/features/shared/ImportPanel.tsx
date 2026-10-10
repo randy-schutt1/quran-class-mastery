@@ -61,7 +61,7 @@ export function ImportPanel({ installed, onActivated }: { installed: boolean; on
 
   return (
     <div>
-      <input ref={fileRef} id="pack-file" type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void stage(f.name, () => f.text()); }} />
+      <input ref={fileRef} id="pack-file" type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void stage(f.name, () => f.text()); }} />
       <div className="flex flex-wrap gap-2">
         <Button variant={installed ? 'secondary' : 'primary'} busy={busy} onClick={() => fileRef.current?.click()}>
           Choose a course pack file

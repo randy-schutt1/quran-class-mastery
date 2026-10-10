@@ -7,7 +7,7 @@ import { foldForSearch } from '@/lib/arabic';
 import { buildBackup, exportBackup, inspectBackup, listSnapshots, rebuildProjections, resetData, restoreBackup, restoreSnapshot } from '@/services/backup';
 import { completeOnboarding, ensureBootstrap } from '@/services/bootstrap';
 import { activatePack, editVocab, previewImport, setContentStatus } from '@/services/content-admin';
-import { addLibraryFile } from '@/services/library';
+import { addLibraryFile, openLibraryBlob } from '@/services/library';
 import { refreshMilestones, saveAnnotation } from '@/services/plans';
 import { policyOf, startSession, submitAnswer } from '@/services/study';
 import { AppDb, openV1ForTest, setDbForTest } from '@/storage/db';
@@ -86,8 +86,10 @@ describe('backup and restore', () => {
     await restoreBackup(inspection, 'replace', at('2026-10-02'));
     expect(await db.vocab.count()).toBe(18);
     expect(await db.libraryFiles.count()).toBe(1);
-    const blob = (await db.libraryBlobs.toArray())[0].blob;
-    expect(new TextDecoder().decode(await blob.arrayBuffer())).toBe('%PDF-1.4 synthetic test file');
+    const file = (await db.libraryFiles.toArray())[0];
+    const restored = await openLibraryBlob(file.id);
+    expect(restored?.type).toBe('application/pdf');
+    expect(new TextDecoder().decode(await restored!.arrayBuffer())).toBe('%PDF-1.4 synthetic test file');
   });
 
   it('refuses damaged, altered, foreign and newer files and leaves current data untouched', async () => {

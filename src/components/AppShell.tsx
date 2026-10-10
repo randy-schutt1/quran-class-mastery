@@ -52,6 +52,7 @@ function useOnline(): boolean {
 function useServiceWorker(): { waiting: boolean; applyUpdate: () => void; offlineReady: boolean } {
   const [waiting, setWaiting] = useState<ServiceWorker | null>(null);
   const [offlineReady, setOfflineReady] = useState(false);
+  const requested = useRef(false);
   useEffect(() => {
     if (process.env.NODE_ENV !== 'production' || !('serviceWorker' in navigator)) return;
     let cancelled = false;
@@ -75,9 +76,11 @@ function useServiceWorker(): { waiting: boolean; applyUpdate: () => void; offlin
         reg.addEventListener('updatefound', () => track(reg.installing));
       })
       .catch((err) => void logError('service-worker.register', err));
-    // Reload once when a new worker takes control after the learner asked for it.
+    // Reload once when a new worker takes control: after the learner asked for
+    // the update, or when another tab applied it. The very first install takes
+    // control without a reload.
     const onChange = () => {
-      if (!hadController) return;
+      if (!hadController && !requested.current) return;
       if (sessionStorage.getItem('qcm-sw-reloaded') === '1') return;
       sessionStorage.setItem('qcm-sw-reloaded', '1');
       window.location.reload();
@@ -90,7 +93,14 @@ function useServiceWorker(): { waiting: boolean; applyUpdate: () => void; offlin
       navigator.serviceWorker.removeEventListener('controllerchange', onChange);
     };
   }, []);
-  return { waiting: !!waiting, offlineReady, applyUpdate: () => waiting?.postMessage({ type: 'SKIP_WAITING' }) };
+  return {
+    waiting: !!waiting,
+    offlineReady,
+    applyUpdate: () => {
+      requested.current = true;
+      waiting?.postMessage({ type: 'SKIP_WAITING' });
+    },
+  };
 }
 
 function applyDisplaySettings(data: StudyData | null): void {
@@ -251,7 +261,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Desktop rail */}
       <nav aria-label="Main" className="no-print fixed inset-y-0 left-0 z-30 hidden w-56 flex-col border-r border-line bg-surface px-3 py-5 lg:flex">
-        <Link href="/" className="px-2 text-lg font-bold">
+        <Link href="/" className="flex min-h-11 items-center px-2 text-lg font-bold">
           Quran Class Mastery
         </Link>
         <button type="button" onClick={() => setSearchOpen(true)} className="mt-4 flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] border border-line px-3 text-left text-sm text-ink-soft hover:border-ink-soft">

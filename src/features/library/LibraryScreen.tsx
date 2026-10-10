@@ -139,7 +139,7 @@ function Library() {
 
       <Panel>
         <h2 className="font-semibold">Add PDFs</h2>
-        <input ref={inputRef} id="lib-files" type="file" accept="application/pdf,.pdf" multiple className="sr-only" onChange={(e) => { const list = [...(e.target.files ?? [])]; if (list.length) void add(list.map((f) => ({ name: f.name, get: async () => f }))); }} />
+        <input ref={inputRef} id="lib-files" type="file" accept="application/pdf,.pdf" multiple hidden onChange={(e) => { const list = [...(e.target.files ?? [])]; if (list.length) void add(list.map((f) => ({ name: f.name, get: async () => f }))); }} />
         <div className="mt-2 flex flex-wrap gap-2">
           <Button variant="primary" busy={busy !== null} onClick={() => inputRef.current?.click()}>
             Choose PDF files

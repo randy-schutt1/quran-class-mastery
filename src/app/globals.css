@@ -132,6 +132,23 @@ button, [role="button"], a, summary, select, input, label {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Safari and iOS draw native selects at their own small height and ignore
+   min-height, so the native chrome is replaced to keep a 44px touch target. */
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  min-height: 2.75rem;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%237a827c' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+}
+input[type="date"], input[type="time"], input[type="number"], input[type="search"] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-height: 2.75rem;
+}
+
 dialog {
   color: var(--ink);
 }

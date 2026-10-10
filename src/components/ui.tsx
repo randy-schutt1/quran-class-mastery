@@ -1,6 +1,6 @@
 'use client';
 
-import { CircleAlert, Info, TriangleAlert, X } from 'lucide-react';
+import { Award, CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { STAGE_LABEL, type Stage } from '@/domain/mastery';
@@ -56,7 +56,8 @@ const TONE = {
   info: { box: 'border-line bg-surface-2 text-ink', Icon: Info, role: 'status' as const },
   warn: { box: 'border-gold bg-gold-wash text-ink', Icon: TriangleAlert, role: 'status' as const },
   error: { box: 'border-danger bg-danger-wash text-ink', Icon: CircleAlert, role: 'alert' as const },
-  good: { box: 'border-emerald bg-emerald-wash text-ink', Icon: Info, role: 'status' as const },
+  good: { box: 'border-emerald bg-emerald-wash text-ink', Icon: CircleCheck, role: 'status' as const },
+  milestone: { box: 'border-gold bg-gold-wash text-ink', Icon: Award, role: 'status' as const },
 };
 
 export function Notice({ tone = 'info', title, children, action, className = '' }: { tone?: keyof typeof TONE; title?: string; children?: ReactNode; action?: ReactNode; className?: string }) {

@@ -85,8 +85,9 @@ async function collect(db: AppDb, opts: BackupOptions): Promise<{ data: BackupDa
     const files = await db.libraryFiles.toArray();
     data.library = [];
     for (const file of files) {
-      const blob = (await db.libraryBlobs.get(file.id))?.blob;
-      if (blob) data.library.push({ file, base64: toBase64(await blob.arrayBuffer()) });
+      const row = await db.libraryBlobs.get(file.id);
+      const bytes = row?.data ?? (row?.blob ? await row.blob.arrayBuffer() : null);
+      if (bytes) data.library.push({ file, base64: toBase64(bytes) });
     }
   }
   return { data, pack: packs[0] };
@@ -334,7 +335,7 @@ export async function restoreBackup(inspection: BackupInspection, mode: RestoreM
       if (d.library) {
         for (const item of d.library) {
           await db.libraryFiles.put(item.file);
-          await db.libraryBlobs.put({ id: item.file.id, blob: new Blob([fromBase64(item.base64) as BlobPart], { type: item.file.mime }) });
+          await db.libraryBlobs.put({ id: item.file.id, data: fromBase64(item.base64).buffer as ArrayBuffer, mime: item.file.mime });
         }
       }
       if (mode === 'replace') {

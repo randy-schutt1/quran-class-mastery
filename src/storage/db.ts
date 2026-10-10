@@ -31,9 +31,17 @@ export interface MetaRow {
   value: unknown;
 }
 
+/**
+ * A stored library file. Browsers differ: Chromium stores large Blobs well but
+ * stalls on very large ArrayBuffers, while WebKit can refuse Blobs outright
+ * (it does in private and ephemeral sessions) but stores ArrayBuffers. So a
+ * file is saved as a Blob where that works and as an ArrayBuffer otherwise.
+ */
 export interface LibraryBlobRow {
   id: string;
-  blob: Blob;
+  blob?: Blob;
+  data?: ArrayBuffer;
+  mime: string;
 }
 
 const STORES_V1 = {

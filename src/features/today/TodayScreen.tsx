@@ -118,7 +118,7 @@ export function TodayScreen() {
       </header>
 
       {unseen.length > 0 && data.settings.celebrations ? (
-        <Notice tone="warn" className="mb-4" title={unseen[unseen.length - 1].title} action={<Button onClick={() => { void markMilestonesSeen(unseen.map((m) => m.id)); setUnseen([]); }}>Dismiss</Button>}>
+        <Notice tone="milestone" className="mb-4" title={unseen[unseen.length - 1].title} action={<Button onClick={() => { void markMilestonesSeen(unseen.map((m) => m.id)); setUnseen([]); }}>Dismiss</Button>}>
           {unseen[unseen.length - 1].detail}
           {unseen.length > 1 ? ` (${unseen.length - 1} more on the Progress page.)` : ''}
         </Notice>

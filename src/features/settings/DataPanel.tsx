@@ -99,7 +99,7 @@ export function DataPanel({ tz }: { tz: string }) {
 
       <h3 className="mt-6 font-semibold">Restore</h3>
       <p className="text-sm text-ink-soft">The file is checked first and nothing changes until you confirm. Your current data is snapshotted before any restore.</p>
-      <input ref={fileRef} id="backup-file" type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void pick(f); }} />
+      <input ref={fileRef} id="backup-file" type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void pick(f); }} />
       <Button className="mt-2" busy={busy} onClick={() => fileRef.current?.click()}>
         Choose a backup file
       </Button>

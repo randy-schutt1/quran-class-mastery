@@ -9,6 +9,8 @@ import { audit } from './logs';
 
 export const LARGE_FILE_BYTES = 60 * 1024 * 1024;
 export const MAX_FILE_BYTES = 400 * 1024 * 1024;
+/** Largest file stored as an ArrayBuffer when a browser refuses Blobs. */
+export const MAX_BUFFER_BYTES = 100 * 1024 * 1024;
 
 export interface AddFileResult {
   ok: boolean;
@@ -37,9 +39,18 @@ export async function addLibraryFile(blob: Blob, rawName: string, sources: Sourc
   if (!isPdf) return { ok: false, message: `"${name}" is not a PDF. Only PDF references can be added.` };
   if (!(await looksLikePdf(blob))) return { ok: false, message: `"${name}" does not look like a readable PDF (it may be damaged). It was not added and your library is unchanged.` };
   const db = getDb();
+  // Reading the whole file is needed for its hash and for the ArrayBuffer
+  // fallback. Very large files can fail here on some devices; then the file
+  // is stored without a hash, if the browser can store it as a Blob at all.
+  let data: ArrayBuffer | null = null;
+  try {
+    data = await blob.arrayBuffer();
+  } catch {
+    data = null;
+  }
   let sha = '';
   try {
-    sha = await sha256Hex(await blob.arrayBuffer());
+    if (data) sha = await sha256Hex(data);
   } catch {
     sha = '';
   }
@@ -49,14 +60,26 @@ export async function addLibraryFile(blob: Blob, rawName: string, sources: Sourc
   }
   const source = sources.find((s) => (sha && s.sha256 === sha) || (s.fileName && s.fileName.toLowerCase() === name.toLowerCase()));
   const file: LibraryFileRow = { id: newId(), name, mime: 'application/pdf', size: blob.size, sha256: sha, sourceId: source?.id ?? null, addedAt: now.toISOString() };
-  try {
-    await db.transaction('rw', db.libraryFiles, db.libraryBlobs, async () => {
-      await db.libraryBlobs.put({ id: file.id, blob: new Blob([blob], { type: 'application/pdf' }) });
+  const store = (row: { blob?: Blob; data?: ArrayBuffer }) =>
+    db.transaction('rw', db.libraryFiles, db.libraryBlobs, async () => {
+      await db.libraryBlobs.put({ id: file.id, mime: 'application/pdf', ...row });
       await db.libraryFiles.put(file);
     });
-  } catch (err) {
-    await audit('library.add', name.replace(/[^\x20-\x7e]/g, '?'), 'failed', describeStorageError(err));
-    return { ok: false, message: `${describeStorageError(err)} "${name}" was not added; the rest of your library is unchanged.` };
+  try {
+    await store({ blob: new Blob([blob], { type: 'application/pdf' }) });
+  } catch (blobErr) {
+    // Each attempt is its own transaction, so a refused Blob leaves nothing behind.
+    try {
+      if (!data || data.byteLength > MAX_BUFFER_BYTES) throw blobErr;
+      await store({ data });
+    } catch (err) {
+      const detail = describeStorageError(err);
+      await audit('library.add', name.replace(/[^\x20-\x7e]/g, '?'), 'failed', detail);
+      const reason = /Blob\/File|UnknownError|DataCloneError/i.test(detail)
+        ? `This browser would not store the file${blob.size > MAX_BUFFER_BYTES ? ' (files this large can fail in Safari, and any file can fail in a private window)' : ''}.`
+        : detail;
+      return { ok: false, message: `${reason} "${name}" was not added; the rest of your library is unchanged.` };
+    }
   }
   await audit('library.add', file.id, 'ok', `${Math.round(blob.size / 1024)} KB${source ? `, matched ${source.id}` : ''}${source?.sha256 && sha === source.sha256 ? ' by hash' : ''}`);
   const matched = source ? (source.sha256 && sha === source.sha256 ? ' It matches a course source exactly (same file hash).' : ' It was linked to a course source by file name; the contents were not confirmed identical.') : '';
@@ -77,7 +100,9 @@ export async function setLibrarySource(id: string, sourceId: string | null): Pro
 }
 
 export async function openLibraryBlob(id: string): Promise<Blob | null> {
-  return (await getDb().libraryBlobs.get(id))?.blob ?? null;
+  const row = await getDb().libraryBlobs.get(id);
+  if (row?.blob) return row.blob;
+  return row?.data ? new Blob([row.data], { type: row.mime || 'application/pdf' }) : null;
 }
 
 export async function fetchLocalMaterial(name: string): Promise<Blob> {

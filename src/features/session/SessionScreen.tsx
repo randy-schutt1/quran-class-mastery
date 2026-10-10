@@ -338,8 +338,12 @@ function Runner({ session, data }: { session: SessionRow; data: StudyData }) {
 function ExamResults({ session, data }: { session: SessionRow; data: StudyData }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Corrections show at once and are written through to the saved session.
+  const [corrections, setCorrections] = useState<Record<string, boolean>>({});
   const answered = session.items.filter((i) => i.response);
-  const grades = session.items.map((i) => {
+  const grades = session.items.map((raw) => {
+    const picked = corrections[raw.key];
+    const i: SessionItem = picked === undefined || !raw.response ? raw : { ...raw, response: { ...raw.response, override: picked ? 'correct' : undefined } };
     const v = data.vocabById.get(i.vocabId);
     const extra = v ? [...(data.annotations.get(v.id)?.acceptedAnswers ?? []), ...sameSpelling(data.vocab, v).flatMap((t) => t.meanings)] : [];
     return { item: i, vocab: v, grade: gradeExamItem(i, v, extra) };
@@ -396,7 +400,19 @@ function ExamResults({ session, data }: { session: SessionRow; data: StudyData }
               </dl>
               {grade.answered && item.taskType !== 'recognition' && !grade.autoCorrect && item.response?.text ? (
                 <label className="mt-2 flex min-h-11 items-center gap-2 text-sm">
-                  <input type="checkbox" className="h-5 w-5" checked={item.response?.override === 'correct'} onChange={(e) => void setExamOverride(session.id, item.key, e.target.checked ? 'correct' : null)} />
+                  <input
+                    type="checkbox"
+                    className="h-5 w-5"
+                    checked={item.response?.override === 'correct'}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      setCorrections((c) => ({ ...c, [item.key]: on }));
+                      setExamOverride(session.id, item.key, on ? 'correct' : null).catch((err) => {
+                        void logError('exam.override', err);
+                        setError(`${describeStorageError(err)} The correction was not saved.`);
+                      });
+                    }}
+                  />
                   My answer meant the same. Count it as correct.
                 </label>
               ) : null}
@@ -479,7 +495,7 @@ function Summary({ session, data }: { session: SessionRow; data: StudyData }) {
       </p>
 
       {fresh.length > 0 && data.settings.celebrations ? (
-        <Notice tone="warn" className="mt-4" title={fresh.length === 1 ? 'Milestone reached' : `${fresh.length} milestones reached`} action={<Button onClick={() => { void markMilestonesSeen(fresh.map((m) => m.id)); setFresh([]); }}>Dismiss</Button>}>
+        <Notice tone="milestone" className="mt-4" title={fresh.length === 1 ? 'Milestone reached' : `${fresh.length} milestones reached`} action={<Button onClick={() => { void markMilestonesSeen(fresh.map((m) => m.id)); setFresh([]); }}>Dismiss</Button>}>
           <ul className="list-disc pl-4">
             {fresh.map((m) => (
               <li key={m.id}>

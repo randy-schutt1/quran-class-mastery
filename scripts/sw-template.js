@@ -34,10 +34,29 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET') return;
+  if (req.method !== 'GET' && req.method !== 'HEAD') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/__local/') || url.pathname === '/sw.js') return;
+
+  // The router probes a route with HEAD before navigating to it. Answer from
+  // the cached page so in-app navigation also works with no network.
+  if (req.method === 'HEAD') {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(CACHE);
+        const dir = url.pathname.endsWith('/') ? url.pathname : `${url.pathname}/`;
+        const page = (await cache.match(`${dir}index.html`)) || (await cache.match(url.pathname));
+        if (page) return new Response(null, { status: 200, headers: page.headers });
+        try {
+          return await fetch(req);
+        } catch {
+          return new Response(null, { status: 504, statusText: 'Offline' });
+        }
+      })(),
+    );
+    return;
+  }
 
   event.respondWith(
     (async () => {

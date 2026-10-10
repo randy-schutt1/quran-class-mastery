@@ -211,7 +211,7 @@ function CourseTab({ data }: { data: StudyData }) {
             {data.pack.title}. Version {data.pack.version}, installed {formatDateShort(studyDateOf(data.pack.activatedAt, data.profile.timezone))}.
             {data.pack.legacy ? ' Inherited format: no check evidence came with it.' : ''}
           </p>
-          <div className="mt-3 overflow-x-auto">
+          <div className="mt-3 overflow-x-auto" tabIndex={0} role="region" aria-label="Lessons and words by part, scrollable">
             <table className="w-full min-w-[26rem] text-left text-sm">
               <caption className="sr-only">Lessons and words by part</caption>
               <thead>
@@ -372,7 +372,7 @@ function ReviewTab({ data, initial }: { data: StudyData; initial: string | null 
         <Button className="mt-3 w-full" onClick={() => setShown((n) => n + 40)}>Show 40 more</Button>
       ) : null}
 
-      {current ? <VocabReview key={`${current.id}:${current.rev}:${current.status}`} v={current} data={data} onClose={() => setOpenVocab(null)} /> : null}
+      {current ? <VocabReview key={current.id} v={current} data={data} onClose={() => setOpenVocab(null)} /> : null}
       {currentLink && openLink ? <LinkReview key={`${openLink.id}:${openLink.index}`} example={currentLink} index={openLink.index} data={data} onClose={() => setOpenLink(null)} /> : null}
     </div>
   );

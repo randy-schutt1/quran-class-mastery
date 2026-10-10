@@ -184,8 +184,8 @@ export function SettingsScreen() {
           </ul>
         </Panel>
 
-        <Panel aria-labelledby="data" id="data">
-          <h2 className="mb-1 text-lg font-semibold">Your data</h2>
+        <Panel aria-labelledby="data-heading" id="data">
+          <h2 id="data-heading" className="mb-1 text-lg font-semibold">Your data</h2>
           <DataPanel tz={data.profile.timezone} />
         </Panel>
 
