@@ -33,7 +33,7 @@ Release 0.2.0, 2026-10-10. "Local-ready" and "phone-ready" are separate; only th
 | L14 | A duplicated browser tab shares its tab id, so both tabs believe they own a session. | Low | The per-answer revision check still refuses the stale tab's save | Accepted |
 | L15 | Reminders are a downloadable calendar file. The app cannot notify while closed. | By design | Import the `.ics` or set a phone alarm | Accepted |
 | L16 | The content security policy allows inline scripts and styles, which the static export needs. | Low while private | Tighten with hashes if it is ever public | Open |
-| L17 | Forge Portal entry and card are not installed. | Low | Snippets in `docs/forge/` | Approval queue item 4 |
+| L17 | The Forge Portal registration is committed in the portal's folder on this Mac but not pushed to GitHub: the portal's working branch has another session's unpushed commits and uncommitted files, which were left alone. The portal's hosted copy does not list this app. | Low | Works locally: listed under Personal Projects, Launch starts the app | Goes up when that branch is next pushed |
 | L18 | The keyboard-focus browser test is skipped in WebKit (Tab order depends on a macOS setting). | Low | Passes in Chromium | Accepted |
 | L19 | The server started by `./start.sh` does not survive a reboot. | Low | Run `./start.sh` again, or launch from the Forge Portal once wired | Accepted |
 | L20 | The app shell works offline only after it has loaded once online in that browser, and again once after each update. | Low | Open it once while connected | By design |

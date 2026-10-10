@@ -1,10 +1,12 @@
-// Add to the tools of the "ilm" forge (Ilm & Mastery Forge) in
-// forge/portfolio/forge-portal/src/data/forges.js, next to "Quran 85 Mastery".
+// Applied on 2026-10-10 to the "ilm" forge (Ilm & Mastery Forge) in
+// forge/portfolio/forge-portal/src/data/forges.js, before "Quran 85 Mastery".
+// The portal page now reads src/data/resources.js (the Resource OS seed list);
+// the matching entry there has id and launcherId 'quran-class-mastery'.
       {
         title: "Quran Class Mastery",
         tag: "Ilm · Quran",
-        desc: "Private, local-first study companion for a Quran vocabulary course: daily plan by minutes, spaced recall per skill, a course path, honest recall-after-a-gap reports, backup and restore. Course content is imported on the device and never bundled.",
-        emoji: "📗",
+        desc: "Study companion for the \u201cHow to understand 85% of the Qur\u2019an\u201d course: daily sessions sized in minutes, spaced recall per skill, a course path, and honest recall-after-a-gap reports. The course is built in, and its words are linked across the whole Qur\u2019an so ayahs open as you learn. Works offline, installs to the phone\u2019s home screen, and syncs between devices with a one-time code; ./start.sh runs the Mac version.",
+        emoji: "\ud83d\udcd7",
         image: null,
         port: 3036,
         command: "./start.sh",

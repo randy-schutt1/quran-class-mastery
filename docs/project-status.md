@@ -25,7 +25,7 @@ All P0 (FR01–FR14) and P1 (FR15–FR21) requirements, traced in [requirements-
 - The Qur'an-wide links and their 32 rules are unreviewed (see [ayah-links.md](ayah-links.md)).
 - Physical iPhone test (needs the device; the https address now exists).
 - Owner: turn sync on on the Mac, paste the code on the phone.
-- Forge Portal wiring (snippets ready; portal repository busy on another branch).
+- Forge Portal: wired and working on this Mac; its two commits are not pushed to GitHub (the portal's branch has another session's unpushed work).
 - Owner review of 1 held-back word, 36 spelling notes, 108 ayah links.
 
 ## Blockers

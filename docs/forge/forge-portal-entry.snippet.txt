@@ -1,4 +1,4 @@
-// Add inside PROJECTS in forge/portfolio/forge-portal/launcher.js.
+// Applied on 2026-10-10 inside PROJECTS in forge/portfolio/forge-portal/launcher.js.
 // Port 3036 was unused in that file and not listening on 2026-10-10.
 // The default command (./start.sh) builds if needed and serves the production build.
   'quran-class-mastery':   { folder: 'apps/quran-class-mastery',              port: 3036 },

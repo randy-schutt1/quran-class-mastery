@@ -173,3 +173,20 @@ Checked on the live site: `health.json` reports 0.5.0; 136 files; the course (ve
 A device that already has the app shows "An app update is ready". After updating, the next launch replaces the built-in course with version 2026.10.10-1; progress is not touched.
 
 Still open: the owner has not turned sync on; nothing tested on a physical iPhone; the Qur'an-wide links and their rules are unreviewed.
+
+## 2026-10-10 15:25 America/New_York — wired into the Forge Portal
+
+Owner: "wire it into the Forge Portal."
+
+State found: the portal's folder is on branch `codex/forge-resource-os`, four commits ahead of GitHub, with eleven uncommitted files from another session edited earlier today. None of that was changed, staged or pushed.
+
+Done, as two commits on that branch in the portal's folder (`837832d`, `3517971`):
+- `launcher.js`: `'quran-class-mastery'` → `apps/quran-class-mastery`, port 3036.
+- `src/data/forges.js`: a card in the Ilm forge.
+- `src/data/resources.js`: an entry in the Resource OS seed list, which is what the portal page now reads. That file had the other session's pending edit in it; only the new entry was committed and their edit is still uncommitted, unchanged.
+
+The launcher job (`com.forge.portal.launcher`) was restarted so it reads the new entry; it now lists 41 projects.
+
+Checked: with the app stopped, opened http://localhost:3010 in a fresh browser, found "Quran Class Mastery" under Personal Projects, pressed Launch, and the app answered on port 3036 a second later (version 0.5.0). The portal's own 46 tests passed on the change before it was applied. The app at http://localhost:3036 is now the copy the launcher started.
+
+Not done: nothing was pushed to the portal's GitHub repository, so its hosted copy does not list the app. The hosted address of this app was left off the portal entries, since it is unlisted.
