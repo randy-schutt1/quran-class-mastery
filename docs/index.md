@@ -1,0 +1,27 @@
+# Documentation map
+
+## Product
+
+- [requirements.md](requirements.md): scope and acceptance.
+- [user-flows.md](user-flows.md): journeys, errors and empty states.
+- [design-brief.md](design-brief.md): visual and mobile design.
+- [learning-methodology.md](learning-methodology.md): recall and scheduling.
+- [study-plan-and-motivation.md](study-plan-and-motivation.md): time plans and gamification.
+- [content-integrity.md](content-integrity.md): course ingestion and sacred-text rules.
+- [product-intelligence.md](product-intelligence.md): adaptation and reports.
+
+## Engineering
+
+- [architecture.md](architecture.md), [data-model.md](data-model.md), [security.md](security.md).
+- [cloud-and-deployment.md](cloud-and-deployment.md), [expansion-guide.md](expansion-guide.md).
+- [portfolio-integration.md](portfolio-integration.md).
+
+## Execution and release
+
+- [build-plan.md](build-plan.md), [overnight-goal.md](overnight-goal.md), [overnight-runbook.md](overnight-runbook.md).
+- [qa-checklist.md](qa-checklist.md), [uat-test-plan.md](uat-test-plan.md).
+- [project-status.md](project-status.md), [decision-log.md](decision-log.md), [risk-register.md](risk-register.md).
+- [backlog.md](backlog.md), [release-notes.md](release-notes.md), [known-issues.md](known-issues.md).
+- [approval-queue.md](approval-queue.md), [morning-report.md](morning-report.md).
+
+Root log.md is operational history; CHANGELOG.md is version history. Root change.md and agent.md are navigation aliases, not separate truths.
