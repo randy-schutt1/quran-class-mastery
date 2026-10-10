@@ -256,3 +256,7 @@ Still open: nothing tested on a physical iPhone, including an update arriving by
 
 This entry is itself a push to `main`, so Vercel publishes once more with no change to the app; a copy left open loads itself again once when it next comes to the front.
 
+## 2026-10-10 17:30 America/New_York — correction to the entry above
+
+The last paragraph above was wrong as far as could be seen: ten minutes after that push, Vercel had made no new deployment. Production is still the build made from the 0.6.1 merge (`1d8aebb`, build `mv2uzret`), which is the code on `main` apart from this log. Why that push was not built is not known; the earlier log-only push the same day was. Nothing needs doing: the next push that Vercel builds publishes `main` as it then is.
+
