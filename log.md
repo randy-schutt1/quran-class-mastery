@@ -19,3 +19,101 @@ Five original source files (four PDFs and one JSON pack) were copied and SHA-256
 ## GitHub storage connected
 
 Created private repository https://github.com/randy-schutt1/quran-class-mastery and pushed the safe 37-file planning baseline to main. Private materials/content/reference files are ignored and not tracked. No app build or Claude goal was launched.
+
+## 2026-10-09 22:55 America/New_York — M0 content audit and M1 durable core
+
+Branch `build/local-platform`. Stack decided: Next.js 16.4 static export (App Router, client shell), Dexie 4.4.6 over IndexedDB, ts-fsrs 5.4.2 (FSRS-6, MIT, fuzz off), zod 4, Tailwind 4, Vitest 5 with fake-indexeddb. Node v26.9.0.
+
+Content audit (`npm run audit:content`, details in docs/content-audit.md): 5/5 source hashes match. Pack: 35 lessons, 467 words, 232 examples, no structural errors. Words: 408 pass the automated gloss + letter check, 59 compared by eye on rendered pages (58 agree, 1 discrepancy held back), 36 spelling notes, 0 owner-verified. Examples: 232/232 exact against api.quran.com Uthmani text; 372 of 480 highlighted-word links usable; 212 examples usable for context practice covering 291 words. Missing slot part-1-l08 is an explanatory addendum (PDF pp. 63-70), carried as a reference item.
+
+Built: domain (types, pack parsing/diff, grading, FSRS wrapper with evidence counters, mastery stages, streaks, XP, planner, reports, active timer), storage (schema v1 -> v2 migration), services (atomic answer command, exam flow, sessions/ownership, plans, content import/edit/verify, backup/inspect/restore/merge/snapshot/reset, library, logs).
+
+Checks: `npx vitest run` -> 5 files, 100 tests passed. `npx tsc --noEmit` clean. No UI yet. No private file tracked (checked `git ls-files`).
+
+Next: app shell and screens (M1 UI, M2-M4), then PWA/offline and browser tests (M5).
+
+## 2026-10-09 23:35 America/New_York — M1–M4 screens built, first full build
+
+Added the app shell (bottom tabs, desktop rail, More sheet, global search, offline and update notices), onboarding with staged course import, Today, session runner (teach, flashcard, typed, multiple choice, context, production, exam with delayed results, summary), Path, Lesson, Practice, Words, Word, Progress, weekly report with CSV export, Study plan, Library with page viewer, Settings with backup/restore/snapshots/reset, Owner tools (course summary, review queue, edits, history, diagnostics, logs) and a health page. Local launcher `scripts/serve.mjs`, `start.sh`, generated service worker, artifact scanner, icons.
+
+Checks: `npx tsc --noEmit` clean; `npx eslint` clean (0 errors, 0 warnings); `npx vitest run` 100/100; `npm run build` exported 16 routes, service worker precaches 128 files (2.22 MB); build scan and Git scan clean against 688 fingerprints from the private pack. First-run flow walked in a 390px browser against the real pack (import, Today, first session).
+
+Next: Playwright flows (core, phone widths, WebKit, offline, restore), fix what they find.
+
+## 2026-10-10 00:55 America/New_York — M5 verification and M6 handoff
+
+Browser tests written and run; nine defects they exposed were fixed (session ownership lost on reload, exam corrections lagging, "Update now" inert on first install, route probes failing offline, 23px selects in WebKit, PDFs refused by WebKit as Blobs, file inputs exposed twice, mislabelled settings section, review dialog losing its confirmation). Real-course walkthrough added (skips without the private pack).
+
+Final checks, all on this Mac (Apple M4, macOS 26.3.1, Node 26.9.0, Playwright 1.64.0, Chromium 1248, WebKit 27.2): `npx tsc --noEmit` clean; `npx eslint` 0 problems; `npx vitest run` 100/100; `npm run build` 16 routes, shell 128 files 2.23 MB, build scan clean; `npx playwright test` 53 passed, 1 skipped (keyboard test in WebKit), 0 failed, 6.5 min; clean clone `npm ci` + typecheck + tests + build passed with no env file and no private folders; `./start.sh` launched from /tmp; `npm audit --omit=dev` 0 vulnerabilities; Git scan clean (688 fingerprints).
+
+Content counts unchanged from the audit: 467 words (466 usable, 1 held back, 36 spelling notes), 232 examples (all exact; 212 usable in context; 108 links held back), 35 lessons + 1 reference slot.
+
+Observed limits: inline PDF frame blank in Playwright WebKit (renders at the linked page in full Chromium); 158 MB PDF stored in Chromium, refused in the WebKit session; Docker daemon not running so the Supabase SQL is unexecuted; Forge Portal repository on branch codex/forge-resource-os with uncommitted work, so not edited.
+
+Prepared, not applied: vercel.json, .vercelignore, supabase/ migration and README, docs/forge snippets. Nothing deployed, no live database touched, no global setting changed, no install script approved.
+
+Running: http://localhost:3036 via ./start.sh (node scripts/serve.mjs, 127.0.0.1). Restart with ./start.sh.
+
+Remaining blockers for local use: none. Open external items: docs/approval-queue.md. Next action: owner review.
+
+## 2026-10-10 08:20 America/New_York — 0.2.0: owner feedback
+
+Owner asked for three changes. Done: (1) flashcards are two-sided cards that turn over and back (tap, Space or Enter); the answer is absent from the page until the first turn; (2) new "Words in ayahs" screen: an ayah opens when the first of its course words is introduced and lights up more words as they are learned; (3) the audited course is copied into `public/course/` at build time (gitignored) and installed automatically on first launch, and on this Mac the three reference PDFs under 60 MB are added to the Library in the background.
+
+Not done, on purpose: the course text was not committed to GitHub (existing owner rule; hard to undo; listed as approval item 7). The 80% and 85% word-list PDFs were not transcribed into study content (no readable Arabic text layer).
+
+Found and fixed while testing: the flip card's front was blank in WebKit (reverse-face hiding is unreliable inside a button there); now each face is hidden outright at the half-turn, and a test checks which face is painted.
+
+Checks: `npx tsc --noEmit` clean; `npx eslint` 0 problems; `npx vitest run` 104/104 (6 files); `npm run build` 19 routes (16 screens plus the not-found page, health.json and the manifest), shell 136 files 3.11 MB including the course, build scan clean outside the built-in course; `npx playwright test` 57 passed, 1 skipped, 0 failed (6.7 min); Git scan clean. Real-course walkthrough: course present on first launch with no import (467 words, 35 lessons, 232 examples), 5 of 212 ayahs open after the first session, 3 PDFs in the Library without a manual step, offline session, full backup restore.
+
+Running: http://localhost:3036 (same process; it serves the new build). A browser that already had the app open shows "An app update is ready".
+
+Correction to the two entries above this one: they say the 0.1.0 build exported 16 routes. The build listed 18: 15 screens plus the not-found page, `health.json` and the manifest. The reports have been corrected.
+
+## 2026-10-10 10:15 America/New_York — 0.2.1: published to Vercel, cloud schema applied
+
+Owner asked: "let's deploy to vercel and add the supabase schema." Both done. Nothing in the app's behaviour changed.
+
+Supabase. Before applying, read the current row level security and custom-schema guidance; it says never to keep a function that runs with its owner's rights in a schema the API exposes, so `is_owner()` now runs with the caller's rights (the allowlist policy already lets a user see their own row). Added `tests/unit/cloud-schema.test.ts`: the migration runs on an in-process Postgres 17 (PGlite 0.5.8) with Supabase's roles stubbed; 16 tests; five deliberately weakened copies of the schema each failed the suite. Applied to project "Personal Projects" (`brriajiqqbzyqjkxtotq`) in one transaction with `supabase db query --linked`, because that project's migration history belongs to several apps and `db push` will not run from here; recorded with `migration repair`. Then ran 13 access checks on the live database inside a statement that rolls itself back: all as intended, 0 rows left in all four tables, security advisor silent for the schema. Left locked: empty allowlist, schema not exposed through the API. No auth or API setting and no other schema was touched.
+
+Vercel. New project `quran-class-mastery`, production https://quran-class-mastery.vercel.app, deployed from this Mac with the CLI. `vercel.json` now sets `"framework": null` and `npm run build:public`: a static build that cannot include the course, served from `out/` with the service worker. The CLI created `.env.local` with a short-lived token while linking; deleted, the app needs no env file. Checked on the live address: all 135 served files return 200, unknown paths 404, security headers and `noindex` present, `/course/*` absent, all 135 served files downloaded and scanned clean against 688 private-pack fingerprints, `health.json` reports 0.2.1.
+
+Browser tests against the live address (`npm run e2e:hosted`; core, offline and layout in desktop Chromium, phone Chromium, phone WebKit): 35 passed, 4 skipped (the shell-update test in each configuration, which needs to rewrite the served file, and the WebKit keyboard test). Two things surfaced only on a real network, both in the tests rather than the app: the wait for the offline shell passed an async function to `page.waitForFunction`, which does not wait for its answer, so it never really waited (the live site installs all 134 files in about 4 s); and WebKit reports route prefetches cut off by a reload as page errors (shown not to occur when the page is left alone). Both fixed in the tests.
+
+Checks on this Mac: `npx tsc --noEmit` clean; `npx eslint` 0 problems; `npx vitest run` 120/120 (7 files); `npx playwright test` 57 passed, 1 skipped, 0 failed (6.9 min); Git scan clean; local build rebuilt with the course, still served at http://localhost:3036.
+
+Not done: Vercel is not connected to GitHub (deploy with `npm run deploy`); `main` not merged; no sign-in or sync code; nothing tested on a physical iPhone; the schema has not been used through the REST API by a real signed-in user. The phone copy has no course until the pack is imported or a backup that includes it is restored.
+
+## 2026-10-10 11:20 America/New_York — 0.3.0: the course is fixed into the app
+
+Owner, after hearing that the hosted copy needed a pack import: "I don't like that fact that I have to install a course pack." Of the two options offered by the owner (fix the "How to understand" booklet in, or build a new course pack from the folder plus a Quran text the owner would add), the owner recommended the first. Done.
+
+Changed: the audited pack is now tracked as `course/pack.json` (SHA-256 `5d83d355…`, unchanged content) with `course/README.md`. `scripts/bundle-course.mjs` builds from it; `start.sh` watches it; `vercel.json` runs the normal build. The scanners now allow course text only in the course files and fail if it appears anywhere else. `npm run scan:hosted` checks that the course served by the host is byte-for-byte the tracked file. `CLAUDE.md`, README, approval queue (items 2 and 7 closed), known issues, security, QA checklist and decision log updated. No app code changed.
+
+What is now where: the word lists and ayah examples are in the private GitHub repository and are served at https://quran-class-mastery.vercel.app to anyone who has the address (unlisted, `noindex`). The PDFs, the legacy pack and the reference code are not in the repository and not served (the private paths and the PDF name return 404 on the host).
+
+Checks: `npx tsc --noEmit` clean; `npx eslint` 0 problems; `npx vitest run` 120/120; `npm run build` shell 136 files 3.11 MB, scan clean; `npx playwright test` 57 passed, 1 skipped, 0 failed (7.2 min); Git scan clean with the course only in `course/pack.json`. Live site after `npm run deploy`: 137 files downloaded, course identical to the tracked file, scan clean, `health.json` 0.3.0. `npm run e2e:hosted` (core, offline, layout in three configurations plus the real-course walkthrough in desktop Chromium): 36 passed, 5 skipped. One-off WebKit iPhone-profile check on the live site: 467 words on first launch with nothing to import, then an offline reload and a session start, 0 page errors.
+
+Not done: sync (planned as a one-time sync code per device, since the owner wants no email or password; nothing built yet); physical iPhone test; merge to `main`; Vercel is not connected to GitHub.
+
+## 2026-10-10 13:40 America/New_York — 0.4.0: sync with a one-time code, built and switched on
+
+Owner, asked which sign-in sync should use: "It's only for me so we don't need the entire set up of email and password." Later: "go ahead and switch sync on."
+
+Built: `src/services/cloud.ts` (the one outside connection), `src/services/sync.ts` (send what this device has, fetch what it lacks, rebuild schedules and day totals from the merged events), `SyncPanel` in Settings, background sync at launch, on reconnect and a few seconds after new answers. Local database schema 3 adds the list of events the database has confirmed. Reset unlinks a device; a restore makes the next sync read the whole cloud copy again. Plans that tie on start date are now chosen the same way everywhere. In-app privacy text updated to say what sync sends.
+
+Database: `supabase/migrations/20261010130000_sync_code.sql` replaces the unused account-based tables with one hashed sync code in a single slot, append-only events and plans, and functions that run with the caller's rights. Applied to "Personal Projects" in one transaction after confirming the old tables were empty; recorded in the migration history.
+
+Found while exposing the schema: this project keeps its real exposed-schema list on the `authenticator` role (eight entries, covering other apps), while the project setting listed only three. `quran_mastery` was appended to both; nothing was removed. Checked afterwards that every schema previously exposed still answers through the API. The project setting was changed through the management API using the Supabase CLI's saved sign-in from the keychain; the token was not printed or stored. Written up in `supabase/README.md`.
+
+Builds: `.env.local` (ignored by Git) and two Vercel production variables hold the project address and the publishable key, both public values. Deployed as 0.4.0; `health.json` reports `sync-available`; the page may connect only to its own origin and that database address.
+
+Checks:
+- `npx tsc --noEmit` clean; `npx eslint` 0 problems; `npx vitest run` 133/133 (8 files), including 14 schema tests and 15 two-device sync tests on an in-process Postgres.
+- `npx playwright test`: 63 passed, 1 skipped, 0 failed (8.1 min), including 3 two-device sync tests in desktop Chromium and phone-sized WebKit against a stand-in for the API. Two earlier full runs each had one failure, both test expectations that the change made out of date (the database version number; `health.json` reporting sync as available); corrected.
+- Real database, rolled back: 15 access checks as the API's anonymous role, all as intended, 0 rows left.
+- Real API with the public key: no code gets `owner: false` and zero counts; an unregistered code reads nothing and its upload is refused with 42501.
+- Hosted app, real database, throwaway code: desktop Chromium studied 16 answers and turned sync on; a WebKit phone profile pasted the code and received 16 with identical schedules; it studied 8 more, which the first browser then fetched, again with identical schedules; a third browser with a different code was refused; 0 page errors. No typed answers were stored. The throwaway code and its 24 events and 2 plans were then deleted; the tables are empty and the slot is free.
+- Live site after deploy: 135 files, course identical to `course/pack.json`, scan clean. `npm run e2e:hosted`: 36 passed, 5 skipped.
+
+Not done: the owner has not turned sync on yet (Mac first, then paste the code on the phone); nothing tested on a physical iPhone; notes, favourites, settings and session summaries do not sync; `main` not merged; Vercel not connected to GitHub.

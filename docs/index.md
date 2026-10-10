@@ -25,3 +25,11 @@
 - [approval-queue.md](approval-queue.md), [morning-report.md](morning-report.md).
 
 Root log.md is operational history; CHANGELOG.md is version history. Root change.md and agent.md are navigation aliases, not separate truths.
+
+## Added with release 0.1.0
+
+- [content-audit.md](content-audit.md): what was checked in the course content, how, and the counts.
+- [requirements-trace.md](requirements-trace.md): each requirement, where it lives, which test covers it.
+- [button-audit.md](button-audit.md): every control and its outcome.
+- `forge/`: ready-to-paste Forge Portal entries (not applied).
+- `../supabase/`: prepared, unapplied schema for a later sync feature.

@@ -1,7 +1,90 @@
 # Release notes
 
+## 0.4.0 — 2026-10-10 — sync between devices
+
+**Sync without an account.** In Settings → Sync between your devices, the first device makes a sync code; you paste it once on each other device. From then on answers and study plans are the same everywhere, sent in the background a few seconds after you answer and fetched when you open the app. Each device rebuilds its schedules from the merged history, so both show the same due dates.
+
+- No email, password or sign-in. The code is the key: keep it private. You can show it again on any linked device.
+- Offline, answers stay on the device and are listed as waiting; they are sent when the connection returns.
+- What does not sync: notes, favourites, settings, typed answers, sessions in progress, library files.
+- Turning sync off deletes nothing. A reset turns sync off on that device.
+
+**Live.** Deployed at https://quran-class-mastery.vercel.app and on this Mac. Sync is off on every device until you turn it on there: Mac first (it makes the code), then paste the code on the phone.
+
+Verified: 133 unit tests, including 14 for the database rules and 15 for sync between two simulated devices; three two-device browser tests in desktop Chromium and phone-sized WebKit against a stand-in for the database's API; access checks on the real database (rolled back); and one end-to-end run on the hosted app against the real database with a throwaway code, removed afterwards: 16 answers went from one browser to the other, 8 came back, both ended with identical schedules, and a third browser with a different code was refused. Not verified: a physical iPhone.
+
+## 0.3.0 — 2026-10-10
+
+**The course is part of the app.** The owner chose to fix the workbook's word lists and ayah examples into the app instead of loading them as a pack. Open the app anywhere, including https://quran-class-mastery.vercel.app on a phone, and the 35 lessons, 467 words and 232 ayah examples are there on first launch.
+
+- The PDFs are still not in the app. On a new device the Library starts empty; add the workbook there if you want a word's "source" link to open its page.
+- Progress still stays on each device until sync is built. Use backup and restore to move it.
+- Owner tools can still import a different pack; a pack imported by hand is never replaced by the built-in one.
+
+What this makes public: the word lists and ayah examples are served at the hosted address to anyone who has it. The address is unlisted and marked not to be indexed. The workbook is marked personal use, not for distribution.
+
+## 0.2.1 — 2026-10-10
+
+Hosting and the cloud database, asked for by the owner. Nothing in the app's behaviour changed.
+
+- **On the web.** https://quran-class-mastery.vercel.app serves the same app as a static site. It does not contain the course: on a new device, import the pack once or restore a backup made with "Include the course". The copy on this Mac still has the course built in.
+- **Cloud database prepared.** A `quran_mastery` schema now exists in the Supabase project "Personal Projects", for progress only. Nobody can read or write it yet (empty allowlist, not exposed through the API), and the app does not connect to it. Sync between devices is the next piece of work, not part of this release.
+
+Verified: 120 unit tests including 16 for the schema; the schema's access rules checked once on the live database with every row rolled back; the live site's 135 files downloaded and scanned clean of course text; browser tests against the live address in three browser configurations. Exact results are in `log.md`.
+
+Not verified: a physical iPhone; the schema through the REST API with a real signed-in user.
+
+## 0.2.0 — 2026-10-10
+
+Three changes asked for by the owner after trying 0.1.0.
+
+- **Flashcards turn over.** A card shows one side; tap it (or press Space or Enter) to turn it over, and again to turn it back. The answer is not on the page until the first turn, and grading appears after it. The separate "I don't know" button is gone from flashcards: turn the card and choose "Missed it".
+- **Words in ayahs grows with you.** A new screen (More → Words in ayahs, also linked from Practice) lists only ayahs that contain a word you have learned. Each shows how many of its course words you know, highlights those, and lets you tap one to check its meaning. Words you have not learned are never highlighted. With the real course, 5 ayahs opened after the first session of 8 words; 212 are available in all.
+- **No course pack to load.** The audited course is built into the app made on this Mac and installs itself on first launch. The workbook and the two word-list PDFs are added to the Library in the background; the 158 MB mushaf stays a one-tap add.
+
+Fixed while testing: the first version of the flip card showed a blank front in WebKit.
+
+Verified: typecheck and lint clean; 104 unit tests; 57 browser tests passed and 1 skipped across desktop Chromium, phone Chromium and phone WebKit; repository scan clean.
+
+Not changed: the course text is still not in GitHub. See known issue L22 for what building it in means for hosting.
+
+## 0.1.0 — First local release — 2026-10-10
+
+Branch `build/local-platform`. Runs at http://localhost:3036 with `./start.sh`. Not deployed.
+
+### What works
+
+- Setup with reversible defaults and a staged course import that shows exact counts before installing.
+- Daily session sized to 5, 10, 15, 20, 30 or custom minutes: due reviews, weak words, class assignment, new words, then known words in a new way.
+- Practice: flashcards, typed recall with correction, multiple choice, words in checked ayahs, meaning to Arabic, mixed quiz, exam mode with results at the end, weak-word repair, class preparation.
+- One scheduler (FSRS-6, `ts-fsrs` 5.4.2) with separate state per word and skill.
+- Sessions that save after every answer, resume after reload, and cannot be double-counted or overwritten from a second tab.
+- Course path with soft gates, class jump, part checkpoints and one reference slot.
+- Words: Arabic/English search, filters, sorting, notes, favourites, personal accepted answers.
+- Progress: recall after a gap, per-practice results, stages, reviews due, calendar, streaks, milestones, points; weekly printable report; CSV export.
+- Study plan versions with a workload preview and a calendar reminder file.
+- Library for your PDFs with source-page links.
+- Settings: theme, Arabic size, vowel-mark policy, hints, target recall, milestone rule, timezone.
+- Backup, validated restore (replace or merge), automatic snapshots, rebuild from history, confirmed reset.
+- Owner tools: import preview and diff, review queue with evidence, corrections with history, diagnostics, logs.
+- Offline app shell with a controlled update.
+
+### Verified
+
+Typecheck and lint clean; 100 unit tests; 53 browser tests across desktop Chromium, phone Chromium and phone WebKit; clean-clone build; build and repository scanned for private content. Details in [morning-report.md](morning-report.md) and [qa-checklist.md](qa-checklist.md).
+
+### Content
+
+467 words: 466 usable, 1 held back. 232 ayah examples, all matching the published text; 212 usable for context practice. 35 lessons plus 1 reference slot. No content has been verified by the owner or a teacher. See [content-audit.md](content-audit.md).
+
+### Not included
+
+Hosting, physical-iPhone testing, cloud sync, audio, speech grading, push notifications, widgets. See [known-issues.md](known-issues.md).
+
+### Upgrade notes
+
+First release. The database is at schema version 2; the upgrade from the development schema (version 1) is covered by a test.
+
 ## 0.0.1 — Preparation — 2026-10-09
 
-New isolated project and build handoff with copied private sources. No runnable release yet. Implementation, phone usage, cloud activation and tests pending. GitHub stores safe project code/docs; source assets remain local.
-
-For the first app release, replace/add exact version/date, working features, fixes, validation, content eligibility counts, limitations, launch/backup steps and pending external activation. Never claim a feature merely because this specification describes it.
+Planning documents and copies of the private sources. No runnable app.

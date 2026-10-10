@@ -1,0 +1,52 @@
+'use client';
+
+import { useEffect, useRef } from 'react';
+import { useLive } from '@/lib/use-live';
+import { syncQuietly } from '@/services/sync';
+import { getDb } from '@/storage/db';
+
+const MIN_GAP_MS = 30_000;
+const AFTER_ANSWER_MS = 5_000;
+
+/**
+ * Runs sync in the background when it is turned on: at launch, when the
+ * connection or the tab comes back, and shortly after new answers are saved.
+ * It does nothing, and makes no request, on a device where sync is off.
+ */
+export function useAutoSync(ready: boolean): void {
+  const lastRun = useRef(0);
+  const answers = useLive(() => getDb().events.count(), []).data;
+
+  useEffect(() => {
+    if (!ready) return;
+    const run = () => {
+      if (Date.now() - lastRun.current < MIN_GAP_MS) return;
+      lastRun.current = Date.now();
+      void syncQuietly();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') run();
+    };
+    run();
+    window.addEventListener('online', run);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('online', run);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [ready]);
+
+  const seen = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!ready || answers === undefined) return;
+    // The count at launch is covered by the run above; only a change counts.
+    const first = seen.current === undefined;
+    seen.current = answers;
+    if (first) return;
+    const timer = window.setTimeout(() => {
+      lastRun.current = Date.now();
+      void syncQuietly();
+    }, AFTER_ANSWER_MS);
+    return () => window.clearTimeout(timer);
+  }, [ready, answers]);
+}

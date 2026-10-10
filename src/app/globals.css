@@ -1,0 +1,249 @@
+@import "tailwindcss";
+
+/* Design tokens. One place for colour, type and spacing decisions.
+   Warm ivory paper, charcoal ink, a restrained emerald for action and state,
+   gold only for earned milestones. */
+:root {
+  --paper: #f7f3ea;
+  --surface: #fffdf7;
+  --surface-2: #efe9db;
+  --ink: #23282b;
+  --ink-soft: #586059;
+  --line: #ddd5c3;
+  --emerald: #17604a;
+  --emerald-strong: #0e4636;
+  --emerald-wash: #dcebe3;
+  --on-emerald: #fffdf7;
+  --gold: #8f6a12;
+  --gold-wash: #f3e7c4;
+  --danger: #9c3b2e;
+  --danger-wash: #f4dfd9;
+  --focus: #0e4636;
+  --arabic-scale: 1;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #121716;
+    --surface: #1a2120;
+    --surface-2: #232c2a;
+    --ink: #eae6db;
+    --ink-soft: #a9b1aa;
+    --line: #313c39;
+    --emerald: #63c2a1;
+    --emerald-strong: #8ad6ba;
+    --emerald-wash: #1f3a32;
+    --on-emerald: #0c1513;
+    --gold: #d8b25a;
+    --gold-wash: #3a3220;
+    --danger: #e59484;
+    --danger-wash: #3b2420;
+    --focus: #8ad6ba;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --paper: #121716;
+  --surface: #1a2120;
+  --surface-2: #232c2a;
+  --ink: #eae6db;
+  --ink-soft: #a9b1aa;
+  --line: #313c39;
+  --emerald: #63c2a1;
+  --emerald-strong: #8ad6ba;
+  --emerald-wash: #1f3a32;
+  --on-emerald: #0c1513;
+  --gold: #d8b25a;
+  --gold-wash: #3a3220;
+  --danger: #e59484;
+  --danger-wash: #3b2420;
+  --focus: #8ad6ba;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-line: var(--line);
+  --color-emerald: var(--emerald);
+  --color-emerald-strong: var(--emerald-strong);
+  --color-emerald-wash: var(--emerald-wash);
+  --color-on-emerald: var(--on-emerald);
+  --color-gold: var(--gold);
+  --color-gold-wash: var(--gold-wash);
+  --color-danger: var(--danger);
+  --color-danger-wash: var(--danger-wash);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-arabic: "Scheherazade New", "Geeza Pro", "Noto Naskh Arabic", "Times New Roman", serif;
+  --radius-card: 14px;
+  --radius-control: 10px;
+}
+
+html {
+  background: var(--paper);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  min-height: 100dvh;
+  overflow-x: hidden;
+}
+
+h1, h2, h3 {
+  letter-spacing: -0.012em;
+  line-height: 1.2;
+}
+
+/* Arabic is always right-to-left, in the locally served Arabic face, and
+   sized from one learner-controlled scale. */
+.arabic {
+  font-family: var(--font-arabic);
+  direction: rtl;
+  unicode-bidi: isolate;
+  line-height: 1.9;
+  font-feature-settings: "kern", "liga", "calt";
+}
+.arabic-word { font-size: calc(2.6rem * var(--arabic-scale)); line-height: 1.7; }
+.arabic-prompt { font-size: calc(3.6rem * var(--arabic-scale)); line-height: 1.6; }
+.arabic-row { font-size: calc(1.55rem * var(--arabic-scale)); line-height: 1.7; }
+.arabic-ayah { font-size: calc(1.85rem * var(--arabic-scale)); line-height: 2.15; }
+
+@media (max-width: 380px) {
+  .arabic-prompt { font-size: calc(3rem * var(--arabic-scale)); }
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+button, [role="button"], a, summary, select, input, label {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Safari and iOS draw native selects at their own small height and ignore
+   min-height, so the native chrome is replaced to keep a 44px touch target. */
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  min-height: 2.75rem;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%237a827c' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+}
+input[type="date"], input[type="time"], input[type="number"], input[type="search"] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-height: 2.75rem;
+}
+
+dialog {
+  color: var(--ink);
+}
+dialog::backdrop {
+  background: rgb(18 23 22 / 0.5);
+}
+
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.safe-top { padding-top: env(safe-area-inset-top, 0px); }
+
+/* The page thread on the Path: a single quiet line the lessons hang from. */
+.thread {
+  background: linear-gradient(var(--line), var(--line)) no-repeat 21px 0 / 2px 100%;
+}
+
+/* Flashcard: one side at a time, turned over like a paper card. Both faces
+   share one grid cell so the card is as tall as its taller side. */
+.flip {
+  display: block;
+  width: 100%;
+  perspective: 1400px;
+  text-align: center;
+  cursor: pointer;
+  border-radius: var(--radius-card);
+}
+.flip-inner {
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.flip-inner[data-side="back"] { transform: rotateY(180deg); }
+.flip-face {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 15rem;
+  padding: 1.25rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  /* Safari does not reliably hide the reverse of a face inside a button, so
+     the side facing away is also hidden outright, switching at the half-way
+     point of the turn when the card is edge-on. */
+  transition: visibility 0s linear 210ms;
+}
+.flip-back {
+  transform: rotateY(180deg);
+  background: var(--surface-2);
+  border-color: var(--gold);
+}
+.flip-inner[data-side="front"] > .flip-back,
+.flip-inner[data-side="back"] > .flip-face:not(.flip-back) {
+  visibility: hidden;
+}
+
+/* A known word inside an ayah: tappable, never restyles the letters. */
+.ayah-word {
+  border-radius: 0.375rem;
+  background: var(--gold-wash);
+  padding: 0 0.2em;
+  text-decoration: underline;
+  text-decoration-color: var(--gold);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.45em;
+  cursor: pointer;
+}
+.ayah-word[aria-pressed="true"] { background: var(--emerald-wash); text-decoration-color: var(--emerald); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+:root[data-motion="off"] *, :root[data-motion="off"] *::before, :root[data-motion="off"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+@keyframes settle {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.settle { animation: settle 180ms ease-out both; }
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff; color: #000; }
+  main { max-width: none !important; padding: 0 !important; }
+  .print-plain { border: 0 !important; box-shadow: none !important; background: transparent !important; }
+}

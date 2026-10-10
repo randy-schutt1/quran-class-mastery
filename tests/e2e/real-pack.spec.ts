@@ -1,0 +1,219 @@
+import { expect, test } from './fixtures';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { count, finishSession, flipCard, readNewWords, rows, shot, waitForShell } from './helpers';
+
+// Walkthrough with the real course, which every build carries built in (it is
+// skipped for a copy made with build:public). This file holds counts only, no
+// course text. Screenshots it takes contain course content and go to the
+// ignored evidence/ folder.
+
+test.describe.configure({ mode: 'serial' });
+test.use({ builtInCourse: true });
+
+async function courseBuiltIn(baseURL: string | undefined): Promise<boolean> {
+  try {
+    const res = await fetch(`${baseURL}/course/manifest.json`);
+    return res.ok && ((await res.json()) as { counts?: { vocabulary: number } }).counts?.vocabulary === 467;
+  } catch {
+    return false;
+  }
+}
+
+test.beforeEach(async ({ baseURL }, info) => {
+  test.skip(!(await courseBuiltIn(baseURL)), 'This build does not have the owner\u2019s course built in.');
+  mkdirSync(info.outputDir, { recursive: true });
+});
+
+/** First launch: the course is already there. Nothing to choose, pick or import. */
+async function firstLaunch(page: import('@playwright/test').Page): Promise<void> {
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/welcome\/$/);
+  await expect(page.getByText(/^Ready: .* 467 words in 35 lessons\. There is nothing to import\./)).toBeVisible();
+  await expect(page.getByRole('button', { name: /course pack file|pack found on this Mac/ })).toHaveCount(0);
+}
+
+test('real course: built in on first launch with true counts; study, path, words and owner tools use it', async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await firstLaunch(page);
+  await shot(page, 'real', '01-first-launch-course-ready');
+  expect(await count(page, 'vocab')).toBe(467);
+  expect(await count(page, 'lessons')).toBe(35);
+  expect(await count(page, 'examples')).toBe(232);
+  expect(await count(page, 'events')).toBe(0);
+  await page.getByRole('button', { name: 'Skip and use the defaults' }).click();
+  await expect(page.getByRole('button', { name: /Start today/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No course is installed yet' })).toHaveCount(0);
+  await shot(page, 'real', '02-today');
+  // A second launch changes nothing: same course, no duplicate install.
+  await page.reload();
+  await expect(page.getByRole('button', { name: /Start today/ })).toBeVisible();
+  expect(await count(page, 'vocab')).toBe(467);
+  expect((await rows<{ action: string }>(page, 'audit')).filter((a) => a.action === 'content.builtin').length).toBe(1);
+
+  // First session with real words.
+  await page.getByRole('button', { name: /Start today/ }).click();
+  await expect(page.getByText('New word.')).toBeVisible();
+  await page.waitForTimeout(300);
+  await shot(page, 'real', '03-new-word');
+  await readNewWords(page);
+  await page.waitForTimeout(300);
+  await shot(page, 'real', '03b-flashcard-front');
+  await flipCard(page).click();
+  await page.waitForTimeout(600);
+  await shot(page, 'real', '03c-flashcard-back');
+  await finishSession(page, (n) => (n === 2 ? 'Missed it' : 'Good'));
+  await shot(page, 'real', '04-summary');
+
+  // Words in ayahs: only ayahs containing a word learned so far are open.
+  await page.goto('/ayahs/');
+  const open = Number(await page.locator('div').filter({ has: page.getByText('Ayahs open', { exact: true }) }).last().locator('p').first().textContent());
+  expect(open).toBeGreaterThanOrEqual(1);
+  expect(open).toBeLessThan(40);
+  await expect(page.getByText('of 212')).toBeVisible();
+  const learned = new Set((await rows<{ vocabId: string }>(page, 'schedules')).map((x) => x.vocabId));
+  const allExamples = await rows<{ arabicText: string; segments: { text: string; vocabularyId: string }[] }>(page, 'examples');
+  const shownAyahs = await page.locator('p.arabic-ayah').allTextContents();
+  for (const text of shownAyahs) {
+    const ex = allExamples.find((e) => e.arabicText === text);
+    expect(ex, 'each ayah is shown exactly as stored').toBeTruthy();
+    expect(ex!.segments.some((seg) => learned.has(seg.vocabularyId))).toBe(true);
+  }
+  await page.waitForTimeout(300);
+  await shot(page, 'real', '04b-ayahs-open');
+  const introduced = await count(page, 'schedules');
+  expect(introduced).toBeGreaterThanOrEqual(5);
+
+  // Path: three parts, 35 lessons and the one reference slot.
+  await page.goto('/path/');
+  await expect(page.getByRole('heading', { level: 2 }).filter({ hasText: /^Part I+$/ })).toHaveCount(3);
+  await expect(page.getByText('Reading in the workbook, not a word list.')).toHaveCount(1);
+  await expect(page.getByRole('link', { name: /Read it in the Library \(PDF page 63, printed page 51\)/ })).toBeVisible();
+  await shot(page, 'real', '05-path');
+
+  // Words: all 467 listed; Arabic search works without vowel marks.
+  await page.goto('/words/');
+  await expect(page.getByText('467 of 467 words')).toBeVisible();
+  const vocab = await rows<{ id: string; arabic: string; status: string; spellingNotes: unknown[] }>(page, 'vocab');
+  const sample = vocab.find((v) => [...v.arabic].length >= 6 && !/[\s(]/.test(v.arabic))!;
+  const bare = sample.arabic.normalize('NFC').replace(/[ً-ٰٟۖ-ۭ]/g, '');
+  await page.getByLabel('Search words, meanings, lessons and your notes').fill(bare);
+  await expect(page.getByText(/^[1-9]\d* of 467 words/)).toBeVisible();
+  await expect(page.locator(`a[href="/word/?id=${sample.id}"]`)).toBeVisible();
+  await page.getByLabel('Search words, meanings, lessons and your notes').fill('');
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await page.getByLabel('Content check').selectOption('held');
+  await expect(page.getByText('1 of 467 words')).toBeVisible();
+  await page.getByLabel('Content check').selectOption('spelling');
+  await expect(page.getByText('36 of 467 words')).toBeVisible();
+  await shot(page, 'real', '06-words-spelling-notes');
+  expect(vocab.filter((v) => v.status === 'needs-review').length).toBe(1);
+
+  // Owner tools: counts and queues match the audit.
+  await page.goto('/admin/');
+  await expect(page.getByRole('row', { name: 'All 35 467 466 1' })).toBeVisible();
+  await expect(page.getByText(/Course outline: 36 slots, 35 with a lesson in the pack\./)).toBeVisible();
+  await expect(page.getByText(/408 passed both automated checks .* 59 were compared by eye by the build agent; 0 reviewed by you/)).toBeVisible();
+  await shot(page, 'real', '07-admin-course');
+  await page.getByText('Review', { exact: true }).click();
+  await expect(page.getByText('Words held back (1)')).toBeVisible();
+  await expect(page.getByText('Spelling notes (36)')).toBeVisible();
+  await expect(page.getByText('Ayah links held back (108)')).toBeVisible();
+  await page.getByRole('button').filter({ hasText: /PDF page 85/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Review entry' }).getByText('Agent, by eye')).toBeVisible();
+  await page.waitForTimeout(300);
+  await shot(page, 'real', '08-admin-review-held-word');
+  await page.getByRole('dialog', { name: 'Review entry' }).getByRole('button', { name: 'Close' }).last().click();
+  await page.getByText('Ayah links held back (108)').click();
+  await page.locator('ul button').first().click();
+  await expect(page.getByRole('dialog', { name: 'Review highlighted word' })).toBeVisible();
+  await page.waitForTimeout(300);
+  await shot(page, 'real', '09-admin-review-link');
+  await page.getByRole('dialog', { name: 'Review highlighted word' }).getByRole('button', { name: 'Close' }).last().click();
+
+  // Context practice: ayah text is shown exactly as stored.
+  await page.goto('/practice/');
+  await page.getByRole('group', { name: 'How' }).getByText('Words in ayahs', { exact: true }).click();
+  await page.getByRole('switch', { name: 'Include words I have not started' }).click();
+  await expect(page.getByText(/cards will be drawn from 291 available/)).toBeVisible();
+  await page.getByLabel('How many cards').selectOption('5');
+  await page.getByRole('button', { name: 'Start practice' }).click();
+  const examples = await rows<{ arabicText: string; status: string }>(page, 'examples');
+  expect(examples.every((e) => e.status === 'source-checked')).toBe(true);
+  const shown = (await page.locator('p.arabic-ayah').textContent()) as string;
+  expect(examples.some((e) => e.arabicText === shown)).toBe(true);
+  await page.waitForTimeout(300);
+  await shot(page, 'real', '10-context-card');
+  await finishSession(page);
+
+  await page.goto('/progress/');
+  await expect(page.getByRole('heading', { name: 'Recall after a gap' })).toBeVisible();
+  await shot(page, 'real', '11-progress');
+  expect(errors).toEqual([]);
+});
+
+test('real course: reference PDFs are in the Library without being added by hand; source links open; works offline; full backup restores', async ({ page, context }, info) => {
+  test.skip(!!process.env.E2E_BASE_URL, 'The reference PDFs are offered only by the local launcher on the Mac that has them.');
+  test.setTimeout(240_000);
+  await firstLaunch(page);
+  await page.getByRole('button', { name: 'Skip and use the defaults' }).click();
+  await expect(page.getByRole('button', { name: /Start today/ })).toBeVisible();
+
+  // The three course PDFs under 60 MB arrive in the background; the 158 MB one stays a one-tap add.
+  await expect.poll(() => count(page, 'libraryFiles'), { timeout: 90_000 }).toBe(3);
+  const files = await rows<{ name: string; sha256: string; sourceId: string | null; size: number }>(page, 'libraryFiles');
+  expect(files.find((f) => f.sourceId === 'workbook')).toMatchObject({ size: 3457814, sha256: '549c1cd1472c3525a7d5b10bb3143dd3a300d673f7d85cc13feb92d388eff00f' });
+  expect(files.some((f) => f.name === 'standard1-quran.pdf')).toBe(false);
+  await page.goto('/library/');
+  await expect(page.getByRole('heading', { name: 'In your library (3)' })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'standard1-quran.pdf' }).getByRole('button', { name: 'Add' })).toBeVisible();
+
+  // A word's source link opens the workbook at its PDF page.
+  const first = (await rows<{ id: string; courseOrder: number; sourceRef: { pdfPage: number } }>(page, 'vocab')).sort((a, b) => a.courseOrder - b.courseOrder)[0];
+  await page.goto(`/word/?id=${first.id}`);
+  await page.getByRole('link', { name: new RegExp(`PDF page ${first.sourceRef.pdfPage}`) }).click();
+  await expect(page).toHaveURL(/\/library\/\?source=workbook&page=19/);
+  await expect(page.locator('iframe')).toHaveAttribute('src', /^blob:.*#page=19$/);
+
+  // Offline with the real course.
+  await waitForShell(page);
+  await context.setOffline(true);
+  await page.goto('/');
+  await expect(page.getByText('Offline. Study still works and saves on this device.')).toBeVisible();
+  await page.getByRole('button', { name: /Start today/ }).click();
+  await finishSession(page);
+  const events = await count(page, 'events');
+  expect(events).toBeGreaterThan(5);
+
+  await context.setOffline(false);
+
+  // Full backup, wipe everything including the course, and come back.
+  await page.goto('/settings/#data');
+  await page.getByRole('switch', { name: 'Include the course' }).click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download backup' }).click()]);
+  const path = join(info.outputDir, 'full-backup.json');
+  await download.saveAs(path);
+  await page.getByRole('button', { name: 'Reset this device' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Reset this device?' });
+  await dialog.getByRole('switch', { name: 'Also remove the course' }).click();
+  await dialog.getByLabel('Type RESET to confirm').fill('RESET');
+  await dialog.getByRole('button', { name: 'Erase and reset' }).click();
+  await expect(page).toHaveURL(/\/welcome\/$/);
+  // The built-in course is back at once; progress is gone until restored.
+  expect(await count(page, 'vocab')).toBe(467);
+  expect(await count(page, 'events')).toBe(0);
+  await page.getByRole('button', { name: 'Skip and use the defaults' }).click();
+  await expect(page.getByRole('button', { name: /Start today/ })).toBeVisible();
+  await page.goto('/settings/#data');
+  await page.locator('#backup-file').setInputFiles(path);
+  await expect(page.getByText('The course is inside this backup and will be restored with it.')).toBeVisible();
+  await page.getByRole('button', { name: 'Replace and restore' }).click();
+  await expect(page.getByText(/^Restored\./)).toBeVisible();
+  expect(await count(page, 'vocab')).toBe(467);
+  expect(await count(page, 'examples')).toBe(232);
+  expect(await count(page, 'events')).toBe(events);
+  await page.goto('/');
+  await expect(page.getByText('1 day studied')).toBeVisible();
+});

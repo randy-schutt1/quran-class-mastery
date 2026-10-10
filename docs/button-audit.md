@@ -1,0 +1,117 @@
+# Control audit
+
+Every interactive control in release 0.1.0, what it does, and whether a browser test presses it. "Test" names the spec in `tests/e2e`; "manual" means it was exercised in a scripted walkthrough or by code review only. Disabled controls are listed with the reason shown to the user. There are no decorative buttons.
+
+## Shell (every screen)
+
+| Control | Outcome | Test |
+|---|---|---|
+| App name | Goes to Today | manual |
+| Tabs: Today, Path, Practice, Words, Progress | Navigate | offline, layout |
+| Search button, ⌘K / Ctrl+K | Opens the search dialog; disabled content during an exam with the reason | features (global search) |
+| More (mobile) | Opens a sheet with Study plan, Library, Weekly report, Settings, Owner tools | layout (keyboard) |
+| Rail links (desktop) | Same five destinations | features (direct routes) |
+| Update now | Applies the downloaded app shell and reloads once | offline |
+| Skip to content | Moves focus to the main region | layout |
+
+## Setup
+
+| Control | Outcome | Test |
+|---|---|---|
+| Reading comfort, practice toggles, minutes, timezone | Saved to profile, settings and plan on continue | core; unit |
+| Choose a course pack file / Use the pack found on this Mac | Stages a preview; changes nothing yet | core, real-pack |
+| Install this course / Cancel | Activates atomically / discards the preview | core |
+| Save and continue / Skip and use the defaults | Saves choices / saves defaults; both go to Today | core |
+
+## Today
+
+| Control | Outcome | Test |
+|---|---|---|
+| Start today's session / Start another session | Builds and opens a session | core |
+| Resume session / End it (with confirmation) | Opens the open session / closes it keeping answers | manual; unit (endSession) |
+| Length today 5–30 | Re-plans this one session; plan unchanged | features (multiple choice…) |
+| Change plan, Open this lesson, Review the plan, Back up now | Navigate | manual |
+| Practise early anyway / Open the Path | Extra session labelled as early / navigate | manual |
+| Dismiss (milestone) | Marks milestones seen | manual |
+
+## Session
+
+| Control | Outcome | Test |
+|---|---|---|
+| I have read it | Records the word as viewed (no schedule) | core |
+| Give me a hint / Another hint | Shows a hint; the answer becomes assisted | core |
+| Flashcard (tap, Space or Enter) | Turns the card over and back; saves nothing | core (flashcard…) |
+| Show answer / I don't know (ayah and typed cards) | Reveals; the second records "shown the answer" | features (context) |
+| Missed it, Hard, Good, Easy | One saved answer and schedule step | core |
+| Still missed it / Got it with the hint | Both saved as assisted or missed, rated Again | core |
+| Check, Continue, My answer meant the same, Always accept… | Typed checking, save, manual correction, personal accepted answer | features (practice) |
+| Multiple-choice options, Continue | Records recognition only | features (multiple choice…) |
+| Save answer and go on / Leave blank (exam) | Stores the raw answer, no feedback | features (practice) |
+| Count it as correct (exam results) / Save results | Correction, then one event per answered item | features (practice) |
+| Pause / Resume | Hides the card and stops the clock | features (multiple choice…) |
+| Leave → Keep going, End it now or Finish and see results, Leave and resume later | As labelled | features (practice) |
+| Continue in this tab | Takes over the session from another tab | features (two tabs) |
+| Try saving again / Download a backup now | Retries the same command / exports a backup | features (failed save) |
+| Why this card? | Shows the reason, stage and schedule | manual |
+| Summary links | Navigate | core |
+
+## Words in ayahs
+
+| Control | Outcome | Test |
+|---|---|---|
+| Highlighted word in an ayah | Shows that word's meaning, linked to its page; tap again to hide | features (words in ayahs grow…) |
+| Practise words in these ayahs | Context practice on learned words only | features (words in ayahs grow…) |
+| Show more | Lists further open ayahs | manual |
+| Read your ayahs / See how it works (on Practice) | Navigate | manual |
+
+## Path, Lesson, Practice
+
+| Control | Outcome | Test |
+|---|---|---|
+| Lesson rows, reference row | Open the lesson / the Library at the page | features (path), real-pack |
+| Take the checkpoint | Starts a part exam; unavailable under 10 introduced words, with the count shown | manual |
+| Open it now for class | Records a jump; grants nothing | features (path) |
+| Learn the next N words, Review N due, Extra practice | Start the matching session | features (path) |
+| Typed quiz, Multiple choice, Lesson exam | Start quizzes on introduced words | manual |
+| Practice form: how, on what, how many, include new, exam mode, Start | Builds that practice; Start is disabled when nothing qualifies, with the reason | features (practice, context) |
+| Repair N weak words | Starts repair; disabled at zero with the rule stated | features (multiple choice…) |
+| Take the class preparation exam | Exam over the assignment | manual |
+
+## Words and Word
+
+| Control | Outcome | Test |
+|---|---|---|
+| Search, Filters, seven filters, Favourites only, Sort, Clear all, Show more | Filter, sort, reset and page the list; state is remembered | features (words) |
+| Sort: Frequency | Disabled: the pack has no frequency data | features (words) |
+| Add favourite / Favourite | Toggles | features (global search) |
+| Save notes, Add / remove accepted answer | Persist personal annotations | features (global search); manual |
+| Source link, look-alike links, Review it in Owner tools | Navigate | real-pack; manual |
+
+## Progress, Report, Plan
+
+| Control | Outcome | Test |
+|---|---|---|
+| Weekly report, month arrows, weak-word links, Repair these, Prepare for class | Navigate, change month, start repair | manual |
+| This week / Last week, Print, three CSV exports, Full backup | Switch week, print, download, navigate | features (weekly report) |
+| Minutes, days, scope, new-word limit, class date, assignment, preferred time | Edit the draft with a live preview | features (study plan) |
+| Download calendar reminder | Downloads an `.ics`; disabled until a time is set, with the reason | manual |
+| Save plan / Discard changes | New plan version / reset the form; Save is disabled when invalid, with the reasons listed | features (study plan) |
+
+## Library, Settings, Owner tools
+
+| Control | Outcome | Test |
+|---|---|---|
+| Choose PDF files, Add (found on this Mac) | Store the file or explain why not | core, features (library), real-pack |
+| Open, Go, Open in a new tab, Save a copy, Close | View at a page, fallbacks, close | features (library), real-pack |
+| Course source select, Remove (with confirmation) | Link to a source / delete from this browser | features (library) |
+| Display, study and scheduling settings | Saved at once with visible effect | features (settings) |
+| Play word audio | Disabled: the course has no audio | features (settings) |
+| Download backup, Choose a backup file, Replace or Merge, Restore this (snapshot) | Export, dry run, apply, undo | features (backup); unit |
+| Rebuild from attempt history | Recomputes schedules and day totals | unit |
+| Reset this device → Erase and reset | Disabled until RESET is typed; snapshots first | features (backup) |
+| Owner tools sections, queue selector, filter | Navigate and filter | features (owner tools), real-pack |
+| Checked against source, Hold back, Reject, Save correction | Disabled until a note or reason is given; each writes evidence and history | features (owner tools) |
+| The link is right / Not this entry | Decision on an ayah link | manual |
+| Check again, Ask the browser to keep this data, Download diagnostics, Clear (error log) | As labelled | features (owner tools); manual |
+
+Controls marked "manual" have no dedicated browser assertion. Their handlers call the same tested services as their neighbours, but that is weaker evidence than a test.

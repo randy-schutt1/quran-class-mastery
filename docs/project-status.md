@@ -1,13 +1,44 @@
 # Project status
 
-Date: 2026-10-09 (America/New_York). Phase: preparation. Status: build handoff ready; new app not built. M0–M6 implementation pending.
+Last updated: 2026-10-10 (America/New_York).
 
-Completed: source discovery/copy plan, source duplication, filtered reference copy, requirements/design/learning/storage/security/testing plans, real /goal prompt and runbook.
+**Phase:** 0.4.0: sync by a one-time code is live. **Status:** running at http://localhost:3036 and published at https://quran-class-mastery.vercel.app, both with the course built in and sync available. The owner has not turned sync on yet.
 
-Open: build every P0/P1 requirement, validate content, runtime launch/tests, recovery/offline evidence, safe Git checkpoints, Forge launch integration, morning report.
+## Milestones
 
-Optional external gates: Vercel HTTPS delivery and owner access, live Supabase activation, physical iPhone installation/acceptance. They do not block local development.
+| Milestone | State | Evidence |
+|---|---|---|
+| M0 Baseline and content audit | Done | [content-audit.md](content-audit.md); `npm run audit:content` |
+| M1 Durable foundation | Done | Schema v1→v2 upgrade test, backup/restore tests |
+| M2 Learning core | Done | Scheduler, answer-command and exam tests |
+| M3 Course and personal plan | Done | Path, plan, streak, milestone tests |
+| M4 Find, understand, manage | Done | Words, report, library, owner-tools tests |
+| M5 Production and offline verification | Done on this Mac | 53 browser tests, 3 configurations |
+| M6 Handoff and activation packet | Done | [morning-report.md](morning-report.md), [approval-queue.md](approval-queue.md) |
 
-Next action: open Claude Code in this root and paste docs/overnight-goal.md command. No build has been launched by the preparation task. Append repository creation/validation results after execution.
+## Completed
 
-GitHub: private repository https://github.com/randy-schutt1/quran-class-mastery created; planning baseline pushed to main. Safe tracked-file scan passed.
+All P0 (FR01–FR14) and P1 (FR15–FR21) requirements, traced in [requirements-trace.md](requirements-trace.md). Typecheck, lint, 100 unit tests, production build, 53 browser tests, clean-clone build, private-content scans.
+
+## Open
+
+- Physical iPhone test (needs the device; the https address now exists).
+- Owner: turn sync on on the Mac, paste the code on the phone.
+- Vercel is not connected to GitHub; deploys are run from this Mac with `npm run deploy`.
+- Forge Portal wiring (snippets ready; portal repository busy on another branch).
+- Owner review of 1 held-back word, 36 spelling notes, 108 ayah links.
+- Merge of `build/local-platform` into `main`.
+
+## Blockers
+
+None for local use.
+
+## Next action
+
+Owner: on the Mac, Settings → Sync → Turn on sync on this device. Then open https://quran-class-mastery.vercel.app in Safari on the iPhone, add it to the Home Screen, paste the code in Settings → Sync, and follow the checklist in [approval-queue.md](approval-queue.md) item 3.
+
+## Resume notes for an agent
+
+Read `log.md` (latest entry), this file and `git status`. The app's own data is in the browser, not the repository; do not reset or reseed a real profile. Re-run `npm run check` and `npx playwright test` before changing behaviour. After a deploy run `npm run scan:hosted` and `npm run e2e:hosted`. The schema tests in `tests/unit/cloud-schema.test.ts` must pass before any migration is applied; how to apply one is in `supabase/README.md`.
+
+GitHub: https://github.com/randy-schutt1/quran-class-mastery (private), branch `build/local-platform`.

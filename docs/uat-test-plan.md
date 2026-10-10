@@ -1,23 +1,43 @@
 # User acceptance test plan
 
-App: Quran Class Mastery. Version/tester/date/device/URL: fill after actual execution. Purpose: demonstrate the owner can study supplied materials consistently and recover progress. Preconditions: fresh local profile, eligible private pack imported, no cloud keys. Agent walkthroughs and owner acceptance are separate.
+App: Quran Class Mastery 0.1.0. URL: http://localhost:3036. Date of agent walkthroughs: 2026-10-09/10. Device: this Mac; browsers: Playwright Chromium (1440px and 390px) and Playwright WebKit 27.2 (iPhone 14 profile).
 
-| ID | Scenario and steps | Expected result | Actual/status |
+"Agent: pass" means an automated browser walkthrough did the steps and saw the expected result. **Owner acceptance is a separate column and is not inferred from it.**
+
+| ID | Scenario | Expected result | Agent result | Owner |
+|---|---|---|---|---|
+| U01 | Fresh launch, choose 5 min and default skills, import pack | Real Today plan, sourced counts, no prior progress | Pass (`core.spec` first launch; `real-pack.spec` with the real pack) | Not yet tested |
+| U02 | Study correct, incorrect and hinted words; leave; reload and resume | Exact history and position; correct schedule | Pass (`core.spec` session test) | Not yet tested |
+| U03 | Open path, complete lesson work, jump to a class unit | Coverage changes; retention pending; jump invents no mastery | Pass (`features.spec` path and lesson) | Not yet tested |
+| U04 | Quiz: recognition, recall, context; exam results | Distinct records, accurate feedback, only eligible examples | Pass (`features.spec` practice and context tests) | Not yet tested |
+| U05 | Choose 15 min, weekdays and assignment with a date | Saved plan, workload preview, old history kept | Pass (`features.spec` study plan) | Not yet tested |
+| U06 | Study across midnight; hide tab; rest day and return | Honest time, date and streak handling | Pass in unit tests with fixed clocks; not observed live | Not yet tested |
+| U07 | Search Arabic and English; filters, sorts, no results | Correct counts, navigation and recovery | Pass (`features.spec` words, global search) | Not yet tested |
+| U08 | Change theme, font size, hints; add note and favourite | Visible effects survive reload; hints are not mastery | Pass (`features.spec` settings, global search) | Not yet tested |
+| U09 | Import PDF, open a source page; invalid pack, then a correction | Source opens; invalid import safe; history kept | Pass in Chromium (inline page shown). In WebKit the inline frame is blank; the new-tab fallback is offered | Not yet tested |
+| U10 | Export backup; restore to a fresh profile; corrupt file | Correct recovery; corrupt file changes nothing | Pass (`features.spec` backup; `real-pack.spec` full backup) | Not yet tested |
+| U11 | Production offline; shell update during a session | Study and reload work; update keeps state | Pass in Chromium and WebKit (`offline.spec`) | Not yet tested |
+| U12 | Weekly report with sparse history | Real counts, denominators, "not tested yet" labels | Pass (`features.spec` weekly report; `core.spec` progress on day one) | Not yet tested |
+| U13 | Phone widths, WebKit navigation and keyboard | Usable layout, accessible controls | Pass for layout and touch targets; keyboard test skipped in WebKit | Not yet tested |
+| U14 | Physical iPhone: https install, private import, airplane-mode study | Real device launch, offline, persistence, restore | **Not tested** | Pending owner and device |
+| U15 | Hosted owner sign-in and sync across two devices | Owner boundaries, conflict handling | **Not built** | Pending decision |
+
+## Bugs found
+
+| ID | Description | Severity | Status |
 |---|---|---|---|
-| U01 | Fresh launch, select 5 min and default skills, import pack | Real Today plan, sourced counts, no fake prior progress | Pending |
-| U02 | Study correct/incorrect/hinted words, leave, reload/resume | Exact committed history and position; correct reward/schedule | Pending |
-| U03 | Open path, complete lesson, jump to class unit | Completion changes; retention pending; jump doesn't invent mastery | Pending |
-| U04 | Quiz recognition/recall/context; exam results | Distinct metrics, accurate feedback, only eligible examples | Pending |
-| U05 | Choose 15 min, weekdays and assignment/date | Saved plan and sensible workload preview; old history retained | Pending |
-| U06 | Study across midnight; hide tab; rest day and return | Honest active time/date/streak handling | Pending |
-| U07 | Search Arabic/English, filters/sorts and no-results | Correct counts/results/source navigation and recovery | Pending |
-| U08 | Change theme/font/hints; add note/favorite | Visible effects survive reload; optional hints not mastery | Pending |
-| U09 | Import PDF, open source; admin invalid pack then correction | Source opens; invalid import safe; version history maintained | Pending |
-| U10 | Export complete backup; restore fresh profile; corrupt import | Correct recovery; corrupt file does not overwrite | Pending |
-| U11 | Production offline, active-session shell update | Study/reload works; update preserves state | Pending |
-| U12 | Inspect weekly progress/report with sparse history | Real counts/denominators and untested labels | Pending |
-| U13 | Phone widths/WebKit navigation/keyboard | Usable layout with accessible controls | Pending emulation |
-| U14 | Physical iPhone HTTPS install, private import, airplane-mode study | Real device launch/offline/persistence/restore verified | Pending owner |
-| U15 | Hosted owner auth/sync across two devices | Correct owner boundaries, conflict/recovery/reload | Pending activation |
+| B1 | Reloading the tab lost ownership of the open session | High | Fixed |
+| B2 | Exam corrections lagged behind the checkbox | Low | Fixed |
+| B3 | "Update now" did nothing on the visit that first installed the shell | Medium | Fixed |
+| B4 | Selects rendered 23px tall in WebKit | Medium | Fixed |
+| B5 | PDFs could not be stored in WebKit | High for Library on Safari | Fixed for files up to 100 MB; see L2 |
+| B6 | Inline PDF frame blank in WebKit | Medium | Open (L1) |
 
-Log bugs with ID, severity, steps, evidence and resolution. Final decision: not yet tested; owner approval not inferred from automated checks. Local acceptance can pass while device/hosted gates remain pending.
+## Final decision
+
+- [ ] Approved
+- [ ] Approved with minor issues
+- [ ] Not approved
+- [ ] Needs rework
+
+Not yet decided. The owner has not tested.

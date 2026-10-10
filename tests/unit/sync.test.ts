@@ -1,0 +1,306 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { planForDate } from '@/domain/streaks';
+import type { SessionItem, SessionRow } from '@/domain/types';
+import { exportBackup, inspectBackup, resetData, restoreBackup } from '@/services/backup';
+import { CloudError, setCloudTransportForTest, type CloudTransport } from '@/services/cloud';
+import { savePlan } from '@/services/plans';
+import { startSession, submitAnswer } from '@/services/study';
+import { currentSyncCode, linkDevice, looksLikeSyncCode, newSyncCode, SyncCodeRefusedError, syncNow, syncQuietly, syncStatus, turnOffSync, turnOnSync } from '@/services/sync';
+import { type AppDb, setDbForTest } from '@/storage/db';
+import { CloudCallError, createFakeCloud, type FakeCloud } from '../shared/fake-cloud';
+import { at, freshDb } from './fixtures';
+
+// Two devices are two separate browser databases; `switchTo(device)` switches the
+// app to one of them. The "cloud" is the real migration running on an
+// in-process Postgres (tests/shared/fake-cloud.ts).
+
+let cloud: FakeCloud;
+let mac: AppDb;
+let phone: AppDb;
+let online = true;
+let failAfterStoring = false;
+
+const transport: CloudTransport = async (fn, args, code) => {
+  if (!online) throw new CloudError('offline', 'The database could not be reached.');
+  try {
+    const result = await cloud.call(fn, args, code);
+    if (failAfterStoring) {
+      failAfterStoring = false;
+      throw new CloudError('offline', 'The answer was lost on the way back.');
+    }
+    return result;
+  } catch (error) {
+    if (error instanceof CloudCallError) throw new CloudError(error.code === '42501' ? 'not-registered' : 'rejected', error.message, error.code);
+    throw error;
+  }
+};
+
+const switchTo = (device: AppDb) => setDbForTest(device);
+
+/** Study `count` words in one session on the current device. */
+async function study(device: AppDb, date: string, tag: string, count = 3, opts: { finish?: boolean; response?: string } = {}): Promise<SessionRow> {
+  switchTo(device);
+  const vocab = await device.vocab.orderBy('courseOrder').toArray();
+  const items: SessionItem[] = vocab.slice(0, count).map((v, i) => ({ key: `k${i}`, cardId: `${v.id}|recall`, vocabId: v.id, skill: 'recall', taskType: 'typed', reason: 'due', state: 'pending' }));
+  let s = await startSession({ kind: 'daily', title: 'T', exam: false, items, budgetMinutes: 10, scope: null }, 'tab', at(date));
+  const answers = opts.finish === false ? count - 1 : Number.POSITIVE_INFINITY;
+  for (let n = 0; s.status === 'active' && n < answers; n += 1) {
+    const now = at(date, `12:${String(n + 1).padStart(2, '0')}:00`);
+    s = (await submitAnswer({ commandId: `${tag}-${date}-${n}`, sessionId: s.id, itemKey: s.items[s.position].key, expectedRevision: s.revision, tabId: 'tab', now, startedAt: new Date(now.getTime() - 9000), activeMs: 9000, outcome: 'correct', hintCount: 0, revealed: false, selfRating: 'good', response: opts.response })).session;
+  }
+  return s;
+}
+
+async function picture(device: AppDb) {
+  const sort = <T,>(rows: T[], key: keyof T) => [...rows].sort((a, b) => String(a[key]).localeCompare(String(b[key])));
+  return {
+    events: sort(await device.events.toArray(), 'id').map((e) => ({ ...e, response: null })),
+    schedules: sort(await device.schedules.toArray(), 'cardId'),
+    days: sort(await device.days.toArray(), 'studyDate').map((d) => ({ studyDate: d.studyDate, activeMs: d.activeMs, attempts: d.attempts, met: !!d.goalMetAt })),
+  };
+}
+
+const cloudEvents = async () => (await cloud.admin<{ n: number }>('select count(*)::int as n from quran_mastery.review_events'))[0].n;
+
+beforeAll(async () => {
+  setCloudTransportForTest(transport);
+});
+
+afterAll(async () => {
+  setCloudTransportForTest(null);
+});
+
+beforeEach(async () => {
+  cloud = await createFakeCloud();
+  online = true;
+  failAfterStoring = false;
+  ({ db: mac } = await freshDb({ lessons: 2, wordsPerLesson: 5, plan: { id: 'plan-mac' } }));
+  ({ db: phone } = await freshDb({ lessons: 2, wordsPerLesson: 5, plan: { id: 'plan-phone' } }));
+});
+
+afterEach(async () => {
+  await cloud.close();
+});
+
+describe('sync codes', () => {
+  it('are long, random and shaped the way the database expects', () => {
+    const a = newSyncCode();
+    const b = newSyncCode();
+    expect(a).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(a).not.toBe(b);
+    expect(looksLikeSyncCode(` ${a}\n`)).toBe(true);
+    expect(looksLikeSyncCode('password123')).toBe(false);
+  });
+});
+
+describe('sync between two devices', () => {
+  it('is off until a device turns it on, and says so', async () => {
+    await study(mac, '2026-10-01', 'mac');
+    expect(await syncStatus()).toMatchObject({ available: true, on: false, pending: 0, lastOkAt: null });
+    expect(await syncNow()).toMatchObject({ ran: false });
+    expect(await cloudEvents()).toBe(0);
+  });
+
+  it('carries the first device’s history to the second, which ends up with identical schedules', async () => {
+    await study(mac, '2026-10-01', 'mac');
+    await study(mac, '2026-10-03', 'mac');
+    const code = await turnOnSync(at('2026-10-03', '13:00:00'));
+    expect(await currentSyncCode()).toBe(code);
+    expect(await syncStatus()).toMatchObject({ on: true, pending: 0, lastOkAt: at('2026-10-03', '13:00:00').toISOString(), lastError: null });
+    expect(await cloudEvents()).toBe(await mac.events.count());
+
+    switchTo(phone);
+    expect(await phone.events.count()).toBe(0);
+    const result = await linkDevice(code, at('2026-10-03', '14:00:00'));
+    expect(result).toMatchObject({ ran: true, pushed: 0, pulled: 6, pending: 0, pullDeferred: false });
+    expect(await picture(phone)).toEqual(await picture(mac));
+    expect((await phone.plans.toArray()).map((p) => p.id).sort()).toEqual(['plan-mac', 'plan-phone']);
+  });
+
+  it('merges study done on both devices, in either order, without duplicates', async () => {
+    await study(mac, '2026-10-01', 'mac');
+    const code = await turnOnSync();
+    switchTo(phone);
+    await linkDevice(code);
+    await study(phone, '2026-10-02', 'phone');
+    await study(mac, '2026-10-03', 'mac');
+
+    switchTo(phone);
+    expect(await syncStatus()).toMatchObject({ pending: 3 });
+    expect(await syncNow()).toMatchObject({ pushed: 3, pulled: 0 });
+    switchTo(mac);
+    expect(await syncNow()).toMatchObject({ pushed: 3, pulled: 3 });
+    switchTo(phone);
+    expect(await syncNow()).toMatchObject({ pushed: 0, pulled: 3, pending: 0 });
+
+    expect(await mac.events.count()).toBe(9);
+    expect(await cloudEvents()).toBe(9);
+    expect(await picture(phone)).toEqual(await picture(mac));
+    // A second round changes nothing anywhere.
+    switchTo(mac);
+    expect(await syncNow()).toMatchObject({ pushed: 0, pulled: 0 });
+    switchTo(phone);
+    expect(await syncNow()).toMatchObject({ pushed: 0, pulled: 0 });
+    expect(await cloudEvents()).toBe(9);
+  });
+
+  it('does not send what the learner typed', async () => {
+    await study(mac, '2026-10-01', 'mac', 2, { response: 'what I typed' });
+    expect((await mac.events.toArray()).some((e) => e.response === 'what I typed')).toBe(true);
+    await turnOnSync();
+    const stored = await cloud.admin<{ body: { response: unknown } }>('select body from quran_mastery.review_events');
+    expect(stored).toHaveLength(2);
+    expect(stored.every((r) => r.body.response === null)).toBe(true);
+    expect(JSON.stringify(stored)).not.toContain('what I typed');
+    expect((await mac.events.toArray()).some((e) => e.response === 'what I typed')).toBe(true);
+  });
+
+  it('refuses a second, different code and leaves that device untouched', async () => {
+    await study(mac, '2026-10-01', 'mac');
+    await turnOnSync();
+    switchTo(phone);
+    await expect(turnOnSync()).rejects.toBeInstanceOf(SyncCodeRefusedError);
+    await expect(linkDevice(newSyncCode())).rejects.toBeInstanceOf(SyncCodeRefusedError);
+    await expect(linkDevice('not a code')).rejects.toThrow(/does not look like a sync code/);
+    expect(await syncStatus()).toMatchObject({ on: false });
+    expect(await phone.events.count()).toBe(0);
+  });
+});
+
+describe('sync when things go wrong', () => {
+  it('keeps answers on the device while offline, reports them as waiting, and sends them later', async () => {
+    await study(mac, '2026-10-01', 'mac');
+    await turnOnSync(at('2026-10-01', '13:00:00'));
+    online = false;
+    await study(mac, '2026-10-02', 'mac');
+    switchTo(mac);
+    await expect(syncNow(at('2026-10-02', '13:00:00'))).rejects.toMatchObject({ problem: 'offline' });
+    expect(await syncQuietly()).toBeNull();
+    const status = await syncStatus();
+    expect(status).toMatchObject({ on: true, pending: 3, lastOkAt: at('2026-10-01', '13:00:00').toISOString() });
+    expect(status.lastError).toMatchObject({ problem: 'offline' });
+    expect(await mac.events.count()).toBe(6);
+    expect(await cloudEvents()).toBe(3);
+
+    online = true;
+    expect(await syncNow(at('2026-10-02', '14:00:00'))).toMatchObject({ pushed: 3, pending: 0 });
+    expect(await syncStatus()).toMatchObject({ pending: 0, lastError: null, lastOkAt: at('2026-10-02', '14:00:00').toISOString() });
+    expect(await cloudEvents()).toBe(6);
+  });
+
+  it('does not duplicate answers when the reply to an upload is lost', async () => {
+    await study(mac, '2026-10-01', 'mac');
+    await turnOnSync();
+    await study(mac, '2026-10-02', 'mac');
+    switchTo(mac);
+    failAfterStoring = true;
+    await expect(syncNow()).rejects.toMatchObject({ problem: 'offline' });
+    expect(await cloudEvents()).toBe(6);
+    expect(await syncStatus()).toMatchObject({ pending: 3 });
+    expect(await syncNow()).toMatchObject({ pushed: 3, pending: 0 });
+    expect(await cloudEvents()).toBe(6);
+  });
+
+  it('waits for an open study session to finish before changing schedules under it', async () => {
+    await study(mac, '2026-10-01', 'mac');
+    const code = await turnOnSync();
+    switchTo(phone);
+    await linkDevice(code);
+    await study(mac, '2026-10-02', 'mac');
+    switchTo(mac);
+    await syncNow();
+
+    const open = await study(phone, '2026-10-02', 'phone', 3, { finish: false });
+    expect(open.status).toBe('active');
+    const schedulesBefore = JSON.stringify((await picture(phone)).schedules);
+    expect(await syncNow()).toMatchObject({ pushed: 2, pulled: 0, pullDeferred: true });
+    expect(JSON.stringify((await picture(phone)).schedules)).toBe(schedulesBefore);
+
+    const now = at('2026-10-02', '12:30:00');
+    await submitAnswer({ commandId: 'phone-last', sessionId: open.id, itemKey: open.items[open.position].key, expectedRevision: open.revision, tabId: 'tab', now, startedAt: new Date(now.getTime() - 5000), activeMs: 5000, outcome: 'correct', hintCount: 0, revealed: false, selfRating: 'good' });
+    expect(await syncNow()).toMatchObject({ pushed: 1, pulled: 3, pullDeferred: false });
+    switchTo(mac);
+    await syncNow();
+    expect(await picture(phone)).toEqual(await picture(mac));
+  });
+
+  it('stops trusting a code the database no longer accepts, without losing local answers', async () => {
+    await study(mac, '2026-10-01', 'mac');
+    await turnOnSync();
+    await cloud.admin('delete from quran_mastery.owner_key');
+    await study(mac, '2026-10-02', 'mac');
+    switchTo(mac);
+    await expect(syncNow()).rejects.toMatchObject({ problem: 'not-registered' });
+    expect((await syncStatus()).lastError).toMatchObject({ problem: 'not-registered' });
+    expect(await mac.events.count()).toBe(6);
+  });
+});
+
+describe('sync and the other data tools', () => {
+  it('keeps the sync code out of backup files', async () => {
+    await study(mac, '2026-10-01', 'mac');
+    const code = await turnOnSync();
+    const backup = await exportBackup({ content: true, library: false });
+    expect(backup.text).not.toContain(code);
+    expect(backup.text).not.toContain('sync.code');
+  });
+
+  it('turning sync off keeps everything, here and in the cloud copy', async () => {
+    await study(mac, '2026-10-01', 'mac');
+    const code = await turnOnSync();
+    await turnOffSync();
+    expect(await syncStatus()).toMatchObject({ on: false, pending: 0, lastOkAt: null });
+    expect(await currentSyncCode()).toBeNull();
+    expect(await mac.events.count()).toBe(3);
+    expect(await cloudEvents()).toBe(3);
+    // Linking again with the same code just carries on.
+    expect(await linkDevice(code)).toMatchObject({ pushed: 3, pulled: 0, pending: 0 });
+    expect(await cloudEvents()).toBe(3);
+  });
+
+  it('a reset unlinks the device instead of letting the next sync undo the reset', async () => {
+    await study(mac, '2026-10-01', 'mac');
+    await turnOnSync();
+    await resetData({ progress: true, content: false, library: false });
+    expect(await syncStatus()).toMatchObject({ on: false });
+    expect(await syncNow()).toMatchObject({ ran: false });
+    expect(await mac.events.count()).toBe(0);
+    expect(await cloudEvents()).toBe(3);
+  });
+
+  it('after a backup restore, the next sync brings back what the restore removed', async () => {
+    await study(mac, '2026-10-01', 'mac');
+    const backup = await exportBackup({ content: false, library: false });
+    const code = await turnOnSync();
+    await study(mac, '2026-10-02', 'mac');
+    switchTo(mac);
+    await syncNow();
+    expect(await cloudEvents()).toBe(6);
+
+    await restoreBackup(await inspectBackup(backup.text), 'replace');
+    expect(await mac.events.count()).toBe(3);
+    // The restore puts back the backup's settings and plans; it does not touch the link.
+    expect(await currentSyncCode()).toBe(code);
+    expect(await syncNow()).toMatchObject({ pulled: 3 });
+    expect(await mac.events.count()).toBe(6);
+  });
+
+  it('shares plan versions, and both devices choose the same one', async () => {
+    switchTo(mac);
+    const code = await turnOnSync();
+    const current = (await mac.plans.toArray())[0];
+    await savePlan({ ...current, dailyMinutes: 20 }, at('2026-10-05'));
+    await syncNow();
+    switchTo(phone);
+    await linkDevice(code);
+    switchTo(mac);
+    await syncNow();
+    const ids = async (device: AppDb) => (await device.plans.toArray()).map((p) => p.id).sort();
+    expect(await ids(phone)).toEqual(await ids(mac));
+    expect(await ids(mac)).toHaveLength(3);
+    for (const date of ['2026-10-01', '2026-10-05', '2026-12-01']) {
+      expect(planForDate(await phone.plans.toArray(), date)?.id, date).toBe(planForDate(await mac.plans.toArray(), date)?.id);
+    }
+    expect(planForDate(await phone.plans.toArray(), '2026-10-06')?.dailyMinutes).toBe(20);
+  });
+});

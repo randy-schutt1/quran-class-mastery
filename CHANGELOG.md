@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.4.0 — 2026-10-10
+
+- Sync between devices with a one-time sync code and no account (Settings → Sync). Live on the hosted app and this Mac; off on each device until turned on there.
+- New migration `20261010130000_sync_code.sql` replacing the unused account-based tables. Applied to "Personal Projects".
+- Local database schema 3: adds the list of events confirmed by the sync database.
+- Plans that start on the same date are now chosen the same way on every device.
+- In-app privacy text now says what sync sends.
+- 133 unit tests; browser tests add three two-device sync tests in Chromium and WebKit.
+
+## 0.3.0 — 2026-10-10
+
+- The course is fixed into the app. `course/pack.json` is committed and built into every copy, including the hosted one; nothing is imported on any device.
+- `npm run deploy` checks that the hosted course is identical to the tracked file.
+- The scanners now treat the course files as the only allowed place for course text.
+
+## 0.2.1 — 2026-10-10
+
+- Published at https://quran-class-mastery.vercel.app as a static build without the course text.
+- Cloud schema `quran_mastery` applied to the Supabase project "Personal Projects". The app does not use it yet.
+- The schema is now tested on every run against an in-process Postgres (16 tests). Its allowlist function no longer runs with its owner's rights.
+- New scripts: `npm run deploy`, `npm run scan:hosted`, `npm run e2e:hosted`.
+- Browser tests: a wait that did not actually wait for the offline shell is fixed; it only showed against a real network.
+
+## 0.2.0 — 2026-10-10
+
+- Flashcards are two-sided cards that turn over and back.
+- New "Words in ayahs" screen that opens ayahs and lights up words as they are learned.
+- The audited course is built into local builds and installs itself; no pack import. Reference PDFs under 60 MB are added to the Library automatically on this Mac.
+- `npm run build:public` builds without the course. The repository still contains no course text.
+- 104 unit tests, 57 passing browser tests (1 skipped in WebKit).
+
+## 0.1.0 — 2026-10-10 — First local release
+
+- Built the local platform: setup, staged course import, daily sessions, practice modes, exam mode, course path, words, progress, weekly report, study plan, library, settings, backup and restore, owner tools.
+- Scheduler: FSRS-6 through ts-fsrs 5.4.2, per word and skill; mastery judged from recorded evidence.
+- Storage: versioned IndexedDB with a tested upgrade; every answer saved atomically and idempotently.
+- Offline app shell with a learner-controlled update; local launcher and `start.sh` on port 3036.
+- Content audit of the private pack with per-record evidence; derived pack kept outside Git.
+- 100 unit tests and 53 passing browser tests (1 skipped in WebKit); private-content scans on the build and the repository.
+- Prepared but not applied: hosting config, cloud schema, Forge Portal entries.
+- Not included: deployment, physical-iPhone validation, cloud sync, audio.
+
 ## 0.0.1 — 2026-10-09 — Build handoff
 
 - Created an isolated Quran Class Mastery project at the requested apps location.

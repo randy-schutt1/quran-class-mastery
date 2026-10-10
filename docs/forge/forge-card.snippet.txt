@@ -1,0 +1,13 @@
+// Add to the tools of the "ilm" forge (Ilm & Mastery Forge) in
+// forge/portfolio/forge-portal/src/data/forges.js, next to "Quran 85 Mastery".
+      {
+        title: "Quran Class Mastery",
+        tag: "Ilm · Quran",
+        desc: "Private, local-first study companion for a Quran vocabulary course: daily plan by minutes, spaced recall per skill, a course path, honest recall-after-a-gap reports, backup and restore. Course content is imported on the device and never bundled.",
+        emoji: "📗",
+        image: null,
+        port: 3036,
+        command: "./start.sh",
+        repo: "https://github.com/randy-schutt1/quran-class-mastery",
+        live: true,
+      },

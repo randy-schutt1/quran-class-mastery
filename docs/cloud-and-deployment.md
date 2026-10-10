@@ -25,3 +25,36 @@ Cloud stores progress initially, not supplied content. Multi-device progress req
 Do not equate desktop WebKit emulation with iOS Safari. Existing hosting/keys can be connected afterward, but deployment/access and device gates remain explicit.
 
 References: https://supabase.com/docs/guides/database/postgres/row-level-security ; https://developer.apple.com/videos/play/wwdc2023/10120/ ; https://code.claude.com/docs/en/goal
+
+## Prepared, not applied — 2026-10-10
+
+- `vercel.json`: static output from `out/`, security headers, `noindex`, no-cache for `sw.js`. Not deployed; no Vercel project was created or linked.
+- `.vercelignore`: private folders, tests and evidence excluded even from a CLI upload.
+- `out/` after `npm run build`: 2.6 MB, 128 files, scanned clean of private content.
+- `supabase/migrations/20261010000000_quran_mastery_progress.sql` with `supabase/README.md`: a progress-only schema with an owner allowlist and row level security. **Never executed**: the Docker daemon was not running and no Postgres was available, so it is unvalidated SQL. The README lists the checks to run first.
+- The app contains no Supabase client and makes no network request beyond loading its own files.
+
+To deploy after approval: create the Vercel project from the repository, keep the defaults in `vercel.json`, deploy `main` after the merge, open the address once online on the phone, then follow the iPhone checklist in [approval-queue.md](approval-queue.md).
+
+## Applied — 2026-10-10 (owner request: "deploy to vercel and add the supabase schema")
+
+The section above describes the state before this. What is live now:
+
+**Vercel**
+
+- Project `quran-class-mastery` in the team `brightwaveai-7821's projects`. Production address: https://quran-class-mastery.vercel.app
+- Deployed from this Mac with the CLI (`npm run deploy`), not from Git. The host runs `npm run build:public`, a static build that never includes the course; `vercel.json` sets `"framework": null` so the exported `out/` folder, including the service worker written after `next build`, is what is served.
+- No environment variables, no functions, no database connection. The CLI wrote a `.env.local` holding a short-lived token when linking; it was deleted, since the app needs no env file.
+- Verified after deploying: every route returns 200 and unknown paths 404; security headers and `noindex` are present; `/course/*` is absent; all 135 served files were downloaded and scanned clean against the 688 private-pack fingerprints (`npm run scan:hosted`); the core, offline and layout browser tests pass against the address in desktop Chromium, phone-sized Chromium and phone-sized WebKit (`npm run e2e:hosted`: 35 passed, 4 skipped).
+- Not verified: anything on a physical iPhone. The address is public and unlisted; anyone who has it gets an empty app with no course and no data.
+- Roll back: `vercel rollback` to an earlier deployment, or `vercel project rm quran-class-mastery` to remove the site.
+- Not connected to GitHub. Until it is, pushing does not deploy; run `npm run deploy`.
+
+**Supabase**
+
+- Schema `quran_mastery` applied to "Personal Projects". Details, checks and the removal command are in `supabase/README.md`.
+- The app does not use it yet. `health.json` still reports `"cloud": "not-configured"`, which is true.
+
+## Changed later on 2026-10-10 (0.3.0): the hosted copy includes the course
+
+Owner decision: fix the workbook's course into the app rather than import it. The host now runs `npm run build`, which builds `course/pack.json` in. `npm run deploy` then checks that the course on the host is byte-for-byte the tracked file and that no course text, PDF or credential appears anywhere else. The statements above that the hosted build "never includes the course" describe 0.2.1.

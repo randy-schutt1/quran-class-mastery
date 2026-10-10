@@ -23,3 +23,11 @@ playwright-report/
 *.sqlite*
 .DS_Store
 .claude/settings.local.json
+*.tsbuildinfo
+next-env.d.ts
+/public/sw.js
+/public/course/
+
+# Supabase CLI link state
+/supabase/.temp/
+/supabase/.branches/

@@ -1,0 +1,306 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
+import { Button, Dialog, EmptyState, LinkButton, Loading, Notice, Panel, Ring } from '@/components/ui';
+import { lessonAccess } from '@/domain/planner';
+import { classReadiness, observedSeconds } from '@/domain/reports';
+import { computeStreaks, summarizeWeek } from '@/domain/streaks';
+import type { ItemReason, MilestoneRow } from '@/domain/types';
+import { useLive, useNow } from '@/lib/use-live';
+import { diffDays, formatDateLong, formatMinutes, formatRelativeDue, studyDateOf } from '@/lib/time';
+import { logError } from '@/services/logs';
+import { markMilestonesSeen } from '@/services/plans';
+import { ActiveSessionExistsError, endSession, policyOf } from '@/services/study';
+import { describeStorageError, getDb } from '@/storage/db';
+import { useStudyData } from '../data';
+import { courseOf, dailyPlanFor, startDaily, startExtra, syncMilestones } from '../session-start';
+import { ImportPanel } from '../shared/ImportPanel';
+
+const WEEKDAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const SESSION_MINUTES = [5, 10, 15, 20, 30];
+
+const REASON_LABEL: Partial<Record<ItemReason, (n: number) => string>> = {
+  overdue: (n) => `${n} overdue ${n === 1 ? 'review' : 'reviews'}`,
+  due: (n) => `${n} ${n === 1 ? 'review' : 'reviews'} due now`,
+  weak: (n) => `${n} weak ${n === 1 ? 'word' : 'words'} brought back early`,
+  class: (n) => `${n} new ${n === 1 ? 'word' : 'words'} from your class assignment`,
+  new: (n) => `${n} new ${n === 1 ? 'word' : 'words'}`,
+  transfer: (n) => `${n} known ${n === 1 ? 'word' : 'words'} tried in a new way`,
+};
+
+export function TodayScreen() {
+  const router = useRouter();
+  const { data } = useStudyData();
+  const now = useNow();
+  const [minutes, setMinutes] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [unseen, setUnseen] = useState<MilestoneRow[]>([]);
+  const recent = useLive(() => getDb().events.orderBy('happenedAt').reverse().limit(200).toArray(), []).data;
+  const meta = useLive(async () => ({ lastBackupAt: (await getDb().meta.get('lastBackupAt'))?.value as string | undefined, events: await getDb().events.count(), classSessions: await getDb().sessions.where('status').equals('completed').toArray() }), []).data;
+
+  const pace = useMemo(() => (recent ? observedSeconds([...recent].reverse()) : null), [recent]);
+  const plan = useMemo(() => (data && data.vocab.length > 0 && !data.openSession ? dailyPlanFor(data, now, pace, minutes ?? undefined) : null), [data, now, pace, minutes]);
+
+  useEffect(() => {
+    if (!data) return;
+    let cancelled = false;
+    (async () => {
+      await syncMilestones(data, new Date());
+      const rows = await getDb().milestones.toArray();
+      if (!cancelled) setUnseen(rows.filter((m) => !m.seenAt).sort((a, b) => a.achievedAt.localeCompare(b.achievedAt)));
+    })().catch((err) => void logError('today.milestones', err));
+    return () => {
+      cancelled = true;
+    };
+    // Recompute when the amount of study changes, not on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.schedules.length, data?.days.length]);
+
+  if (!data) return <Loading />;
+
+  const tz = data.profile.timezone;
+  const today = studyDateOf(now, tz);
+  const day = data.days.find((d) => d.studyDate === today);
+  const goalMinutes = day?.goalMinutes ?? data.plan.dailyMinutes;
+  const doneMs = (day?.activeMs ?? 0) + (day?.teachMs ?? 0);
+  const dayMap = new Map(data.days.map((d) => [d.studyDate, d]));
+  const week = summarizeWeek(dayMap, data.plans, today, today);
+  const streak = computeStreaks(data.days.filter((d) => d.attempts > 0).map((d) => d.studyDate), data.plans, today);
+  const plannedToday = data.plan.weekdays.includes(new Date(`${today}T12:00:00Z`).getUTCDay());
+  const access = lessonAccess(courseOf(data), data.schedules, data.profile);
+  const currentLesson = data.lessons.find((l) => access.get(l.id)?.unlocked && !access.get(l.id)?.covered && (access.get(l.id)?.eligible ?? 0) > 0);
+  const readiness = classReadiness(data.plan, data.vocab, data.recallByVocab, meta?.classSessions ?? [], recent ?? [], now, tz, policyOf(data.settings));
+  const backupAgeDays = meta?.lastBackupAt ? diffDays(studyDateOf(meta.lastBackupAt, tz), today) : null;
+  const open = data.openSession;
+
+  const go = async (start: (replace: boolean) => Promise<unknown>, replace = false) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await start(replace);
+      router.push('/session/');
+    } catch (err) {
+      if (err instanceof ActiveSessionExistsError) router.push('/session/');
+      else {
+        void logError('today.start', err);
+        setError(describeStorageError(err));
+      }
+      setBusy(false);
+    }
+  };
+
+  if (data.vocab.length === 0) {
+    return (
+      <div>
+        <h1 className="text-[1.7rem] font-bold">{formatDateLong(today)}</h1>
+        <div className="mt-5">
+          <EmptyState title="No course is installed yet">The app has no built-in words. Import your course pack and your first session is ready straight away.</EmptyState>
+        </div>
+        <Panel className="mt-4">
+          <h2 className="mb-3 font-semibold">Import your course</h2>
+          <ImportPanel installed={false} />
+        </Panel>
+      </div>
+    );
+  }
+
+  const openDone = open ? open.items.filter((i) => i.state === 'done').length : 0;
+  const info = plan?.info;
+
+  return (
+    <div>
+      <header className="mb-5">
+        <h1 className="text-[1.7rem] font-bold">{formatDateLong(today)}</h1>
+        <p className="mt-1 text-sm text-ink-soft">{plannedToday ? `Study day. Goal: ${goalMinutes} minutes.` : 'Rest day in your plan. Studying today is optional and still counts.'}</p>
+      </header>
+
+      {unseen.length > 0 && data.settings.celebrations ? (
+        <Notice tone="milestone" className="mb-4" title={unseen[unseen.length - 1].title} action={<Button onClick={() => { void markMilestonesSeen(unseen.map((m) => m.id)); setUnseen([]); }}>Dismiss</Button>}>
+          {unseen[unseen.length - 1].detail}
+          {unseen.length > 1 ? ` (${unseen.length - 1} more on the Progress page.)` : ''}
+        </Notice>
+      ) : null}
+
+      {error ? (
+        <Notice tone="error" className="mb-4" title="The session could not be started">
+          {error}
+        </Notice>
+      ) : null}
+
+      <Panel aria-label="Today's session" className="border-emerald/40">
+        <div className="flex items-center gap-4">
+          <Ring value={doneMs} max={goalMinutes * 60_000} label={`${formatMinutes(doneMs)} of ${goalMinutes} minutes studied today`}>
+            <span className="text-lg font-bold tabular-nums">{Math.floor(doneMs / 60_000)}</span>
+            <span className="text-[0.7rem] text-ink-soft">of {goalMinutes} min</span>
+          </Ring>
+          <div className="min-w-0 flex-1">
+            {open ? (
+              <>
+                <h2 className="text-lg font-semibold">Session in progress</h2>
+                <p className="text-sm text-ink-soft">
+                  {open.title}: {openDone} of {open.items.length} cards done and saved.
+                </p>
+              </>
+            ) : info?.empty === 'nothing-due' ? (
+              <>
+                <h2 className="text-lg font-semibold">Nothing is due right now</h2>
+                <p className="text-sm text-ink-soft">{info.nextDueAt ? `Next review ${formatRelativeDue(info.nextDueAt, now, tz)}.` : 'No reviews are scheduled yet.'} {info.newHeldBack}</p>
+              </>
+            ) : info ? (
+              <>
+                <h2 className="text-lg font-semibold">{day?.attempts ? 'Keep going' : 'Ready when you are'}</h2>
+                <p className="text-sm text-ink-soft">
+                  {plan.items.filter((i) => i.taskType !== 'teach' && i.taskType !== 'recognition').length} recall cards, about {Math.max(1, Math.round(info.estimatedMinutes))} min
+                  {info.paceBasis === 'observed' ? ' at your pace' : ' (estimate until your pace is known)'}.
+                </p>
+              </>
+            ) : null}
+            {day?.goalMetAt ? <p className="mt-1 text-sm font-semibold text-gold">Today&rsquo;s goal is met.</p> : null}
+          </div>
+        </div>
+
+        {open ? (
+          <div className="mt-4 flex flex-wrap gap-2">
+            <LinkButton href="/session/" variant="primary" className="flex-1">
+              Resume session
+            </LinkButton>
+            <Button onClick={() => setConfirmEnd(true)}>End it</Button>
+          </div>
+        ) : info && info.empty !== 'nothing-due' ? (
+          <>
+            <Button className="mt-4 w-full" variant="primary" busy={busy} onClick={() => plan && void go((replace) => startDaily(data, plan, replace))}>
+              {day?.attempts ? 'Start another session' : 'Start today’s session'}
+            </Button>
+            <ul className="mt-3 space-y-0.5 text-sm">
+              {(Object.keys(REASON_LABEL) as ItemReason[]).filter((r) => info.counts[r] > 0).map((r) => (
+                <li key={r}>{REASON_LABEL[r]?.(info.counts[r])}</li>
+              ))}
+            </ul>
+            {info.backlog > 0 ? (
+              <Notice tone="info" className="mt-3" title={`${info.dueTotal} reviews are due; ${info.dueIncluded} fit in ${info.budgetMinutes} minutes`}>
+                At this length it takes about {info.backlogSessions} sessions to catch up. New words wait until then. You can run more than one session today, or choose a longer one below.
+              </Notice>
+            ) : info.newHeldBack ? (
+              <p className="mt-2 text-sm text-ink-soft">{info.newHeldBack}</p>
+            ) : null}
+          </>
+        ) : info ? (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {data.recallByVocab.size > 0 ? (
+              <Button busy={busy} onClick={() => void go((replace) => startExtra(data, replace))}>
+                Practise early anyway
+              </Button>
+            ) : null}
+            <LinkButton href="/path/" variant="primary">
+              Open the Path
+            </LinkButton>
+          </div>
+        ) : null}
+
+        {!open ? (
+          <fieldset className="mt-4 border-t border-line pt-3">
+            <legend className="float-left mr-3 pt-2.5 text-sm font-medium">Length today</legend>
+            <div className="flex flex-wrap gap-1.5">
+              {SESSION_MINUTES.map((m) => {
+                const active = (minutes ?? data.plan.dailyMinutes) === m;
+                return (
+                  <label key={m} className={`flex min-h-11 min-w-12 cursor-pointer items-center justify-center rounded-[var(--radius-control)] border px-2 text-sm has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-[var(--focus)] ${active ? 'border-emerald bg-emerald-wash font-semibold' : 'border-line'}`}>
+                    <input type="radio" name="today-minutes" className="sr-only" checked={active} onChange={() => setMinutes(m)} />
+                    {m}
+                  </label>
+                );
+              })}
+              <LinkButton href="/plan/" variant="quiet" className="px-2 text-sm">
+                Change plan
+              </LinkButton>
+            </div>
+            <p className="clear-both pt-1 text-xs text-ink-soft">Applies to this session only. Your plan stays at {data.plan.dailyMinutes} minutes{(SESSION_MINUTES as number[]).includes(data.plan.dailyMinutes) ? '' : ' (custom)'}.</p>
+          </fieldset>
+        ) : null}
+      </Panel>
+
+      <Panel className="mt-3" aria-label="This week">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="font-semibold">This week</h2>
+          <p className="text-sm text-ink-soft">
+            {week.studiedDays} {week.studiedDays === 1 ? 'day' : 'days'} studied, {week.goalDays} with the goal met
+          </p>
+        </div>
+        <ol className="mt-3 grid grid-cols-7 gap-1 text-center">
+          {week.days.map((d, i) => {
+            const label = d.future ? (d.planned ? 'planned' : 'rest day') : d.goalMet ? 'goal met' : d.studied ? 'studied' : d.planned ? (d.date === today ? 'not yet' : 'missed') : 'rest day';
+            return (
+              <li key={d.date} aria-label={`${WEEKDAY[i]}: ${label}`}>
+                <span aria-hidden className="block text-xs text-ink-soft">{WEEKDAY[i]}</span>
+                <span aria-hidden className={`mx-auto mt-1 flex h-9 w-9 items-center justify-center rounded-full border-2 text-xs font-bold ${d.goalMet ? 'border-gold bg-gold-wash' : d.studied ? 'border-emerald bg-emerald-wash' : d.date === today ? 'border-ink-soft' : d.planned ? 'border-line' : 'border-dashed border-line'}`}>
+                  {d.goalMet ? '✓' : d.studied ? '•' : !d.planned ? '–' : ''}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+        <p className="mt-3 text-sm">
+          Streak: <strong>{streak.current}</strong> planned {streak.current === 1 ? 'day' : 'days'} in a row (best {streak.best}).{' '}
+          <span className="text-ink-soft">Rest days in your plan do not break it.</span>
+        </p>
+        {streak.missedSinceLast > 0 && !streak.todayDone ? (
+          <p className="mt-1 text-sm text-ink-soft">
+            {streak.missedSinceLast} planned {streak.missedSinceLast === 1 ? 'day' : 'days'} went by since your last session. Your words kept their schedules; a short session today picks the count back up.
+          </p>
+        ) : null}
+      </Panel>
+
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {currentLesson ? (
+          <Panel aria-label="Current lesson">
+            <h2 className="font-semibold">Where you are</h2>
+            <p className="mt-1 text-sm">
+              {currentLesson.title}: {access.get(currentLesson.id)?.introduced} of {access.get(currentLesson.id)?.eligible} words introduced.
+            </p>
+            <LinkButton href={`/lesson/?id=${encodeURIComponent(currentLesson.id)}`} className="mt-3">
+              Open this lesson
+            </LinkButton>
+          </Panel>
+        ) : null}
+        {readiness ? (
+          <Panel aria-label="Class preparation">
+            <h2 className="font-semibold">Class assignment</h2>
+            <p className="mt-1 text-sm">
+              {readiness.introduced} of {readiness.eligible} words introduced, {readiness.delayedTested} recalled after a gap, {readiness.untested} not yet tested after a gap.
+              {readiness.daysLeft !== null ? ` ${readiness.daysLeft} planned study ${readiness.daysLeft === 1 ? 'day' : 'days'} before class.` : ''}
+            </p>
+            {readiness.feasible === false ? <p className="mt-1 text-sm text-danger">At {data.plan.newPerDay} new words a day this will not all be introduced in time ({readiness.neededPerDay} a day needed).</p> : null}
+            <LinkButton href="/plan/" className="mt-3">
+              Review the plan
+            </LinkButton>
+          </Panel>
+        ) : null}
+      </div>
+
+      {meta && meta.events > 0 && (backupAgeDays === null || backupAgeDays >= 7) ? (
+        <Notice tone="info" className="mt-3" title={backupAgeDays === null ? 'You have not made a backup yet' : `Your last backup is ${backupAgeDays} days old`} action={<LinkButton href="/settings/#data">Back up now</LinkButton>}>
+          Your progress lives only in this browser. Clearing site data or losing the device would lose it.
+        </Notice>
+      ) : null}
+
+      <Dialog
+        open={confirmEnd}
+        onClose={() => setConfirmEnd(false)}
+        title="End the open session?"
+        footer={
+          <>
+            <Button onClick={() => setConfirmEnd(false)}>Keep it</Button>
+            <Button variant="primary" onClick={() => { if (open) void endSession(open.id); setConfirmEnd(false); }}>
+              End session
+            </Button>
+          </>
+        }
+      >
+        <p>The {openDone} answers already given stay saved. The cards you did not reach keep their normal schedule and will come up again.</p>
+      </Dialog>
+    </div>
+  );
+}
