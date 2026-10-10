@@ -565,3 +565,65 @@ test('search and filtering stay fast on a 1,000-word synthetic course', async ({
   expect(worst).toBeLessThan(400);
   expect(sortMs).toBeLessThan(800);
 });
+
+test('multiple choice is recorded apart from recall; pause hides the card; weak words can be repaired', async ({ page }) => {
+  await setUp(page);
+  // Multiple choice on words never seen before.
+  await page.goto('/practice/');
+  await page.getByText('Multiple choice', { exact: true }).click();
+  await page.getByRole('switch', { name: 'Include words I have not started' }).click();
+  await page.getByLabel('How many cards').selectOption('5');
+  await page.getByRole('button', { name: 'Start practice' }).click();
+  const vocab = await rows<{ arabic: string; meanings: string[] }>(page, 'vocab');
+  for (let i = 0; i < 5; i += 1) {
+    await expect(page.getByText(`Card ${i + 1} of 5`)).toBeVisible();
+    const prompt = (await page.locator('.arabic-prompt').textContent()) as string;
+    const right = vocab.find((v) => v.arabic === prompt)!.meanings[0];
+    const options = page.getByRole('group', { name: 'Possible meanings' }).getByRole('button');
+    await expect(options).toHaveCount(4);
+    if (i === 0) {
+      // Pause hides the prompt and stops the clock; resume brings it back.
+      await page.getByRole('button', { name: 'Pause' }).click();
+      await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible();
+      await expect(page.locator('.arabic-prompt')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Resume' }).last().click();
+      await options.filter({ hasNotText: new RegExp(`^${right}$`) }).first().click();
+      await expect(page.getByText('Not this one')).toBeVisible();
+      await expect(page.getByText(`The meaning is: ${right}`)).toBeVisible();
+    } else {
+      await options.filter({ hasText: new RegExp(`^${right}$`) }).click();
+      await expect(page.getByText('Correct', { exact: true })).toBeVisible();
+    }
+    await page.getByRole('button', { name: 'Continue' }).click();
+  }
+  await expect(page.getByRole('heading', { name: 'Session complete' })).toBeVisible();
+  await expect(page.getByText('4 of 5')).toBeVisible();
+  await expect(page.getByText('not counted as recall')).toBeVisible();
+  // Recognition created no schedule and counts as no recall attempt.
+  expect(await count(page, 'schedules')).toBe(0);
+  expect((await rows<{ scored: boolean; taskType: string }>(page, 'events')).every((e) => e.taskType === 'recognition' && !e.scored)).toBe(true);
+  await page.goto('/progress/');
+  await expect(page.getByText('4 of 5').first()).toBeVisible();
+  await expect(page.getByText('0', { exact: true }).first()).toBeVisible();
+
+  // Repair is offered only once words are actually weak.
+  await page.goto('/practice/');
+  await expect(page.getByRole('button', { name: /Repair 0 weak words/ })).toBeDisabled();
+  await page.goto('/');
+  // A shorter session for today only: the plan itself is untouched.
+  await page.getByText('5', { exact: true }).click();
+  await expect(page.getByText(/Your plan stays at 10 minutes/)).toBeVisible();
+  // Today already has attempts (the multiple choice), so the button offers another session.
+  await page.getByRole('button', { name: 'Start another session' }).click();
+  await finishSession(page, () => 'Missed it');
+  await expect(page.getByRole('heading', { name: 'Missed in this session' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Repair the words you missed' })).toBeVisible();
+  await page.goto('/practice/');
+  const repair = page.getByRole('button', { name: /Repair \d+ weak words?/ });
+  await expect(repair).toBeEnabled();
+  await repair.click();
+  await expect(page.getByText('Look at this one again.')).toBeVisible();
+  await finishSession(page);
+  await expect(page.getByText('New words introduced').locator('xpath=following-sibling::dd[1]')).toHaveText('0');
+  expect((await rows<{ dailyMinutes: number }>(page, 'plans')).map((p) => p.dailyMinutes)).toEqual([10]);
+});

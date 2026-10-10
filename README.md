@@ -1,44 +1,84 @@
 # Quran Class Mastery
 
-Private, iPhone-first study companion for one learner: master the supplied Quran vocabulary course through a visual path, adaptive recall, a daily study plan, and honest retention reports.
+Private, iPhone-first study companion for one learner: work through a Quran vocabulary course with a daily time budget, spaced recall, a lesson path, and reports that separate what you have covered from what you actually retain.
 
-## Current status
+**Status (2026-10-10): local release 0.1.0, built and tested on this Mac.** Not deployed, not installed on a phone, no cloud sync. See [docs/morning-report.md](docs/morning-report.md) for what was verified and what was not.
 
-Planning and source-copy handoff prepared on October 9, 2026. This folder does not yet contain a newly built runnable app. Claude must implement and verify the platform. No deployment or live Supabase change has occurred.
+## Run it
 
-## Start here
+```bash
+./start.sh
+```
 
-Read [handoff.md](handoff.md), [CLAUDE.md](CLAUDE.md), and [docs/overnight-goal.md](docs/overnight-goal.md). In Claude Code opened in this folder, use the real `/goal` prompt in the last file. Do not create a custom command named goal.
+Then open **http://localhost:3036**. The script works from any directory, needs no `.env` file, installs dependencies if they are missing, builds if the build is stale, and serves the production build on localhost only. If the port is busy it says so and exits.
 
-## Intended features
+Other commands:
 
-- Today: personalized 5/10/15/20/30-minute plan, due reviews, class targets.
-- Path: course units, small lessons, checkpoints, retention milestones.
-- Practice: flashcards, unprompted recall, mixed quizzes, context, weak-word repair.
-- Words: Arabic/English search, filtering, sorting, source pages and notes.
-- Progress: daily tracker, streaks, weekly consistency, delayed recall, class readiness.
-- More: reference library, settings, backup/restore, focused owner admin.
+| Command | What it does |
+|---|---|
+| `./start.sh dev` | Development server (no offline shell) |
+| `npm run build` | Static export to `out/`, offline shell, then a scan of the output for private content |
+| `npm run check` | Typecheck, lint, unit tests, build |
+| `npm test` | 100 unit tests (scheduler, storage, dates, streaks, backup, packs) |
+| `npm run e2e` | Browser tests in desktop Chromium, phone Chromium and phone WebKit |
+| `npm run audit:content` | Re-run the content audit against the private pack and PDFs |
+| `npm run scan -- --git` | Check tracked and staged files for private content or credentials |
 
-## Materials and prior work
+## First use
 
-`private-materials/` contains byte-identical copies of the three learning PDFs plus `standard1-quran.pdf` from the existing app. `private-content/` contains its original JSON pack. `private-reference/original-app/` contains reference code/docs, without Git history, dependencies, build artifacts, or real environment files. Originals are untouched.
+1. Open the app. Choose reading comfort, what to practise, minutes per day and timezone, or skip to use the defaults (10 minutes every day, meaning recall plus ayah context).
+2. Import the course. On this Mac the setup screen offers **Use the pack found on this Mac** (the audited pack in `private-content/`). Anywhere else, use **Choose a course pack file**. You see exact counts before anything is installed.
+3. Press **Start today's session**.
+4. Optional: add the workbook PDF in **More → Library** so source-page links open at the right page.
+5. Make a backup in **More → Settings → Your data** once you have studied. Progress lives only in the browser you study in.
 
-The JSON filename says foundations, but the actual pack spans Parts I–III: 35 lesson records, 467 vocabulary records, 232 example records. These counts are an inventory, not a verification of correctness. Inherited verified flags are not new evidence.
+## What is in the app
 
-All source materials and extracted course content remain local and gitignored. The GitHub repository stores app code, documentation, schemas, and synthetic fixtures only. The deployable shell must not bundle private course content.
+- **Today**: one session sized to your minutes. Due reviews first, then weak words, the class assignment, new words, and known words tried in a new way. Goal ring, week strip, streak.
+- **Path**: the course's parts and lessons with soft gates, a part checkpoint exam, and the one course section that has no word list shown as reference reading.
+- **Practice**: flashcards, typed recall, multiple choice, words in ayahs, meaning to Arabic, mixed quiz, exam mode, weak-word repair, class preparation.
+- **Words**: Arabic or English search (with or without vowel marks), seven filters, six sort orders, notes, favourites.
+- **Progress**: recall after a gap with real denominators, each kind of practice reported separately, stages, reviews due, calendar, milestones, weak words. Weekly printable report and CSV export.
+- **More**: study plan (5/10/15/20/30/custom minutes, days, scope, class date and assignment), library, settings, backup/restore/reset, owner tools (import preview, review queue, corrections with history, diagnostics, logs).
 
-## Planned stack and launch
+## How it treats learning honestly
 
-Next.js App Router + TypeScript + Tailwind/shadcn-style accessible components; IndexedDB local repositories; installable PWA shell; optional Supabase adapter later. Provisional port 3036 (recheck before building). Claude must implement `./start.sh`, `npm run dev`, `npm run build`, and documented test commands. They do not exist at handoff time.
+- One scheduler: FSRS-6 through `ts-fsrs` 5.4.2, default parameters, target recall 90% (adjustable).
+- State is kept per word **and per skill**. Multiple choice never moves a schedule. A hint or a revealed answer is saved as assisted or missed, never as unaided recall.
+- "Recall after a gap" counts only unaided answers given at least a day after the word was last seen. Same-session repeats and answers given right after reading a word are excluded; wrong answers stay in.
+- The retention milestone needs unaided recall on three separate days with the latest at least seven days after the one before (both adjustable). It cannot be reached on day one.
+- Every answer is one database transaction with a unique command id, so a double tap, retry or reload cannot save it twice.
+
+## Private material
+
+`private-materials/`, `private-content/`, `private-reference/`, `work/` and `evidence/` are ignored by Git and never built or deployed. The repository holds code, documentation and synthetic test fixtures only. `npm run build` and `npm run scan -- --git` check this against fingerprints taken from the private pack. A fresh clone therefore contains no course: import the pack on each device.
+
+Content has been checked by scripts and by the build agent, **not by the owner or a teacher**. Exact counts and limits are in [docs/content-audit.md](docs/content-audit.md).
+
+## Stack
+
+Next.js 16.4 (App Router, static export, client-rendered), TypeScript, Tailwind 4, Dexie over IndexedDB, `ts-fsrs`, zod, a hand-written service worker, Scheherazade New served locally for Arabic. Tests: Vitest with fake-indexeddb, Playwright with axe.
+
+```
+src/app          routes (thin wrappers)
+src/features     screens
+src/components   shell and accessible UI primitives
+src/domain       pure rules: packs, grading, scheduler, mastery, planner, streaks, reports
+src/services     commands: study, plans, content admin, backup, library, logs
+src/storage      IndexedDB schema and migrations
+scripts          launcher, service worker build, artifact scan, content audit
+tests            unit and browser tests, synthetic fixtures
+supabase         prepared, unapplied schema for a later sync feature
+```
 
 ## Phone use
 
-A Mac-local build is not automatically an installed iPhone app. Same-network HTTP can support a limited phone browser preview, but service-worker/offline installation needs a trusted secure context. Claude must prepare an HTTPS delivery plan and a real-device checklist, then collect external deployment approvals at the end. Do not claim physical-iPhone verification from desktop emulation.
+A Mac's localhost is not reachable from an iPhone, and installing to the Home Screen with offline use needs an https address. Hosting is a decision waiting for the owner in [docs/approval-queue.md](docs/approval-queue.md). Nothing here has been tested on a physical iPhone.
 
-## Privacy and classification
+## Privacy
 
-Classification: Personal, private course content. Local mode has no account requirement and is suitable only for your trusted device/browser. Hosted owner access must be enforced; local owner settings are not a security boundary. Export progress regularly. Cloud sync is optional and not implemented yet.
+Classification: Personal. No account, no server, no analytics, no network requests after the app shell has loaded. Access is whoever can use the browser on the device. Owner tools are tools, not a lock.
 
 ## Docs
 
-See [docs/index.md](docs/index.md) for requirements, learning design, architecture, data, security, QA, and release gates. Primary Forge: Ilm & Mastery; secondary: Taqwa. Forge registration is a build-stage task, not completed in this handoff.
+Start at [docs/index.md](docs/index.md). Primary Forge: Ilm & Mastery. Forge Portal wiring is prepared in `docs/forge/` and not yet applied.

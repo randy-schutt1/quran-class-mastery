@@ -1,9 +1,46 @@
 # Known issues and verification boundaries
 
-At handoff: new runtime not implemented; all QA/UAT pending. Pack has 35 lessons versus old roadmap's 36 slots; reconciliation required. Inherited 467 vocabulary and 232 example verified flags have not been independently checked in this preparation. Real reading comfort/class assessment unknown; defaults configurable. Private sources intentionally not pushed, so clean clone requires local reimport. No live cloud or iPhone install available yet.
+Release 0.1.0, 2026-10-10. "Local-ready" and "phone-ready" are separate; only the first is claimed. Severity is the impact on the owner's study if left as is.
 
-During build: record issue ID, impact/severity, reproduction, workaround, fix status and evidence. Do not replace this with 'none' while unmet criteria remain. Local-ready and cloud/device-ready are separate statuses.
+## Not verified
 
-## Structural audit detail — 2026-10-09
+| ID | Boundary | Severity | What exists instead | To close it |
+|---|---|---|---|---|
+| V1 | Never opened on a physical iPhone. Install to Home Screen, offline use, storage persistence, keyboard behaviour and restore on iOS are unknown. | High | Phone-sized Chromium and WebKit (Playwright's Mac build) pass layout, study and offline tests | Approval queue item 3 |
+| V2 | Not reachable from a phone. Runs on this Mac's localhost only. | High | `vercel.json` and a static build ready to host | Approval queue item 2 |
+| V3 | No content verified by the owner or a teacher. Vowel marks on 408 of 467 words were not compared with the source. | High for accuracy | Automated and agent checks, recorded per word; the review queue in Owner tools | Approval queue item 5 |
+| V4 | Hosted security is untested because nothing is hosted and there is no sign-in. | n/a until hosting | Local mode makes no security claim | Decide access when hosting |
+| V5 | Midnight, DST and timezone behaviour were tested with fixed clocks in unit tests, and due dates with a moved clock in the browser. Nobody waited real days. | Low | 100 unit tests, 1 moved-clock browser test | Use over a week |
+| V6 | The cloud schema in `supabase/` has never been executed. | n/a until sync | Reviewed draft with a test table | Approval queue item 6 |
 
-The absent roadmap slot is `part-1-l08` (Types of ما addendum). Determine whether its material is represented in other lesson records or must be sourced separately. Do not add an empty lesson as though it were complete.
+## Limitations
+
+| ID | Issue | Severity | Workaround | Status |
+|---|---|---|---|---|
+| L1 | Inline PDF viewer is blank in WebKit (the Library frame stays empty). It renders at the right page in Chromium. | Medium on iPhone | "Open in a new tab" or "Save a copy" on the same screen. The page jump may not be honoured there. | Open; needs a real Safari check |
+| L2 | The 158 MB mushaf PDF could not be stored in the WebKit test session. Chromium stored it in about 1 s. | Low | Use Chromium on the Mac for that file, or do not add it on the phone. The app reports the refusal and changes nothing. | Open |
+| L3 | 1 word held back (two spellings of a name in the opposite positions to the workbook, PDF page 85). | Low | Decide in Owner tools → Review | Waiting for owner |
+| L4 | 36 words carry a spelling note (a small alef the workbook prints and the pack omits). 5 seen, 31 by pattern. They stay in practice. | Low | Correct in Owner tools if you want the mark | Waiting for owner |
+| L5 | 108 of 480 highlighted-word links in ayahs are held back; 176 words have no context practice. | Medium for context practice | Approve links one by one in Owner tools → Review → Ayah links | Waiting for owner |
+| L6 | No ayah translations in the pack. Context practice asks for the course gloss of the highlighted word and says so. | By design | None; the app invents no translation | Accepted |
+| L7 | No audio, transliteration or frequency data. Audio switch is disabled with the reason; frequency sort is disabled; transliteration shows only what you type yourself. | Low | Type your own transliteration on a word's page | Accepted |
+| L8 | No verb-form drills: Part III entries carry only the name of their measure. | Low | None | Accepted |
+| L9 | The two related word-list PDFs were not merged into the course (no usable Arabic text layer). | Low | Add them to the Library as references | Accepted |
+| L10 | Typed answers are checked against the pack's wording with rules for slashes, brackets and "to". Unusual glosses will sometimes be marked wrong. | Low | "My answer meant the same" before saving, with an option to always accept that wording | Accepted |
+| L11 | FSRS runs on default parameters and is not fitted to your history. | Low | Adjust target recall in Settings | Revisit after 30 days |
+| L12 | Changing the milestone rule applies from each word's next attempt. | Low | Settings → Rebuild from attempt history | Accepted |
+| L13 | The browser may clear site data under storage pressure unless it grants persistence. | Medium | Owner tools → Diagnostics → "Ask the browser to keep this data"; regular backups; Today reminds you after 7 days | Open |
+| L14 | A duplicated browser tab shares its tab id, so both tabs believe they own a session. | Low | The per-answer revision check still refuses the stale tab's save | Accepted |
+| L15 | Reminders are a downloadable calendar file. The app cannot notify while closed. | By design | Import the `.ics` or set a phone alarm | Accepted |
+| L16 | The content security policy allows inline scripts and styles, which the static export needs. | Low while private | Tighten with hashes if it is ever public | Open |
+| L17 | Forge Portal entry and card are not installed. | Low | Snippets in `docs/forge/` | Approval queue item 4 |
+| L18 | The keyboard-focus browser test is skipped in WebKit (Tab order depends on a macOS setting). | Low | Passes in Chromium | Accepted |
+| L19 | The server started by `./start.sh` does not survive a reboot. | Low | Run `./start.sh` again, or launch from the Forge Portal once wired | Accepted |
+| L20 | The app shell works offline only after it has loaded once online in that browser, and again once after each update. | Low | Open it once while connected | By design |
+| L21 | npm 11 reported one dependency install script (`unrs-resolver`, used by the linter's import resolver) as not approved. It was left unapproved; lint runs without it. | None observed | `npm install-scripts approve unrs-resolver` if you want it | Open |
+
+## Fixed during the build
+
+Found by the browser tests and fixed before this release: session ownership lost on reload of the same tab; exam corrections not applying at once; "Update now" doing nothing on the visit that installed the shell; route probes failing offline; selects 23px tall in WebKit; PDFs refused by WebKit when stored as Blobs; file inputs exposed twice to assistive technology; a settings section labelled by its whole content; a review dialog losing its confirmation message.
+
+Log new issues here with an id, impact, steps, workaround and status. Do not replace this list with "none" while any boundary above is open.

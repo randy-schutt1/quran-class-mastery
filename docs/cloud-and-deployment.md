@@ -25,3 +25,13 @@ Cloud stores progress initially, not supplied content. Multi-device progress req
 Do not equate desktop WebKit emulation with iOS Safari. Existing hosting/keys can be connected afterward, but deployment/access and device gates remain explicit.
 
 References: https://supabase.com/docs/guides/database/postgres/row-level-security ; https://developer.apple.com/videos/play/wwdc2023/10120/ ; https://code.claude.com/docs/en/goal
+
+## Prepared, not applied — 2026-10-10
+
+- `vercel.json`: static output from `out/`, security headers, `noindex`, no-cache for `sw.js`. Not deployed; no Vercel project was created or linked.
+- `.vercelignore`: private folders, tests and evidence excluded even from a CLI upload.
+- `out/` after `npm run build`: 2.6 MB, 128 files, scanned clean of private content.
+- `supabase/migrations/20261010000000_quran_mastery_progress.sql` with `supabase/README.md`: a progress-only schema with an owner allowlist and row level security. **Never executed**: the Docker daemon was not running and no Postgres was available, so it is unvalidated SQL. The README lists the checks to run first.
+- The app contains no Supabase client and makes no network request beyond loading its own files.
+
+To deploy after approval: create the Vercel project from the repository, keep the defaults in `vercel.json`, deploy `main` after the merge, open the address once online on the phone, then follow the iPhone checklist in [approval-queue.md](approval-queue.md).

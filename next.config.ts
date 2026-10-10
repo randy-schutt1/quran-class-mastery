@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
   output: 'export',
   trailingSlash: true,
   images: { unoptimized: true },
+  // Keep `next dev` from appending its own block to the owner's AGENTS.md.
+  agentRules: false,
   env: { NEXT_PUBLIC_APP_VERSION: pkg.version },
   turbopack: {
     rules: {

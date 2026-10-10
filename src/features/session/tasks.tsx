@@ -193,7 +193,8 @@ function twinNote(data: StudyData, vocab: VocabRow): ReactNode {
 
 // ---------- Teach ----------
 
-export function TeachTask({ vocab, data, busy, onAnswer, onInteract }: TaskProps) {
+export function TeachTask({ item, vocab, data, busy, onAnswer, onInteract }: TaskProps) {
+  const repair = item.reason === 'weak';
   const similar = lookAlikes(data.vocab, vocab).filter((o) => o.arabic !== vocab.arabic);
   const note = data.annotations.get(vocab.id);
   const [mnemonic, setMnemonic] = useState(note?.mnemonic ?? '');
@@ -203,7 +204,7 @@ export function TeachTask({ vocab, data, busy, onAnswer, onInteract }: TaskProps
   };
   return (
     <div>
-      <Prompt label="New word. Read it, then you will be asked to recall it.">
+      <Prompt label={repair ? 'Look at this one again. You will be asked to recall it shortly.' : 'New word. Read it, then you will be asked to recall it.'}>
         <WordArabic text={vocab.arabic} size="prompt" className="block" />
       </Prompt>
       <p className="mt-4 text-center text-2xl font-semibold">{vocab.meanings.join(' / ')}</p>

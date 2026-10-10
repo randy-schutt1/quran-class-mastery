@@ -13,3 +13,14 @@ Secrets: .env* ignored except placeholders; no tokens in logs. Safe diagnostic e
 Destructive operations require explicit UI confirmation, automatic pre-operation snapshot if possible, and a safe restore. No global reset on first launch, no automatic database deletion on schema error. Logs are bounded and local, without detailed sacred/private payloads.
 
 Known boundary: no formal enterprise compliance/security certification. Physical device and hosted authorization require separate evidence. Browser-only storage can be cleared/evicted; full backup/restore is required.
+
+## As built — 0.1.0 (2026-10-10)
+
+- **No secrets exist.** The app reads no environment variable except its own version at build time. `.env.example` lists two placeholders for a later feature; nothing reads them.
+- **Private content boundary, checked three ways:** `.gitignore`; `npm run scan -- --git` over tracked and staged files; and a scan of `out/` on every build. Both scans search for 688 strings taken from the private pack, forbidden file types and credential patterns, and print file names and counts only.
+- **Local launcher:** binds to 127.0.0.1 by default. `/__local/*` answers only when the connection is from loopback and the Host header is localhost. Checked with a spoofed Host header (404) and path traversal attempts (404).
+- **Headers:** a content security policy restricting everything to the app's own origin (inline scripts and styles allowed, which the static export requires; `blob:` for locally stored PDFs), `nosniff`, `no-referrer`, a permissions policy, and `noindex` in the prepared hosting config.
+- **Untrusted input:** course packs and backups are size-limited, parsed, schema-validated and previewed before any write; a failure changes nothing. All text renders through React with no raw HTML. PDF files are checked for a PDF header and their names are sanitised. CSV cells that a spreadsheet could execute are neutralised.
+- **Destructive actions:** reset needs the word RESET typed and snapshots progress first; restore snapshots first and runs in one transaction; file removal and log clearing ask for confirmation. Nothing is deleted on a schema error or on first launch.
+- **Logs:** Arabic text and email addresses are stripped before an error is stored; logs are capped at 300 rows; the diagnostics download contains counts and versions only.
+- **Not claimed:** any protection for a hosted copy, any account security, any formal certification. Owner tools are not access control.

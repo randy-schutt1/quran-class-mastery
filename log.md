@@ -39,3 +39,19 @@ Added the app shell (bottom tabs, desktop rail, More sheet, global search, offli
 Checks: `npx tsc --noEmit` clean; `npx eslint` clean (0 errors, 0 warnings); `npx vitest run` 100/100; `npm run build` exported 16 routes, service worker precaches 128 files (2.22 MB); build scan and Git scan clean against 688 fingerprints from the private pack. First-run flow walked in a 390px browser against the real pack (import, Today, first session).
 
 Next: Playwright flows (core, phone widths, WebKit, offline, restore), fix what they find.
+
+## 2026-10-10 00:55 America/New_York — M5 verification and M6 handoff
+
+Browser tests written and run; nine defects they exposed were fixed (session ownership lost on reload, exam corrections lagging, "Update now" inert on first install, route probes failing offline, 23px selects in WebKit, PDFs refused by WebKit as Blobs, file inputs exposed twice, mislabelled settings section, review dialog losing its confirmation). Real-course walkthrough added (skips without the private pack).
+
+Final checks, all on this Mac (Apple M4, macOS 26.3.1, Node 26.9.0, Playwright 1.64.0, Chromium 1248, WebKit 27.2): `npx tsc --noEmit` clean; `npx eslint` 0 problems; `npx vitest run` 100/100; `npm run build` 16 routes, shell 128 files 2.23 MB, build scan clean; `npx playwright test` 53 passed, 1 skipped (keyboard test in WebKit), 0 failed, 6.5 min; clean clone `npm ci` + typecheck + tests + build passed with no env file and no private folders; `./start.sh` launched from /tmp; `npm audit --omit=dev` 0 vulnerabilities; Git scan clean (688 fingerprints).
+
+Content counts unchanged from the audit: 467 words (466 usable, 1 held back, 36 spelling notes), 232 examples (all exact; 212 usable in context; 108 links held back), 35 lessons + 1 reference slot.
+
+Observed limits: inline PDF frame blank in Playwright WebKit (renders at the linked page in full Chromium); 158 MB PDF stored in Chromium, refused in the WebKit session; Docker daemon not running so the Supabase SQL is unexecuted; Forge Portal repository on branch codex/forge-resource-os with uncommitted work, so not edited.
+
+Prepared, not applied: vercel.json, .vercelignore, supabase/ migration and README, docs/forge snippets. Nothing deployed, no live database touched, no global setting changed, no install script approved.
+
+Running: http://localhost:3036 via ./start.sh (node scripts/serve.mjs, 127.0.0.1). Restart with ./start.sh.
+
+Remaining blockers for local use: none. Open external items: docs/approval-queue.md. Next action: owner review.

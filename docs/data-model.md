@@ -27,3 +27,30 @@ Storage: one versioned IndexedDB named quran-class-mastery, with explicit table/
 Backup envelope: format/schemaVersion, appVersion, createdAt, source/pack manifest, profile/plans/settings/events/schedules/sessions/notes, checksums and optional library payload. Validate dry run before replace/merge; IDs unique, dangling references and unsupported versions reported. Preserve current dataset until transaction commits. Demo events never merge into real profile.
 
 Future Supabase model: dedicated quran_mastery schema or equivalently isolated project namespace; owner_id references authenticated owner on each personal table, explicit grants/RLS per operation, FK/indexes and migration version. Source content is not uploaded automatically. Use immutable events and stable command IDs for dedupe. Add column constraints; do not use arbitrary unvalidated JSON as the whole domain.
+
+## As built — 0.1.0 (2026-10-10)
+
+Database `quran-class-mastery`, schema version 2 (`src/storage/db.ts`). Types are in `src/domain/types.ts`.
+
+| Store | Key and indexes | Notes |
+|---|---|---|
+| `meta` | `key` | created date, last backup, active pack |
+| `profile`, `settings` | `id` (`local`) | one learner |
+| `plans` | `id`; `version`, `effectiveDate` | every version kept |
+| `packs`, `lessons`, `vocab`, `examples` | ids | installed course; `vocab.rev` is the content revision; removed records are marked `retired`, not deleted |
+| `contentHistory` | auto; `[entityType+entityId]` | previous text and status for every edit, decision and re-import |
+| `schedules` | `cardId` (`vocabId|skill`); `due`, `[skill+due]` | FSRS state plus evidence counters (`stats`) |
+| `events` | `id`; unique `commandId`; `cardId`, `sessionId`, `studyDate`, `happenedAt`, `[cardId+happenedAt]` | immutable attempts |
+| `sessions` | `id`; `status`, `startedAt` | queue, position, owner tab, revision; exam answers before grading |
+| `days` | `studyDate` | goal snapshot, active time, attempts, `goalMetAt` (never revoked) |
+| `annotations` | `vocabId` | favourite, note, reminder, transliteration, accepted answers |
+| `milestones` | `id` | fixed ids, recorded once |
+| `libraryFiles`, `libraryBlobs` | `id`; `sha256` | file record and bytes (Blob, or ArrayBuffer where the browser refuses Blobs) |
+| `audit`, `errors` | auto | bounded to 300 rows, no course text |
+| `snapshots` | auto | up to 3 progress snapshots taken before restore or reset |
+
+Skills: `recall` (Arabic to meaning), `produce` (meaning to Arabic), `context` (word in an ayah). Card id = `vocabId|skill`.
+
+Backup envelope (`services/backup.ts`): `format: qcm-backup`, `schemaVersion: 1`, app and database versions, what is included, the pack id and version, a SHA-256 of the data, then the data. `localStorage` holds only the theme name; `sessionStorage` holds a tab id.
+
+The Supabase model in `supabase/` mirrors `events`, `plans` and `days` only, and is unapplied.

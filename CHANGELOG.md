@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.0 — 2026-10-10 — First local release
+
+- Built the local platform: setup, staged course import, daily sessions, practice modes, exam mode, course path, words, progress, weekly report, study plan, library, settings, backup and restore, owner tools.
+- Scheduler: FSRS-6 through ts-fsrs 5.4.2, per word and skill; mastery judged from recorded evidence.
+- Storage: versioned IndexedDB with a tested upgrade; every answer saved atomically and idempotently.
+- Offline app shell with a learner-controlled update; local launcher and `start.sh` on port 3036.
+- Content audit of the private pack with per-record evidence; derived pack kept outside Git.
+- 100 unit tests and 53 passing browser tests (1 skipped in WebKit); private-content scans on the build and the repository.
+- Prepared but not applied: hosting config, cloud schema, Forge Portal entries.
+- Not included: deployment, physical-iPhone validation, cloud sync, audio.
+
 ## 0.0.1 — 2026-10-09 — Build handoff
 
 - Created an isolated Quran Class Mastery project at the requested apps location.

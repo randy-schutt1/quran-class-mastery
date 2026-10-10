@@ -1,0 +1,11 @@
+# Never upload private material or local evidence, even from a CLI deploy.
+private-materials
+private-content
+private-reference
+work
+evidence
+test-results
+playwright-report
+tests
+*.pdf
+*.docx
