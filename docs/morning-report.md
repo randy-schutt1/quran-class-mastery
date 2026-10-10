@@ -19,7 +19,7 @@ All commands were run on 2026-10-09/10 on this Mac (Apple M4, 24 GB, macOS 26.3.
 | Types | `npx tsc --noEmit` | Clean |
 | Lint | `npx eslint` | 0 errors, 0 warnings |
 | Unit tests | `npx vitest run` | 100 of 100 passed, 5 files |
-| Production build | `npm run build` | 16 routes exported; offline shell precaches 128 files (2.22 MB) |
+| Production build | `npm run build` | 16 routes exported; offline shell precaches 128 files (2.23 MB) |
 | Private content in the build | part of `npm run build` | Clean against 688 strings taken from the private pack |
 | Private content in Git | `npm run scan -- --git` | Clean; no PDF, pack or credential tracked |
 | Browser tests | `npx playwright test` | 53 passed, 1 skipped, 0 failed (6.5 min) |
