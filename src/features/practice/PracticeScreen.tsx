@@ -3,8 +3,10 @@
 import { useMemo, useState } from 'react';
 import { Button, EmptyState, Field, inputClass, LinkButton, Loading, Notice, PageTitle, Panel, Toggle } from '@/components/ui';
 import { ayahOverview } from '@/domain/ayahs';
+import { quranOverview } from '@/domain/quran';
 import { isWeak } from '@/domain/mastery';
 import type { QuizMode } from '@/domain/planner';
+import { knowsOf } from '../ayahs/QuranAyahs';
 import { useStudyData } from '../data';
 import { quizItems, startQuiz, startRepair } from '../session-start';
 import { StartFeedback } from '../shared/OpenSessionDialog';
@@ -58,6 +60,7 @@ export function PracticeScreen() {
   }
 
   const ayahs = ayahOverview(data.examples, data.vocabById, data.recallByVocab);
+  const wide = data.quran ? quranOverview(data.quran, knowsOf(data)) : null;
   const weak = data.schedules.filter((x) => x.skill === 'recall' && (isWeak(x) || x.stats.lastResult === 'fail')).length;
   const isExam = exam && info.examAllowed;
   const scopeLabel = scope === 'all' ? 'all lessons' : scope === 'assignment' ? 'class assignment' : scope.startsWith('part:') ? (data.pack?.outline.find((p) => p.id === scope.slice(5))?.title ?? 'part') : (data.lessonById.get(scope)?.title ?? 'lesson');
@@ -148,12 +151,16 @@ export function PracticeScreen() {
       <Panel className="mt-3">
         <h2 className="font-semibold">Words in ayahs</h2>
         <p className="mt-1 text-sm text-ink-soft">
-          {ayahs.open.length === 0
+          {wide
+            ? wide.open.length === 0
+              ? `No ayah is open yet. Every ayah of the Qur\u2019an that contains a word you learn will appear; ${wide.total.toLocaleString()} are waiting.`
+              : `${wide.open.length.toLocaleString()} of the Qur\u2019an\u2019s ${wide.total.toLocaleString()} ayahs have a word you have started. In ${wide.all.toLocaleString()} you know every word, and in ${wide.half.toLocaleString()} at least half.`
+            : ayahs.open.length === 0
             ? `No ayah is open yet. The first opens as soon as you learn a word that appears in one; ${ayahs.total} are waiting.`
             : `${ayahs.open.length} of ${ayahs.total} ayahs are open, with ${ayahs.knownWords} ${ayahs.knownWords === 1 ? 'word' : 'words'} you can spot in them. The rest open as you learn their words.`}
         </p>
         <LinkButton href="/ayahs/" className="mt-3">
-          {ayahs.open.length === 0 ? 'See how it works' : 'Read your ayahs'}
+          {(wide ? wide.open.length : ayahs.open.length) === 0 ? 'See how it works' : 'Read your ayahs'}
         </LinkButton>
       </Panel>
 

@@ -62,7 +62,7 @@ export function ayahOverview(examples: ExampleRow[], vocabById: Map<string, Voca
 export function highlightRanges(example: ExampleRow, indexes: number[]): { index: number; start: number; end: number }[] {
   const ranges = indexes
     .map((index) => {
-      const start = example.arabicText.indexOf(example.segments[index].text);
+      const start = example.segments[index].at ?? example.arabicText.indexOf(example.segments[index].text);
       return { index, start, end: start + example.segments[index].text.length };
     })
     .filter((r) => r.start >= 0)

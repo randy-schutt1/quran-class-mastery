@@ -1,0 +1,28 @@
+{
+  "downloaded": "2026-10-10",
+  "files": [
+    {
+      "path": "quran/text/quran-uthmani.txt",
+      "what": "The Qur'an, Uthmani text, one ayah per line as surah|ayah|text",
+      "source": "Tanzil Project, Tanzil Quran Text (Uthmani, Version 1.1)",
+      "url": "https://tanzil.net/pub/download/index.php?quranType=uthmani&outType=txt-2&agree=true&marks=true&sajdah=true&rub=true&tatweel=true",
+      "licence": "Creative Commons Attribution 3.0; verbatim copies only, changing the text is not allowed; name Tanzil Project as the source and link to tanzil.net; keep the copyright block",
+      "bytes": 1396684,
+      "sha256": "7f30c647331a61100ebf24a80507dc0fcdd9f2df97f1312b5b2dfcb982a7f326",
+      "ayahs": 6236,
+      "surahs": 114
+    },
+    {
+      "path": "quran/morphology/quran-morphology.txt",
+      "what": "Word-by-word grammar: for each part of each word, its form, part of speech, root and dictionary form",
+      "source": "github.com/mustafa0x/quran-morphology at commit 8f38b39016824284f9ed16ae15069ff9102c4acf, a fork of the Quranic Arabic Corpus morphology v0.4 (corpus.quran.com) rewritten in Arabic script with root and lemma fixes",
+      "url": "https://raw.githubusercontent.com/mustafa0x/quran-morphology/master/quran-morphology.txt",
+      "licence": "The fork states no licence. The Quranic Arabic Corpus it derives from is published under the GNU General Public License and asks that the corpus be named as the source with a link to corpus.quran.com",
+      "bytes": 6322866,
+      "sha256": "742bfac59941b2cb09736d5b7aae694af50792261fb8450cbf6afafcc340645f",
+      "ayahs": 6236,
+      "words": 77429,
+      "segments": 130030
+    }
+  ]
+}

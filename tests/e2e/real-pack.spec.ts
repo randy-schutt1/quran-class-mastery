@@ -67,20 +67,31 @@ test('real course: built in on first launch with true counts; study, path, words
   await finishSession(page, (n) => (n === 2 ? 'Missed it' : 'Good'));
   await shot(page, 'real', '04-summary');
 
-  // Words in ayahs: only ayahs containing a word learned so far are open.
+  // Words in ayahs: every ayah of the Qur'an with a word learned so far, and nothing else highlighted.
   await page.goto('/ayahs/');
-  const open = Number(await page.locator('div').filter({ has: page.getByText('Ayahs open', { exact: true }) }).last().locator('p').first().textContent());
-  expect(open).toBeGreaterThanOrEqual(1);
-  expect(open).toBeLessThan(40);
-  await expect(page.getByText('of 212')).toBeVisible();
-  const learned = new Set((await rows<{ vocabId: string }>(page, 'schedules')).map((x) => x.vocabId));
-  const allExamples = await rows<{ arabicText: string; segments: { text: string; vocabularyId: string }[] }>(page, 'examples');
+  await expect(page.getByText('of 6,236 ayahs')).toBeVisible();
+  const stat = async (label: string) => Number(((await page.locator('div').filter({ has: page.getByText(label, { exact: true }) }).last().locator('p').first().textContent()) ?? '').replace(/,/g, ''));
+  const withAWord = await stat('At least one word');
+  expect(withAWord).toBeGreaterThan(50);
+  expect(withAWord).toBeLessThan(6236);
+  expect(await stat('Every word known')).toBeLessThanOrEqual(await stat('Half or more'));
+  await expect(page.getByRole('link', { name: 'Tanzil Project (tanzil.net)' })).toBeVisible();
+  // Each ayah on screen is, character for character, an ayah of the Tanzil text.
+  const tanzil = await page.evaluate(async () => {
+    const [text, links] = await Promise.all([fetch('/course/quran-uthmani.txt').then((r) => r.text()), fetch('/course/ayah-links.json').then((r) => r.json())]);
+    const lines = text.split('\n').filter((l) => l && !l.startsWith('#'));
+    return lines.map((l, i) => l.split('|').slice(2).join('|').split(' ').slice((links.ayahs[i] as [number, unknown])[0]).join(' '));
+  });
+  expect(tanzil).toHaveLength(6236);
   const shownAyahs = await page.locator('p.arabic-ayah').allTextContents();
-  for (const text of shownAyahs) {
-    const ex = allExamples.find((e) => e.arabicText === text);
-    expect(ex, 'each ayah is shown exactly as stored').toBeTruthy();
-    expect(ex!.segments.some((seg) => learned.has(seg.vocabularyId))).toBe(true);
-  }
+  expect(shownAyahs.length).toBeGreaterThan(0);
+  for (const text of shownAyahs) expect(tanzil.includes(text), 'each ayah is shown exactly as in the text file').toBe(true);
+  // A highlighted word leads to an entry the learner has started, never to one they have not.
+  const learned = new Set((await rows<{ vocabId: string }>(page, 'schedules')).map((x) => x.vocabId));
+  const firstCard = page.getByRole('listitem').filter({ has: page.locator('.ayah-word') }).first();
+  await firstCard.locator('.ayah-word').first().click();
+  const target = await firstCard.getByRole('link').first().getAttribute('href');
+  expect(learned.has(decodeURIComponent((target ?? '').split('id=')[1] ?? ''))).toBe(true);
   await page.waitForTimeout(300);
   await shot(page, 'real', '04b-ayahs-open');
   const introduced = await count(page, 'schedules');
@@ -120,13 +131,13 @@ test('real course: built in on first launch with true counts; study, path, words
   await page.getByText('Review', { exact: true }).click();
   await expect(page.getByText('Words held back (1)')).toBeVisible();
   await expect(page.getByText('Spelling notes (36)')).toBeVisible();
-  await expect(page.getByText('Ayah links held back (108)')).toBeVisible();
+  await expect(page.getByText('Ayah links held back (119)')).toBeVisible();
   await page.getByRole('button').filter({ hasText: /PDF page 85/ }).click();
   await expect(page.getByRole('dialog', { name: 'Review entry' }).getByText('Agent, by eye')).toBeVisible();
   await page.waitForTimeout(300);
   await shot(page, 'real', '08-admin-review-held-word');
   await page.getByRole('dialog', { name: 'Review entry' }).getByRole('button', { name: 'Close' }).last().click();
-  await page.getByText('Ayah links held back (108)').click();
+  await page.getByText('Ayah links held back (119)').click();
   await page.locator('ul button').first().click();
   await expect(page.getByRole('dialog', { name: 'Review highlighted word' })).toBeVisible();
   await page.waitForTimeout(300);
@@ -137,13 +148,17 @@ test('real course: built in on first launch with true counts; study, path, words
   await page.goto('/practice/');
   await page.getByRole('group', { name: 'How' }).getByText('Words in ayahs', { exact: true }).click();
   await page.getByRole('switch', { name: 'Include words I have not started' }).click();
-  await expect(page.getByText(/cards will be drawn from 291 available/)).toBeVisible();
+  // With the whole Qur'an linked, far more words have an ayah to be asked in than the 291 the course's own examples covered.
+  const available = Number(((await page.getByText(/cards will be drawn from \d+ available/).textContent()) ?? '').match(/from (\d+) available/)?.[1]);
+  expect(available).toBeGreaterThan(400);
+  expect(available).toBeLessThanOrEqual(467);
   await page.getByLabel('How many cards').selectOption('5');
   await page.getByRole('button', { name: 'Start practice' }).click();
   const examples = await rows<{ arabicText: string; status: string }>(page, 'examples');
   expect(examples.every((e) => e.status === 'source-checked')).toBe(true);
+  // The ayah on the card is one of the course's own examples or an ayah of the Tanzil text, exactly as stored.
   const shown = (await page.locator('p.arabic-ayah').textContent()) as string;
-  expect(examples.some((e) => e.arabicText === shown)).toBe(true);
+  expect(examples.some((e) => e.arabicText === shown) || tanzil.includes(shown)).toBe(true);
   await page.waitForTimeout(300);
   await shot(page, 'real', '10-context-card');
   await finishSession(page);

@@ -2,7 +2,7 @@
 
 Last updated: 2026-10-10 (America/New_York).
 
-**Phase:** 0.4.0: sync by a one-time code is live. **Status:** running at http://localhost:3036 and published at https://quran-class-mastery.vercel.app, both with the course built in and sync available. The owner has not turned sync on yet.
+**Phase:** 0.5.0: the whole Qur'an linked to the course; sync live. **Status:** published at https://quran-class-mastery.vercel.app from `main`, and running at http://localhost:3036.
 
 ## Milestones
 
@@ -22,6 +22,7 @@ All P0 (FR01–FR14) and P1 (FR15–FR21) requirements, traced in [requirements-
 
 ## Open
 
+- The Qur'an-wide links and their 32 rules are unreviewed (see [ayah-links.md](ayah-links.md)).
 - Physical iPhone test (needs the device; the https address now exists).
 - Owner: turn sync on on the Mac, paste the code on the phone.
 - Forge Portal wiring (snippets ready; portal repository busy on another branch).

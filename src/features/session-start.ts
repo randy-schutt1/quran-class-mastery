@@ -10,7 +10,7 @@ import { refreshMilestones } from '@/services/plans';
 import { startSession, type NewSession } from '@/services/study';
 import { introducedToday, type StudyData } from './data';
 
-export const courseOf = (data: StudyData): CourseData => ({ lessons: data.lessons, vocab: data.vocab, examples: data.examples });
+export const courseOf = (data: StudyData): CourseData => ({ lessons: data.lessons, vocab: data.vocab, examples: data.examples, quran: data.quran });
 
 export function dailyPlanFor(data: StudyData, now: Date, observedSeconds: number | null, minutes?: number, salt = ''): DailyPlan {
   const today = studyDateOf(now, data.profile.timezone);

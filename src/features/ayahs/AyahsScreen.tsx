@@ -10,6 +10,7 @@ import { studyDateOf } from '@/lib/time';
 import { useStudyData, type StudyData } from '../data';
 import { startQuiz } from '../session-start';
 import { StartFeedback } from '../shared/OpenSessionDialog';
+import { QuranAyahs } from './QuranAyahs';
 import { useStart } from '../shared/useStart';
 
 const PAGE = 15;
@@ -62,6 +63,9 @@ export function AyahsScreen() {
       </>
     );
   }
+
+  // The built-in course comes with the whole Qur'an linked to it. A course imported by hand has only its own examples.
+  if (data.quran) return <QuranAyahs data={data} quran={data.quran} />;
 
   return (
     <div>

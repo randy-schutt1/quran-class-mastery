@@ -112,6 +112,8 @@ export interface VocabRow {
 
 export interface ExampleSegment {
   text: string;
+  /** Where the text starts in the ayah, when known. Without it the first place the text occurs is used. */
+  at?: number;
   vocabularyId: string;
   occurrences: number;
   linkStatus: ContentStatus;

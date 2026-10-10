@@ -17,6 +17,7 @@ import { logError } from '@/services/logs';
 import { saveAnnotation } from '@/services/plans';
 import { policyOf } from '@/services/study';
 import { describeStorageError, getDb } from '@/storage/db';
+import { QuranWordAyahs } from '../ayahs/QuranAyahs';
 import { useStudyData, type StudyData } from '../data';
 import { sourceLine } from '../session/tasks';
 
@@ -242,6 +243,13 @@ function WordDetail({ v, data }: { v: VocabRow; data: StudyData }) {
           </>
         )}
       </Panel>
+
+      {data.quran ? (
+        <Panel className="mt-3" aria-labelledby="word-quran">
+          <h2 id="word-quran" className="font-semibold">Across the Qur&rsquo;an</h2>
+          <QuranWordAyahs quran={data.quran} vocabId={v.id} />
+        </Panel>
+      ) : null}
     </div>
   );
 }
