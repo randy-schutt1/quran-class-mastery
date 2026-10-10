@@ -2,7 +2,7 @@
 
 Last updated: 2026-10-10 (America/New_York).
 
-**Phase:** 0.4.0: sync by a one-time code is live. **Status:** running at http://localhost:3036 and published at https://quran-class-mastery.vercel.app, both with the course built in and sync available. The owner has not turned sync on yet.
+**Phase:** 0.5.0 on branch `feature/quran-ayah-links`: the whole Qur'an linked to the course. Not merged, so not published. **Status:** `main` (0.4.0) is what is live at https://quran-class-mastery.vercel.app; the app at http://localhost:3036 serves the 0.5.0 build.
 
 ## Milestones
 
@@ -22,7 +22,7 @@ All P0 (FR01–FR14) and P1 (FR15–FR21) requirements, traced in [requirements-
 
 ## Open
 
-- Ayahs from the whole Qur'an: the text and a word-by-word grammar file are in `quran/` on branch `feature/quran-ayah-links` (see `quran/README.md`). Linking them to the course words has not started.
+- Ayahs from the whole Qur'an: built and tested on branch `feature/quran-ayah-links` (see [ayah-links.md](ayah-links.md)). Waiting for the owner to say merge. The links and their 32 rules are unreviewed.
 - Physical iPhone test (needs the device; the https address now exists).
 - Owner: turn sync on on the Mac, paste the code on the phone.
 - Forge Portal wiring (snippets ready; portal repository busy on another branch).

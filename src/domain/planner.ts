@@ -3,6 +3,7 @@ import { shuffled } from '@/lib/random';
 import { isVocabEligible, usableSegmentIndex } from './content';
 import { meaningsOverlap } from './grading';
 import { isWeak } from './mastery';
+import { contextChoices, quranExampleId, type QuranIndex } from './quran';
 import { isDue } from './scheduler';
 import { cardIdOf, type ExampleRow, type ItemReason, type LessonRow, type PlanRow, type ProfileRow, type ScheduleRow, type SessionItem, type SettingsRow, type Skill, type TaskType, type VocabRow } from './types';
 
@@ -17,6 +18,8 @@ export interface CourseData {
   lessons: LessonRow[];
   vocab: VocabRow[];
   examples: ExampleRow[];
+  /** The whole Qur'an linked to this course, when available. */
+  quran?: QuranIndex | null;
 }
 
 export interface LessonAccess {
@@ -99,9 +102,11 @@ export function pickDistractors(course: CourseData, target: VocabRow, seed: stri
 }
 
 export function contextExampleFor(course: CourseData, vocabId: string, seed: string): { exampleId: string; segmentIndex: number } | null {
-  const options = course.examples
-    .map((e) => ({ exampleId: e.id, segmentIndex: usableSegmentIndex(e, vocabId) }))
-    .filter((o) => o.segmentIndex >= 0);
+  const own = course.examples.map((e) => ({ exampleId: e.id, segmentIndex: usableSegmentIndex(e, vocabId), ayah: quranExampleId(e) })).filter((o) => o.segmentIndex >= 0);
+  // The course's own examples, plus short ayahs from the rest of the Qur'an that contain the word.
+  const taken = new Set(own.map((o) => o.ayah));
+  const wider = course.quran ? contextChoices(course.quran, vocabId).filter((o) => !taken.has(o.exampleId)) : [];
+  const options = [...own.map(({ exampleId, segmentIndex }) => ({ exampleId, segmentIndex })), ...wider.map(({ exampleId, segmentIndex }) => ({ exampleId, segmentIndex }))];
   if (options.length === 0) return null;
   return shuffled(options, seed)[0];
 }

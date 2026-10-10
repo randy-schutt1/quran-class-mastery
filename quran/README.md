@@ -1,6 +1,6 @@
 # The Qur'an text and its word-by-word grammar
 
-Two reference files, downloaded on 2026-10-10 at the owner's request, so that ayahs from the whole Qur'an can be linked to the course's words. **Nothing in the app uses them yet.** They are not in the build and are not served by the hosted app.
+Two reference files, downloaded on 2026-10-10 at the owner's request, so that ayahs from the whole Qur'an can be linked to the course's words. Since 0.5.0 the text is built into the app, unchanged, and the grammar file is used by `scripts/link-ayahs.mjs` to make `course/ayah-links.json`. The grammar file itself is not in the build. How the links are made and how far to trust them: [docs/ayah-links.md](../docs/ayah-links.md).
 
 **Never edit either file.** Tanzil's terms forbid changing the text, and every link made from these files is only as good as the files are. `quran/sources.json` records where each came from and its SHA-256; `tests/unit/quran-sources.test.ts` fails if either file differs from that record.
 
@@ -21,7 +21,3 @@ Two reference files, downloaded on 2026-10-10 at the owner's request, so that ay
 - The same text fetched from quran.com (`text_uthmani`, the source the course's existing ayahs were checked against) is identical in 6,124 ayahs. The other 112 are the first ayah of each surah except 1 and 9: Tanzil's file puts the basmala in front of that ayah, and quran.com leaves a stray leading space there instead. Apart from that layout difference the two are the same text.
 - The grammar file has a line for every ayah, 77,429 words and 130,030 parts, with no malformed lines. Its word count per ayah agrees with the text in 6,120 of 6,236 ayahs; the rest are the 112 basmala openings and four ayahs where the two files differ by one word (2:181, 8:6, 13:37, 37:130), which will need a look before those ayahs are linked.
 - Neither file was read through by a person. Nobody compared the text with the printed mushaf.
-
-## A first, rough look at linking
-
-Not a result, only a sense of scale. Ignoring vowel marks, 337 of the course's 467 entries are spelled like a dictionary form in the grammar file, 52 more are spelled like a word that occurs in the text, and 78 match nothing directly (67 entries are written as more than one word). Matching without vowel marks will confuse different words that share letters, so these numbers overstate what can be linked safely. Matched words occur in a median of 38 ayahs each.

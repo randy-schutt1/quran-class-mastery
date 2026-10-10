@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 — 2026-10-10
+
+- The whole Qur'an is linked to the course: 50,608 of 77,433 words are forms of course entries, across 6,081 ayahs. Tanzil's Uthmani text ships with the app, unchanged and credited.
+- Words in ayahs, each word's page and words-in-ayahs practice now use those links.
+- New: `scripts/link-ayahs.mjs`, `course/link-rules.json`, `course/ayah-links.json`, `docs/ayah-links.md`.
+- Course 2026.10.10-1: eleven of the pack's own example links, shown by the grammar file to mark a different word, are held back for review.
+- 150 unit tests.
+
 ## 0.4.0 — 2026-10-10
 
 - Sync between devices with a one-time sync code and no account (Settings → Sync). Live on the hosted app and this Mac; off on each device until turned on there.

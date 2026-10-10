@@ -21,7 +21,7 @@ Other commands:
 | `npm run check` | Typecheck, lint, unit tests, build |
 | `npm run build:public` | The same build without the course (the app then asks for a pack file) |
 | `npm run deploy` | Publish to Vercel, then check the live files |
-| `npm test` | 133 unit tests (scheduler, storage, dates, streaks, backup, packs, ayahs, sync and its database rules) |
+| `npm test` | 150 unit tests (scheduler, storage, dates, streaks, backup, packs, ayahs, the Qur'an links, sync and its database rules) |
 | `npm run e2e` | Browser tests in desktop Chromium, phone Chromium and phone WebKit |
 | `npm run audit:content` | Re-run the content audit against the private pack and PDFs |
 | `npm run scan -- --git` | Check tracked and staged files for private content or credentials |
@@ -79,6 +79,10 @@ supabase         prepared, unapplied schema for a later sync feature
 The app is published at **https://quran-class-mastery.vercel.app** (public, unlisted, not indexed) with the course built in. Open it in Safari and add it to the Home Screen; the course is there on first launch. Progress made on the Mac does not appear on the phone by itself: restore a backup, or wait for sync. It has not been tested on a physical iPhone yet; the checklist is in [docs/approval-queue.md](docs/approval-queue.md).
 
 Publishing happens from GitHub: merging into `main` deploys to the address above, and pushing any other branch makes a preview that needs a Vercel sign-in to open. After a deploy, run `npm run scan:hosted` (the course on the host must be identical to `course/pack.json`, with no course text, PDF or credential anywhere else) and `npm run e2e:hosted` (browser tests against the live address). `npm run deploy` publishes straight from this Mac and runs the scan; it is not normally needed.
+
+## Ayahs from the whole Qur'an
+
+The course's words are linked to every ayah of the Qur'an (50,608 of 77,433 words, in 6,081 ayahs). Words in ayahs lists every ayah with a word you have started, the most readable first; each word's page shows where it occurs; practice can ask words in those ayahs. The text is Tanzil Project's Uthmani text, unchanged. The links are made by rule and are unreviewed: see [docs/ayah-links.md](docs/ayah-links.md). `npm run link:ayahs` remakes them.
 
 ## Sync between devices
 

@@ -49,6 +49,10 @@ Release 0.2.0, 2026-10-10. "Local-ready" and "phone-ready" are separate; only th
 | L29 | With sync on, a "replace" restore of a backup does not stay a replacement: the next sync brings back everything in the cloud copy. A reset turns sync off on that device and leaves the cloud copy alone. | Low | Turn sync off first if you want a device to differ from the cloud copy | By design |
 | L30 | Answers from other devices are fetched only when no study session is open on this device, so schedules never change under a session in progress. | Low | Finish or end the session, then it syncs | By design |
 | L31 | Two devices that each change the study plan before syncing both keep both plans; the same rule picks the winner on each (higher version, then newer). The losing edit is kept but not used. | Low | Change the plan on one device and let it sync | Accepted |
+| L32 | Links between the Qur'an's words and the course are made by rule and have not been checked by anyone. A link says the word is a form of the entry, not that it has the entry's meaning there. Words with several senses will sometimes show a meaning that does not fit the ayah. | Medium for accuracy | The method, the numbers and every judgment call are in [ayah-links.md](ayah-links.md); the app says this wherever ayahs are shown | Owner or teacher review of `course/link-rules.json` and of a sample of ayahs |
+| L33 | The word-by-word grammar file used for matching is one person's revision of the Quranic Arabic Corpus and states no licence; the corpus itself is GPL. Only the links made from it ship in the app, not the file. | Low | Recorded in `quran/README.md` | Replace with the official corpus file if it matters |
+| L34 | The offline shell grew from about 3 MB to about 5 MB because it now holds the Qur'an text and the links. First load on a phone takes longer. | Low | Loaded once, then cached | Accepted |
+| L35 | A course imported by hand gets no Qur'an-wide ayahs; the links were made for the built-in course. | Low | It still has its own examples | By design |
 
 ## Fixed during the build
 

@@ -1,5 +1,19 @@
 # Release notes
 
+## 0.5.0 — 2026-10-10 — ayahs from the whole Qur'an
+
+**Words in ayahs now covers the whole Qur'an.** Every ayah that contains a word you have started is listed, the ones you can read most of first, with the words you know highlighted. After a first session of eight words, 1,228 ayahs were already open in testing. The screen counts the ayahs where you know every word, half or more, and at least one.
+
+- **A word's page** shows where it occurs across the Qur'an.
+- **Practice in ayahs** can now ask almost every word in an ayah, not only the 291 that had an example in the course pack.
+- **The text** is Tanzil Project's Uthmani text, unchanged and credited in the app.
+
+**How far to trust it.** The links are made by rule from a word-by-word grammar file; nobody has checked them. A highlighted word is a form of the course word, but its meaning in that ayah may differ from the one you learned. 465 of the 467 entries are linked; two verbs do not occur in that form. Details and the judgment calls: [ayah-links.md](ayah-links.md).
+
+**A correction to the course's own examples.** The same check showed that 15 of the example links that came with the course pack mark a different word (for example "to promise" on a word meaning "lentils"). Nine were being used in practice. They are now held back and listed in Owner tools → Review; nothing was deleted or changed.
+
+Not published yet: this is on the branch `feature/quran-ayah-links`. Merging it into `main` publishes it.
+
 ## 0.4.0 — 2026-10-10 — sync between devices
 
 **Sync without an account.** In Settings → Sync between your devices, the first device makes a sync code; you paste it once on each other device. From then on answers and study plans are the same everywhere, sent in the background a few seconds after you answer and fetched when you open the app. Each device rebuilds its schedules from the merged history, so both show the same due dates.

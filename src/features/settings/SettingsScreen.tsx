@@ -12,6 +12,7 @@ import { saveProfile, saveSettings } from '@/services/plans';
 import { describeStorageError } from '@/storage/db';
 import { useStudyData } from '../data';
 import { timeZoneOptions } from '../welcome/WelcomeScreen';
+import { QuranCredit } from '../ayahs/QuranAyahs';
 import { DataPanel } from './DataPanel';
 import { SyncPanel } from './SyncPanel';
 
@@ -200,6 +201,7 @@ export function SettingsScreen() {
           <p className="text-sm">
             Quran Class Mastery {APP_VERSION}. No account and no analytics. What you study stays on this device unless you turn on sync above; then your answers and study plans, and nothing else, are copied to your own database. Access is whoever can use this browser on this device.
           </p>
+          {data.quran ? <QuranCredit className="mt-2" /> : null}
           <div className="mt-2 flex flex-wrap gap-2">
             <LinkButton href="/admin/">Owner tools</LinkButton>
             <LinkButton href="/health/">Health page</LinkButton>

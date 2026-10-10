@@ -1,0 +1,225 @@
+{
+  "note": "Hand-written rules for scripts/link-ayahs.mjs, for course entries that cannot be matched by spelling alone. Written by the build agent on 2026-10-10 from the entry's listed meaning and the roles the grammar file gives each word. They are judgment, not verification: every one should be read by the owner or a teacher. Role names are the grammar file's (NEG negative, INTG question, REL relative, COND conditional, P preposition, VOC calling).",
+  "entries": {
+    "htu85-p1-l02-004": {
+      "requireLemma": [
+        "إِلّا"
+      ],
+      "why": "'Illa' is also how 'in la' (if not) is written, and looks like a rare noun; only the particle 'except'."
+    },
+    "htu85-p1-l02-005": {
+      "pair": [
+        {
+          "lemma": [
+            "إِن"
+          ],
+          "roles": [
+            "NEG"
+          ]
+        },
+        {
+          "lemma": [
+            "إِلّا"
+          ]
+        }
+      ],
+      "why": "Listed as 'nothing but': linked only where a negative 'in' is followed by 'illa' in the same ayah."
+    },
+    "htu85-p1-l02-006": {
+      "pair": [
+        {
+          "lemma": [
+            "ما"
+          ],
+          "roles": [
+            "NEG"
+          ]
+        },
+        {
+          "lemma": [
+            "إِلّا"
+          ]
+        }
+      ],
+      "why": "Listed as 'nothing but': linked only where a negative 'ma' is followed by 'illa' in the same ayah."
+    },
+    "htu85-p1-l02-009": {
+      "requireRoles": [
+        "NEG"
+      ],
+      "why": "Listed as 'not': only the negative 'ma'."
+    },
+    "htu85-p1-l02-012": {
+      "allowVerb": true,
+      "why": "The grammar file tags 'laysa' as a verb; the course teaches it in a lesson of particles."
+    },
+    "htu85-p1-l02-013": {
+      "allowVerb": true,
+      "why": "As 'laysa'."
+    },
+    "htu85-p1-l03-001": {
+      "attached": [
+        "أ"
+      ],
+      "requireRoles": [
+        "INTG"
+      ],
+      "why": "The question 'a' is written onto the next word; only the question role."
+    },
+    "htu85-p1-l03-002": {
+      "requireRoles": [
+        "INTG",
+        "REL",
+        "COND"
+      ],
+      "why": "Listed as 'what ...?'. Judgment call: also linked where 'ma' means 'that which' or 'whatever', since it is the same word with a close meaning. Not linked where it is negative, or a filler after another particle."
+    },
+    "htu85-p1-l03-004": {
+      "requireRoles": [
+        "INTG",
+        "REL",
+        "COND"
+      ],
+      "why": "Listed as 'who ...?'. Judgment call: also linked where 'man' means 'the one who' or 'whoever'."
+    },
+    "htu85-p1-l03-009": {
+      "requireRoles": [
+        "INTG"
+      ],
+      "why": "Listed as 'which?'. Not linked inside 'ya ayyuha', where it is part of calling someone."
+    },
+    "htu85-p1-l05-001": {
+      "attached": [
+        "ب"
+      ],
+      "why": "Written onto the next word."
+    },
+    "htu85-p1-l05-004": {
+      "attached": [
+        "ك"
+      ],
+      "why": "Written onto the next word."
+    },
+    "htu85-p1-l05-005": {
+      "attached": [
+        "ل"
+      ],
+      "requireRoles": [
+        "P"
+      ],
+      "why": "Written onto the next word. Only the preposition 'for', not the 'la' of emphasis, purpose or command."
+    },
+    "htu85-p1-l05-011": {
+      "attached": [
+        "و"
+      ],
+      "why": "Written onto the next word."
+    },
+    "htu85-p1-l06-001": {
+      "requireLemma": [
+        "إِنّ"
+      ],
+      "why": "Only the particle 'inna' as the grammar file names it."
+    },
+    "htu85-p1-l06-003": {
+      "requireRoles": [
+        "COND"
+      ],
+      "why": "Listed as 'if': not the negative 'in' or the lightened 'inna'."
+    },
+    "htu85-p1-l06-006": {
+      "alsoForms": [
+        "لَٰكِن"
+      ],
+      "why": "The entry is written without the small alef that the Qur'an text has in this word. Matched against the text's spelling; the entry itself is unchanged."
+    },
+    "htu85-p1-l06-013": {
+      "requireLemma": [
+        "إِذا"
+      ],
+      "why": "'Idhan' (in that case) is a different word that differs only in its last vowel mark."
+    },
+    "htu85-p1-l06-015": {
+      "attached": [
+        "ف"
+      ],
+      "why": "Written onto the next word."
+    },
+    "htu85-p1-l07-001": {
+      "requireLemma": [
+        "ذُو",
+        "ذات"
+      ],
+      "why": "'Dha' is also the core of 'this' and 'that' in the grammar file; only the word meaning 'possessor of'."
+    },
+    "htu85-p1-l07-006": {
+      "allowVerb": true,
+      "why": "Tagged as a verb in the grammar file; taught as an expression."
+    },
+    "htu85-p1-l07-007": {
+      "allowVerb": true,
+      "why": "Tagged as a verb in the grammar file; taught as an expression."
+    },
+    "htu85-p1-l07-012": {
+      "alsoForms": [
+        "كُلّ"
+      ],
+      "why": "The entry is written without the doubling mark that the word has in the Qur'an text. Matched against the text's spelling; the entry itself is unchanged."
+    },
+    "htu85-p1-l07-014": {
+      "allowVerb": true,
+      "why": "Tagged as a verb in the grammar file; taught as an expression."
+    },
+    "htu85-p1-l07-015": {
+      "attached": [
+        "ي"
+      ],
+      "why": "'Ya' is written onto the next word in the Qur'an text."
+    },
+    "htu85-p2-l02-014": {
+      "requireLemma": [
+        "أَحَقّ"
+      ],
+      "why": "One place writes the question 'a' onto 'haqq', which looks the same."
+    },
+    "htu85-p2-l03-021": {
+      "requireRoles": [
+        "PN"
+      ],
+      "why": "Listed as the prophet Salih: only where the grammar file marks a proper name, not the ordinary word 'righteous'."
+    },
+    "htu85-p2-l03-022": {
+      "requireRoles": [
+        "PN"
+      ],
+      "why": "Listed as the prophet Hud and the people of 'Ad: only proper names."
+    },
+    "htu85-p2-l10-004": {
+      "alsoForms": [
+        "أَب"
+      ],
+      "requireLemma": [
+        "أَب"
+      ],
+      "why": "The entry is written with a doubling mark that 'father' does not have in the Qur'an text; with it the spelling is a different, rare word. Matched against the text's spelling; the entry itself is unchanged."
+    },
+    "htu85-p2-l11-013": {
+      "alsoForms": [
+        "عَدُوّ"
+      ],
+      "why": "The entry is written without the doubling mark that the word has in the Qur'an text. Matched against the text's spelling; the entry itself is unchanged."
+    },
+    "htu85-p3-l16-038": {
+      "verbIs": [
+        "كود|1"
+      ],
+      "why": "Two entries are spelled 'kada'. 'To almost' is the verb from the root k-w-d."
+    },
+    "htu85-p3-l16-039": {
+      "verbIs": [
+        "كيد|1"
+      ],
+      "why": "Two entries are spelled 'kada'. 'To plot' is the verb from the root k-y-d."
+    }
+  }
+}

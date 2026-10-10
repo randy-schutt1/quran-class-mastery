@@ -31,7 +31,7 @@ export function WordArabic({ text, size = 'word', hideMarks = false, className =
  */
 export function AyahText({ example, segmentIndex, className = '' }: { example: ExampleRow; segmentIndex: number | null; className?: string }) {
   const seg = segmentIndex !== null ? example.segments[segmentIndex] : undefined;
-  const at = seg ? example.arabicText.indexOf(seg.text) : -1;
+  const at = seg ? (seg.at ?? example.arabicText.indexOf(seg.text)) : -1;
   if (!seg || at < 0) {
     return (
       <Arabic as="p" size="ayah" className={`text-center ${className}`}>

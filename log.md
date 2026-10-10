@@ -137,3 +137,29 @@ Downloaded, as data only, into `quran/`: Tanzil's Uthmani text v1.1 (1,396,684 b
 Checked on arrival: Tanzil's text and quran.com's `text_uthmani` are identical in 6,124 ayahs and differ in the other 112 only by where the opening basmala sits; the grammar file covers all 6,236 ayahs with 77,429 words; word counts agree with the text except at the 112 basmala openings and four ayahs that differ by one word. A first rough count, ignoring vowel marks: 337 of 467 course entries are spelled like a dictionary form in the grammar file, 52 like a word in the text, 78 neither. That overstates what can be linked safely.
 
 Not done: nothing is linked, nothing in the app uses these files, and they are not in the build or on the hosted site. The scanner now accepts ayah text under `quran/`. Not merged, so nothing was published.
+
+## 2026-10-10 14:15 America/New_York — 0.5.0: the whole Qur'an linked to the course (branch feature/quran-ayah-links)
+
+Owner: "go through the entire Quran and wire the ayahs in."
+
+Built `scripts/link-ayahs.mjs`. It reads the course, Tanzil's text and the grammar file, checks that the two describe the same words, and links each word to a course entry by phrase, written form or dictionary form, with verbs matched by root and pattern. Strict on vowels and doubled letters; conventions of writing evened out first. Thirty-two hand-written rules in `course/link-rules.json` cover words with several uses, each with its reason. Output `course/ayah-links.json` (703 KB), reproducible; a test fails if it is stale.
+
+Result: 50,608 of 77,433 words are forms of a course entry (65.4%); 57,799 (74.7%) counting particles written onto words; 6,081 ayahs have at least one, 5,286 at least half, 218 every word. 465 of 467 entries linked; the two missing are verbs the grammar file does not record in that pattern. Four ayahs and two single words were left out because the text and the grammar file disagree on them.
+
+How it was checked: every linked verb entry (181) read through against the verb it matched; every non-verb entry linked through a differently spelled dictionary form read through; entries drawing on more than one dictionary form read through, which led to seven of the rules (for example "except" also matching "if not", and the prophet Salih matching the ordinary word "righteous"). No link was checked ayah by ayah, and meaning in context was not checked at all.
+
+Found on the way: the comparison with the pack's own 480 example links showed 15 that mark a different word (root differs), nine of them in use in practice. Eleven were held back with a note (four already were). Course version 2026.10.10-1; nothing deleted, no wording changed. All 232 example ayahs have the same wording as the Tanzil text.
+
+App: Tanzil's text ships unchanged beside the links file (offline shell now 5.14 MB). New `src/domain/quran.ts` and `src/services/quran.ts`; Words in ayahs rebuilt over the whole text; a word's page lists its ayahs; words-in-ayahs practice draws on the ten shortest ayahs per word as well as the course's examples; Tanzil and the Quranic Arabic Corpus are credited where ayahs are shown.
+
+Checks: `npx tsc --noEmit` clean; `npx eslint` 0 problems; `npx vitest run` 150/150 (10 files); `npm run build` scan clean. Browser results are in the next entry.
+
+Not done: not merged, so not published. No link has been reviewed by a person.
+
+## 2026-10-10 14:30 America/New_York — 0.5.0 browser checks
+
+`npx playwright test`: 63 passed, 1 skipped, 0 failed (6.5 min), on the build with the Qur'an data. The real-course walkthrough now checks that after a first session Words in ayahs lists more than 50 ayahs of 6,236, that every ayah on screen is character for character an ayah of the Tanzil file, that a highlighted word leads only to an entry the learner has started, that Tanzil is credited, that more than 400 words can be asked in an ayah (it was 291), and that 119 example links are listed as held back.
+
+One-off check in the WebKit phone profile with the real course at http://localhost:3036: after one session the screen showed 1,228 ayahs with at least one known word, 2 with half or more, 0 with every word; ready 134 ms after navigation; no horizontal overflow; no page errors. Screenshots in `evidence/screens/real/`.
+
+Not run: the hosted tests, since this branch is not published.
