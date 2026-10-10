@@ -6,7 +6,7 @@ import { AppShell } from '@/components/AppShell';
 
 export const metadata: Metadata = {
   title: { default: 'Quran Class Mastery', template: '%s · Quran Class Mastery' },
-  description: 'Private study companion for a Quran vocabulary course. Data stays on this device.',
+  description: 'Private study companion for a Quran vocabulary course. Data stays on this device unless you turn on sync.',
   applicationName: 'Quran Class Mastery',
   manifest: '/manifest.webmanifest',
   appleWebApp: { capable: true, title: 'Class Mastery', statusBarStyle: 'default' },

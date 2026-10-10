@@ -13,6 +13,7 @@ import { describeStorageError } from '@/storage/db';
 import { useStudyData } from '../data';
 import { timeZoneOptions } from '../welcome/WelcomeScreen';
 import { DataPanel } from './DataPanel';
+import { SyncPanel } from './SyncPanel';
 
 export function SettingsScreen() {
   const { data } = useStudyData();
@@ -184,6 +185,11 @@ export function SettingsScreen() {
           </ul>
         </Panel>
 
+        <Panel aria-labelledby="s-sync" id="sync">
+          <h2 id="s-sync" className="mb-1 text-lg font-semibold">Sync between your devices</h2>
+          <SyncPanel />
+        </Panel>
+
         <Panel aria-labelledby="data-heading" id="data">
           <h2 id="data-heading" className="mb-1 text-lg font-semibold">Your data</h2>
           <DataPanel tz={data.profile.timezone} />
@@ -192,7 +198,7 @@ export function SettingsScreen() {
         <Panel aria-labelledby="s-about">
           <h2 id="s-about" className="mb-1 text-lg font-semibold">About</h2>
           <p className="text-sm">
-            Quran Class Mastery {APP_VERSION}. Local mode: no account, no server, no analytics. Nothing you study is sent anywhere. Access is whoever can use this browser on this device.
+            Quran Class Mastery {APP_VERSION}. No account and no analytics. What you study stays on this device unless you turn on sync above; then your answers and study plans, and nothing else, are copied to your own database. Access is whoever can use this browser on this device.
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
             <LinkButton href="/admin/">Owner tools</LinkButton>

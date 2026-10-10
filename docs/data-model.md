@@ -47,6 +47,7 @@ Database `quran-class-mastery`, schema version 2 (`src/storage/db.ts`). Types ar
 | `milestones` | `id` | fixed ids, recorded once |
 | `libraryFiles`, `libraryBlobs` | `id`; `sha256` | file record and bytes (Blob, or ArrayBuffer where the browser refuses Blobs) |
 | `audit`, `errors` | auto | bounded to 300 rows, no course text |
+| `syncedEvents` | `id` | since schema v3: ids of review events the sync database has confirmed. Ids only; rebuilt by syncing from the start |
 | `snapshots` | auto | up to 3 progress snapshots taken before restore or reset |
 
 Skills: `recall` (Arabic to meaning), `produce` (meaning to Arabic), `context` (word in an ayah). Card id = `vocabId|skill`.
@@ -54,3 +55,17 @@ Skills: `recall` (Arabic to meaning), `produce` (meaning to Arabic), `context` (
 Backup envelope (`services/backup.ts`): `format: qcm-backup`, `schemaVersion: 1`, app and database versions, what is included, the pack id and version, a SHA-256 of the data, then the data. `localStorage` holds only the theme name; `sessionStorage` holds a tab id.
 
 The Supabase model in `supabase/` mirrors `events`, `plans` and `days` only, and is unapplied.
+
+## Sync database — 0.4.0 (2026-10-10, not live)
+
+Local schema version 3 adds `syncedEvents` and these `meta` keys: `sync.code`, `sync.cursor` (last arrival number read), `sync.lastOkAt`, `sync.lastError`, `sync.linkedAt`, `sync.rebuildNeeded`.
+
+In the database (schema `quran_mastery`, `supabase/migrations/`):
+
+| Table | Key | Holds |
+|---|---|---|
+| `owner_key` | `slot` (always 1) | SHA-256 of the one sync code |
+| `review_events` | `id`; unique `command_id`; `seq` in arrival order | the app's event record as JSON, typed answer removed |
+| `plans` | `id` | the app's plan version as JSON |
+
+Functions the app calls: `claim`, `push_events`, `pull_events`, `push_plans`, `pull_plans`, `summary`.

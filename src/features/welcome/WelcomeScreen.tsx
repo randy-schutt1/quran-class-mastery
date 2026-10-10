@@ -51,7 +51,7 @@ export function WelcomeScreen() {
   return (
     <div>
       <h1 className="text-[1.9rem] font-bold">Set up your study</h1>
-      <p className="mt-2 text-ink-soft">{data?.pack ? 'Four choices, then you can start.' : 'Four choices and your course file.'} Everything here can be changed later in Plan and Settings, and nothing leaves this device.</p>
+      <p className="mt-2 text-ink-soft">{data?.pack ? 'Four choices, then you can start.' : 'Four choices and your course file.'} Everything here can be changed later in Plan and Settings, and nothing leaves this device unless you later turn on sync.</p>
 
       <div className="mt-6 space-y-5">
         <Panel>

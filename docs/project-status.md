@@ -2,7 +2,7 @@
 
 Last updated: 2026-10-10 (America/New_York).
 
-**Phase:** 0.3.0: the course is fixed into the app; hosted; continuing development. **Status:** running at http://localhost:3036 and published at https://quran-class-mastery.vercel.app, both with the course built in. Cloud schema applied; sync not built.
+**Phase:** 0.4.0: sync by a one-time code is built and tested locally, not yet live. **Status:** running at http://localhost:3036 and published at https://quran-class-mastery.vercel.app (0.3.0, course built in, no sync).
 
 ## Milestones
 
@@ -23,7 +23,7 @@ All P0 (FR01–FR14) and P1 (FR15–FR21) requirements, traced in [requirements-
 ## Open
 
 - Physical iPhone test (needs the device; the https address now exists).
-- Cloud sync: database side applied and locked. The owner wants no email or password; the plan is a one-time sync code per device. Not built.
+- Sync going live: needs the owner's go-ahead (approval queue item 6). Until then the Sync panel says the app is not connected.
 - Vercel is not connected to GitHub; deploys are run from this Mac with `npm run deploy`.
 - Forge Portal wiring (snippets ready; portal repository busy on another branch).
 - Owner review of 1 held-back word, 36 spelling notes, 108 ayah links.

@@ -119,7 +119,7 @@ export async function exportBackup(opts: BackupOptions, now = new Date()): Promi
   return { text, envelope, fileName: `quran-class-mastery-${scope}-${envelope.createdAt.slice(0, 10)}.json` };
 }
 
-const eventSchema = z.object({
+export const eventSchema = z.object({
   id: z.string().min(1),
   commandId: z.string().min(1),
   cardId: z.string().min(1),
@@ -255,7 +255,7 @@ export async function listSnapshots(): Promise<{ id: number; createdAt: string; 
   });
 }
 
-function rebuildDays(events: EventRow[], plans: PlanRow[], existing: DayRow[]): DayRow[] {
+export function rebuildDays(events: EventRow[], plans: PlanRow[], existing: DayRow[]): DayRow[] {
   const prior = new Map(existing.map((d) => [d.studyDate, d]));
   const out = new Map<string, DayRow>();
   const ordered = [...events].sort((a, b) => a.happenedAt.localeCompare(b.happenedAt) || a.id.localeCompare(b.id));
@@ -381,6 +381,10 @@ export async function restoreBackup(inspection: BackupInspection, mode: RestoreM
         await db.days.bulkPut(rebuildDays(allEvents, allPlans, [...dayMap.values()]));
       }
       await db.meta.put({ key: 'lastRestoreAt', value: now.toISOString() });
+      // If this device syncs, make the next sync read the whole cloud copy
+      // again, so events the restore removed here come back instead of being
+      // silently missing.
+      await db.meta.delete('sync.cursor');
       return db.events.count();
     });
     await audit('backup.restore', mode, 'ok', `${events} events after restore; snapshot ${snapshotId}`);
@@ -409,10 +413,13 @@ export interface ResetOptions {
 export async function resetData(opts: ResetOptions, now = new Date()): Promise<{ snapshotId: number | null }> {
   const db = getDb();
   const snapshotId = opts.progress ? await takeSnapshot('Before reset', now) : null;
-  await db.transaction('rw', [db.profile, db.settings, db.plans, db.days, db.events, db.schedules, db.sessions, db.annotations, db.milestones, db.packs, db.lessons, db.vocab, db.examples, db.contentHistory, db.libraryFiles, db.libraryBlobs, db.meta], async () => {
+  await db.transaction('rw', [db.profile, db.settings, db.plans, db.days, db.events, db.schedules, db.sessions, db.annotations, db.milestones, db.packs, db.lessons, db.vocab, db.examples, db.contentHistory, db.libraryFiles, db.libraryBlobs, db.meta, db.syncedEvents], async () => {
     if (opts.progress) {
-      await Promise.all([db.profile.clear(), db.settings.clear(), db.plans.clear(), db.days.clear(), db.events.clear(), db.schedules.clear(), db.sessions.clear(), db.annotations.clear(), db.milestones.clear()]);
+      await Promise.all([db.profile.clear(), db.settings.clear(), db.plans.clear(), db.days.clear(), db.events.clear(), db.schedules.clear(), db.sessions.clear(), db.annotations.clear(), db.milestones.clear(), db.syncedEvents.clear()]);
       await db.meta.delete('lastBackupAt');
+      // A reset also unlinks this device from sync. Otherwise the next sync
+      // would bring everything straight back from the cloud copy.
+      await db.meta.bulkDelete(['sync.code', 'sync.cursor', 'sync.lastOkAt', 'sync.lastError', 'sync.linkedAt', 'sync.rebuildNeeded']);
     }
     if (opts.content) {
       await Promise.all([db.packs.clear(), db.lessons.clear(), db.vocab.clear(), db.examples.clear(), db.contentHistory.clear()]);

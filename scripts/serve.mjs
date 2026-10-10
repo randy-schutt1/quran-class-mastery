@@ -4,9 +4,9 @@
 // screens through /__local/*. Those routes exist only in this script: they are
 // not part of the build and cannot be deployed with it.
 //
-// Usage: node scripts/serve.mjs [--port 3036] [--host 127.0.0.1] [--no-local]
+// Usage: node scripts/serve.mjs [--port 3036] [--host 127.0.0.1] [--no-local] [--connect <origin>]
 
-import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +21,24 @@ const arg = (name, fallback) => {
 const PORT = Number(arg('port', process.env.PORT || 3036));
 const HOST = arg('host', process.env.HOST || '127.0.0.1');
 const LOCAL = !args.includes('--no-local');
+
+// The one outside address the page may talk to: the sync database, when the
+// build was given one (.env.local, the same file the build reads). Browser
+// tests pass --connect to allow their stand-in database.
+function syncOrigin() {
+  let url = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+  const envFile = join(ROOT, '.env.local');
+  if (!url && existsSync(envFile)) {
+    const line = readFileSync(envFile, 'utf8').split(/\r?\n/).find((l) => l.startsWith('NEXT_PUBLIC_SUPABASE_URL='));
+    if (line) url = line.slice(line.indexOf('=') + 1).trim().replace(/^["']|["']$/g, '');
+  }
+  try {
+    return url ? new URL(url).origin : null;
+  } catch {
+    return null;
+  }
+}
+const CONNECT = ["'self'", syncOrigin(), arg('connect', null)].filter(Boolean).join(' ');
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -46,7 +64,7 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  "connect-src 'self'",
+  `connect-src ${CONNECT}`,
   "frame-src 'self' blob:",
   "object-src 'self' blob:",
   "worker-src 'self'",

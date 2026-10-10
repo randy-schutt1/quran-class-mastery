@@ -8,6 +8,7 @@ import { Arabic } from '@/components/arabic';
 import { Button, Dialog, IconButton, inputClass, Loading, Notice } from '@/components/ui';
 import { useStudyData, type StudyData } from '@/features/data';
 import { buildSearchIndex, searchRows } from '@/features/search';
+import { useAutoSync } from '@/features/shared/useAutoSync';
 import { bootApp } from '@/services/bootstrap';
 import { probeLocalSeed } from '@/services/content-admin';
 import { autoAddLocalMaterials } from '@/services/library';
@@ -204,6 +205,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => applyDisplaySettings(data), [data]);
+  useAutoSync(booted);
 
   // On the owner's Mac, put the reference PDFs in the Library once, in the
   // background, so source-page links work without a manual step.

@@ -21,7 +21,7 @@ Other commands:
 | `npm run check` | Typecheck, lint, unit tests, build |
 | `npm run build:public` | The same build without the course (the app then asks for a pack file) |
 | `npm run deploy` | Publish to Vercel, then check the live files |
-| `npm test` | 120 unit tests (scheduler, storage, dates, streaks, backup, packs, ayahs, cloud schema) |
+| `npm test` | 133 unit tests (scheduler, storage, dates, streaks, backup, packs, ayahs, sync and its database rules) |
 | `npm run e2e` | Browser tests in desktop Chromium, phone Chromium and phone WebKit |
 | `npm run audit:content` | Re-run the content audit against the private pack and PDFs |
 | `npm run scan -- --git` | Check tracked and staged files for private content or credentials |
@@ -80,11 +80,13 @@ The app is published at **https://quran-class-mastery.vercel.app** (public, unli
 
 To publish a new version: `npm run deploy`. It builds on Vercel and then checks the live files: the course on the host must be identical to `course/pack.json`, with no course text, PDF or credential anywhere else. `npm run e2e:hosted` runs the browser tests against the live address.
 
-A cloud schema for progress exists in Supabase but the app does not use it; see [supabase/README.md](supabase/README.md).
+## Sync between devices
+
+Built, tested on this Mac, **not live yet**. There is no account, email or password: Settings → Sync on the first device makes a sync code, and you paste it once on each other device. Answers and study plans then stay the same everywhere; each device rebuilds its schedules from the merged history. Notes, settings and library files do not sync. Until the database steps in [supabase/README.md](supabase/README.md) are done, the panel says the app is not connected and nothing is sent.
 
 ## Privacy
 
-Classification: Personal. No account, no server, no analytics, no network requests after the app shell has loaded. Access is whoever can use the browser on the device. Owner tools are tools, not a lock.
+Classification: Personal. No account and no analytics. No network requests after the app shell has loaded, unless you turn on sync; then answers and study plans go to your own database and nowhere else. Access is whoever can use the browser on the device. Owner tools are tools, not a lock.
 
 ## Docs
 

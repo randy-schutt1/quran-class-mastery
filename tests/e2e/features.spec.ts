@@ -430,7 +430,7 @@ test('owner tools: invalid pack is refused, edits are versioned, held-back words
   // Diagnostics run a real storage probe.
   await page.getByText('Diagnostics', { exact: true }).click();
   await expect(page.getByText(/Working: Wrote, read and removed a test record/)).toBeVisible();
-  await expect(page.getByText(/2 \(this build expects 2\)/)).toBeVisible();
+  await expect(page.getByText(/3 \(this build expects 3\)/)).toBeVisible();
   await shot(page, info.project.name, '20-admin-diagnostics');
   await page.getByText('Logs', { exact: true }).click();
   await expect(page.getByText('content.activate')).toHaveCount(2);

@@ -3,12 +3,15 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { APP_VERSION } from '@/services/backup';
+import { useLive } from '@/lib/use-live';
 import { probeStorage, type StorageHealth } from '@/services/library';
+import { syncStatus } from '@/services/sync';
 import { SCHEMA_VERSION } from '@/storage/db';
 
 /** Minimal status page: build facts plus a real storage probe in this browser. */
 export function HealthScreen() {
   const [health, setHealth] = useState<StorageHealth | null>(null);
+  const sync = useLive(() => syncStatus(), []).data;
   useEffect(() => {
     void probeStorage().then(setHealth);
   }, []);
@@ -19,7 +22,13 @@ export function HealthScreen() {
         <dt className="text-ink-soft">App</dt>
         <dd>Quran Class Mastery {APP_VERSION}</dd>
         <dt className="text-ink-soft">Mode</dt>
-        <dd>Local. No account, no server-side data, no cloud connection configured.</dd>
+        <dd>
+          {sync?.on
+            ? 'Sync is on for this device: answers and study plans are copied to your own database. No account.'
+            : sync?.available
+              ? 'Local. Sync is available and off on this device, so nothing is sent. No account.'
+              : 'Local. No account, no server-side data, no cloud connection configured.'}
+        </dd>
         <dt className="text-ink-soft">Data schema</dt>
         <dd>Version {SCHEMA_VERSION}</dd>
         <dt className="text-ink-soft">Storage in this browser</dt>

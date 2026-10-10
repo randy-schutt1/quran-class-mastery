@@ -24,7 +24,7 @@ import type {
 // localStorage only mirrors the theme choice to avoid a flash on load.
 
 export const DB_NAME = 'quran-class-mastery';
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export interface MetaRow {
   key: string;
@@ -75,6 +75,17 @@ const STORES_V2 = {
   events: 'id, &commandId, cardId, vocabId, sessionId, studyDate, happenedAt, [cardId+happenedAt]',
 };
 
+// v3 adds the list of review events known to be in the cloud copy, for sync.
+// It holds ids only and can be rebuilt by syncing again from the start.
+const STORES_V3 = {
+  ...STORES_V2,
+  syncedEvents: 'id',
+};
+
+export interface SyncedEventRow {
+  id: string;
+}
+
 export class AppDb extends Dexie {
   meta!: Table<MetaRow, string>;
   profile!: Table<ProfileRow, string>;
@@ -96,6 +107,7 @@ export class AppDb extends Dexie {
   errors!: Table<ErrorRow, number>;
   contentHistory!: Table<ContentHistoryRow, number>;
   snapshots!: Table<SnapshotRow, number>;
+  syncedEvents!: Table<SyncedEventRow, string>;
 
   constructor(name = DB_NAME) {
     super(name);
@@ -114,6 +126,7 @@ export class AppDb extends Dexie {
           });
         await tx.table('meta').put({ key: 'migratedFrom', value: 1 });
       });
+    this.version(3).stores(STORES_V3);
     this.on('populate', (tx) => {
       void tx.table('meta').put({ key: 'createdAt', value: new Date().toISOString() });
     });

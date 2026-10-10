@@ -12,8 +12,12 @@ const PORT = Number(process.env.E2E_PORT ?? 3046);
 // browser's own storage; nothing is sent to the host.
 const HOSTED = process.env.E2E_BASE_URL;
 
+// Sync tests talk to a stand-in database started by tests/e2e/global-setup.ts.
+const CLOUD_PORT = Number(process.env.E2E_CLOUD_PORT ?? 3047);
+
 export default defineConfig({
   testDir: 'tests/e2e',
+  globalSetup: HOSTED ? undefined : './tests/e2e/global-setup.ts',
   fullyParallel: false,
   workers: 1,
   retries: 0,
@@ -31,7 +35,7 @@ export default defineConfig({
   webServer: HOSTED
     ? undefined
     : {
-        command: `node scripts/serve.mjs --port ${PORT}`,
+        command: `node scripts/serve.mjs --port ${PORT} --connect http://localhost:${CLOUD_PORT}`,
         url: `http://localhost:${PORT}/health.json`,
         reuseExistingServer: !process.env.CI,
         timeout: 30_000,
@@ -39,6 +43,6 @@ export default defineConfig({
   projects: [
     { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
     { name: 'phone-chromium', use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } }, testMatch: /(core|layout|offline)\.spec\.ts/ },
-    { name: 'phone-webkit', use: { ...devices['iPhone 14'] }, testMatch: /(core|layout|offline)\.spec\.ts/ },
+    { name: 'phone-webkit', use: { ...devices['iPhone 14'] }, testMatch: /(core|layout|offline|sync)\.spec\.ts/ },
   ],
 });

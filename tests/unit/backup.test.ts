@@ -10,7 +10,7 @@ import { activatePack, editVocab, previewImport, setContentStatus } from '@/serv
 import { addLibraryFile, openLibraryBlob } from '@/services/library';
 import { refreshMilestones, saveAnnotation } from '@/services/plans';
 import { policyOf, startSession, submitAnswer } from '@/services/study';
-import { AppDb, openV1ForTest, setDbForTest } from '@/storage/db';
+import { AppDb, openV1ForTest, SCHEMA_VERSION, setDbForTest } from '@/storage/db';
 import { at, freshDb, syntheticPackJson, syntheticToken, testPlan, testSettings, TZ } from './fixtures';
 
 let db: AppDb;
@@ -194,7 +194,8 @@ describe('schema migration', () => {
 
     const upgraded = new AppDb(name);
     await upgraded.open();
-    expect(upgraded.verno).toBe(2);
+    expect(upgraded.verno).toBe(SCHEMA_VERSION);
+    expect(await upgraded.syncedEvents.count()).toBe(0);
     const e = (await upgraded.events.get('e1')) as EventRow;
     expect(e.commandId).toBe('c1');
     expect(e.repeatInSession).toBe(false);

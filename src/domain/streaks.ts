@@ -4,10 +4,21 @@ import type { DayRow, PlanRow } from './types';
 // Consistency measures. A qualifying study day has at least one completed
 // retrieval attempt. Meeting the minute goal is tracked separately.
 
+/**
+ * Whether a should win over b when both start on the same date. Two devices
+ * can each have made a plan before they first synced, so the tie is settled
+ * the same way everywhere: higher version, then newer, then by id.
+ */
+function laterPlan(a: PlanRow, b: PlanRow): boolean {
+  if (a.version !== b.version) return a.version > b.version;
+  if (a.createdAt !== b.createdAt) return a.createdAt > b.createdAt;
+  return a.id > b.id;
+}
+
 export function planForDate(plans: PlanRow[], date: string): PlanRow | undefined {
   let best: PlanRow | undefined;
   for (const p of plans) {
-    if (p.effectiveDate <= date && (!best || p.effectiveDate > best.effectiveDate || (p.effectiveDate === best.effectiveDate && p.version > best.version))) best = p;
+    if (p.effectiveDate <= date && (!best || p.effectiveDate > best.effectiveDate || (p.effectiveDate === best.effectiveDate && laterPlan(p, best)))) best = p;
   }
   return best ?? [...plans].sort((a, b) => a.version - b.version)[0];
 }
