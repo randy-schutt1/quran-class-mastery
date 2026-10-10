@@ -15,3 +15,7 @@ Timestamp/timezone; milestone; files/features changed; command/check outcome; co
 ## Preparation verification
 
 Five original source files (four PDFs and one JSON pack) were copied and SHA-256 matched. Private reference copy contains 93 files and excludes browser profiles, real environment files, Git history and dependency/build output. All authored Markdown relative links resolve. The absent roadmap slot is part-1-l08. Goal text is 2,332 characters, within the documented 4,000-character limit.
+
+## GitHub storage connected
+
+Created private repository https://github.com/randy-schutt1/quran-class-mastery and pushed the safe 37-file planning baseline to main. Private materials/content/reference files are ignored and not tracked. No app build or Claude goal was launched.

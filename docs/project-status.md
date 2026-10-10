@@ -9,3 +9,5 @@ Open: build every P0/P1 requirement, validate content, runtime launch/tests, rec
 Optional external gates: Vercel HTTPS delivery and owner access, live Supabase activation, physical iPhone installation/acceptance. They do not block local development.
 
 Next action: open Claude Code in this root and paste docs/overnight-goal.md command. No build has been launched by the preparation task. Append repository creation/validation results after execution.
+
+GitHub: private repository https://github.com/randy-schutt1/quran-class-mastery created; planning baseline pushed to main. Safe tracked-file scan passed.
