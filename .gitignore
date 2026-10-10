@@ -27,3 +27,7 @@ playwright-report/
 next-env.d.ts
 /public/sw.js
 /public/course/
+
+# Supabase CLI link state
+/supabase/.temp/
+/supabase/.branches/

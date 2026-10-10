@@ -12,3 +12,6 @@ tests
 # The built-in course is for local builds. A hosted copy gets it only by a deliberate choice.
 public/course
 out
+public/sw.js
+supabase/.temp
+.claude

@@ -1,21 +1,23 @@
 -- Quran Class Mastery: optional cloud copy of study progress.
 --
--- STATUS: PREPARED, NOT APPLIED. This file has never been run against any
--- database (no local Postgres or Docker daemon was available when it was
--- written, and applying it to a live project needs the owner's approval).
--- Before applying: re-read the current Supabase RLS documentation, run it on
--- a local or branch database first, and run the checks in supabase/README.md.
+-- Checked before use by tests/unit/cloud-schema.test.ts, which applies this
+-- file to an in-process Postgres 17 with Supabase's roles stubbed and runs the
+-- access checks listed in supabase/README.md. Whether it has been applied to a
+-- real project is recorded in supabase/README.md, not here.
 --
 -- Design:
 --  * Own schema, so nothing here touches other apps in the same project.
 --  * Progress only. No course text, no ayah text, no typed answers, no notes.
 --  * Every row belongs to one owner. Access needs BOTH a signed-in user and
---    that user being on the owners allowlist. "Signed in" alone is not enough.
+--    that user being on the owners allowlist. "Signed in" alone is not enough,
+--    so it is safe in a project whose sign-up is open for other apps.
 --  * Review events are append-only: there is no update or delete policy.
 --  * (owner_id, command_id) is unique, so a retried upload cannot duplicate
 --    an attempt. Schedules are rebuilt on each device from events.
+--  * No security-definer functions, so the schema is safe to add to the API's
+--    exposed schemas: every statement runs with the caller's own rights.
 
-create schema if not exists quran_mastery;
+create schema quran_mastery;
 
 revoke all on schema quran_mastery from public, anon;
 grant usage on schema quran_mastery to authenticated;
@@ -28,11 +30,14 @@ create table quran_mastery.owners (
   added_at timestamptz not null default now()
 );
 
-create or replace function quran_mastery.is_owner()
+-- Policies call this to ask "is the caller on the allowlist?". It runs with
+-- the caller's rights; the allowlist policy below lets a signed-in user see
+-- their own row and no other, which is all this needs.
+create function quran_mastery.is_owner()
 returns boolean
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
   select exists (select 1 from quran_mastery.owners o where o.user_id = (select auth.uid()));
@@ -153,7 +158,7 @@ create policy days_update_own on quran_mastery.study_days
   using (owner_id = (select auth.uid()) and (select quran_mastery.is_owner()))
   with check (owner_id = (select auth.uid()) and (select quran_mastery.is_owner()));
 
-create or replace function quran_mastery.keep_goal_met()
+create function quran_mastery.keep_goal_met()
 returns trigger
 language plpgsql
 set search_path = ''
