@@ -22,7 +22,8 @@ The Path is worked in steps, with thorough practice between each batch of new wo
 - Settings: typed or self-graded recall, how Arabic is supplied, practice per step, and how many words may wait for a later-day recall.
 - Progress: first recall on a later day (words learned in steps beside words introduced earlier), and first-try accuracy per exercise.
 - The Tanzil credit now shows on every session card that shows an ayah.
-- Tests: 193 unit tests (was 150); browser specs rewritten for the new flow.
+- `vercel.json` keeps the host from building this branch before the owner decides. Remove the entry after merging.
+- Tests: 194 unit tests (was 150), one of which needs the translation on the machine and is skipped without it; browser specs rewritten for the new flow, 67 tests in three configurations (was 53).
 
 ## 0.6.1 — 2026-10-10
 

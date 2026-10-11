@@ -19,7 +19,7 @@ Last updated: 2026-10-10 (America/New_York).
 
 ## Completed
 
-All P0 (FR01–FR14) and P1 (FR15–FR21) requirements, traced in [requirements-trace.md](requirements-trace.md). Typecheck, lint, 100 unit tests, production build, 53 browser tests, clean-clone build, private-content scans (0.1.0 to 0.6.1). For 0.7.0: FR22 to FR29, 193 unit tests and the browser suite; numbers in `log.md`.
+All P0 (FR01–FR14) and P1 (FR15–FR21) requirements, traced in [requirements-trace.md](requirements-trace.md). Typecheck, lint, 100 unit tests, production build, 53 browser tests, clean-clone build, private-content scans (0.1.0 to 0.6.1). For 0.7.0: FR22 to FR29, 194 unit tests and 67 browser tests in three configurations; numbers in `log.md`.
 
 ## Open
 

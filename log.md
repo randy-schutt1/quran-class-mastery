@@ -260,3 +260,59 @@ This entry is itself a push to `main`, so Vercel publishes once more with no cha
 
 The last paragraph above was wrong as far as could be seen: ten minutes after that push, Vercel had made no new deployment. Production is still the build made from the 0.6.1 merge (`1d8aebb`, build `mv2uzret`), which is the code on `main` apart from this log. Why that push was not built is not known; the earlier log-only push the same day was. Nothing needs doing: the next push that Vercel builds publishes `main` as it then is.
 
+## 2026-10-10 19:10 America/New_York — audit of the Path (no code changed)
+
+Owner asked for an audit of the Path's difficulty, variety, repetition and progression, with a plan, and research into a source for the Sahih International translation. Result: `docs/path-audit-and-spec.md`. The running app was walked in a copy served on its own port with an empty browser profile; the owner's copy on 3036 and the cloud copy were not touched. Main finding: a 12-word lesson was marked covered and the next lesson opened after three sessions and about two and a half minutes, with one word missed three times.
+
+## 2026-10-10 19:30 to 21:40 America/New_York — 0.7.0: the Path in steps (branch path/units-and-stages)
+
+Owner's goal: "go until all updates and enhancements finish from the plan". All five phases of the plan were built. Not merged, not published; the published site is still 0.6.1 and `./out` (the copy on 3036) was never rebuilt.
+
+**What was built**, by phase:
+
+- 0, integrity: one schedule-moving answer per card per study day and no "Easy" on day one; one right answer in every choice; one card per spelling; a missed card returns at a distance; honest summary and points; backups and sync keep answers of a kind a copy does not know.
+- 1 and 2, steps and exercises: `domain/path.ts` (the Path read from the answers), `domain/stages.ts`, `domain/cards.ts`, `domain/selection.ts`, `domain/formats.ts`, `domain/path-config.ts`; nine new exercise screens in `features/session/tasks2.tsx`; steps on the Path, lesson and Today screens and at the end of a session.
+- 3, translation: `scripts/fetch-translation.mjs` (run: 6,236 ayahs, QuranEnc `english_saheeh` version 1.1.2, 1.07 MB, kept out of Git), `domain/alignment.ts`, `domain/bilingual.ts`, Owner tools → Translation, `scripts/translation-links.mjs`, the `QCM_BUNDLE_TRANSLATION=1` build switch.
+- 4, across steps: lesson check, larger part checkpoint, weekly mix, reviews by how well a word is held, the "needs another approach" flag, two new measures on Progress.
+
+**Decisions taken without asking**, because the goal said not to stop: the ten the plan left to the owner, each as the plan recommended (approval queue item 9). And: the translation was downloaded to this Mac (the plan named the source and the file) and deliberately left out of Git and of any build not asked to carry it.
+
+**Checks, with their actual results**
+
+- `npm run check` in a clean clone of the branch (no translation, no private folders): typecheck clean, lint clean, 193 unit tests passed and 1 skipped (it measures alignment and needs the translation), build 141 files 5.14 MB, scan clean.
+- Unit tests in the project folder: 194 passed in 13 files (was 150 in 10).
+- `npm run scan -- --git`: clean.
+- Browser suite on the final build, in a scratch copy: 66 passed, 1 skipped (the keyboard-focus test in WebKit, as before), 0 failed, in desktop Chromium, phone Chromium and phone WebKit, 8.1 minutes. That includes the update test in WebKit (a newer build reaches an open copy once and never during a session) and a new test that walks a whole step and checks each exercise for phone fit, 44px targets, accessibility rules and Arabic markup.
+- By hand, in a phone-sized browser on an empty profile: a whole step of the real course, including a wrong choice coming back, a missed typed answer returning as a choice and then typed, a missed word in the check, another look, the re-check, "This step is ready", and the next step opening.
+- By hand, on a profile whose words were introduced the old way under 0.5.0: "Update now" moved it to the new build, the old shell was removed, 65 answers and 22 schedules were intact, the lesson introduced the old way stayed done, and the next lesson opened in steps.
+- By hand, in a build carrying the translation: Owner tools → Translation proposed 60 links for the first lesson (the course meaning appears once in 33, not at all in 27); 33 were confirmed; the next step's ayah stage then showed the ayah whole, the verse with a gap, bracketed words greyed, the footnote mark and the credit. In a build without the translation the same card fell back to a plain typed card.
+- Measured for Part I (`tests/unit/alignment.test.ts`): 90 words, 78 with a short ayah, 759 possible links; the course meaning appears once in 422, more than once in 6, not at all in 331; 61 words have at least one single-hit proposal.
+
+**Found on the way and fixed**
+
+- Building into `./out` would have replaced the owner's served copy with work in progress. Builds and browser tests were moved to a scratch copy. Now in CLAUDE.md.
+- The project's own scan found course Arabic in the audit document and in a test (escapes in a tool call had landed as real letters). Removed; tests now build strings from code points. Now in CLAUDE.md. The earlier commits on this branch still hold the old lines; the pack itself is in the repository, so nothing new was exposed.
+- Four verses of the translation nest one bracket inside another. The verse splitter assumed none; it now keeps a nested bracket inside its outer one, and a test checks that brackets always close.
+- A miss could return right beside the second recall the stage had already planned for the word. The planned card is now moved to its distance and serves as the return.
+- "Next" after a stage in a lesson opened for class went to the first lesson instead. It now goes on with the same step.
+- Typed and self-graded ayah cards did not show the Tanzil credit. They do now.
+
+**Not done, or not as the plan said**
+
+- The Arabic comparison for written answers and the one in `scripts/link-ayahs.mjs` were not merged into one module.
+- Candidate links are proposed in the app when the review screen is open, not written to a file by a script. The tracked file holds only confirmed links.
+- No separate placement check for words introduced earlier; the lesson exam serves.
+- A link whose wording differs from the course meaning can be confirmed by hand and is then used like any other; there is no separate "notice" card for it.
+- Nothing ran on a phone, on the hosted site, across real days, or against the owner's own history.
+
+**To try it without touching the copy you study in**
+
+```bash
+git switch path/units-and-stages
+rsync -a --exclude node_modules --exclude .next --exclude out --exclude .git ./ /tmp/qcm-0.7.0/ && cp -cR node_modules /tmp/qcm-0.7.0/node_modules && (cd /tmp/qcm-0.7.0 && npm run build && node scripts/serve.mjs --port 3140)
+```
+
+Then open http://localhost:3140. It is a separate address, so it starts with an empty profile. `vercel.json` on this branch tells the host not to build it; that entry can go after merging.
+
+Next: the owner decides (approval queue items 8 to 11).
+
