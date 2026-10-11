@@ -15,16 +15,33 @@ Optional sync of progress between the owner's devices, and, since 0.8.0, the own
 
 Nothing else in the project was changed: no auth setting, no other schema, no other app's exposure.
 
-## State of the private files (0.8.0)
+## State of the private files (0.8.0): live since 2026-10-11
+
+Each step was done at the owner's "Yes, all of it" on 2026-10-11.
 
 | Piece | State |
 |---|---|
-| The migration | **Not applied.** Written and tested against an in-process Postgres; waiting for the owner's yes |
-| The bucket `quran-mastery` | Does not exist until the migration is applied |
-| The files-only code for the browser tests | Not made. `npm run files:reader` makes it on this Mac and prints the statement that registers it |
-| The files | Not uploaded. `npm run files:prepare` lays them out in `work/private-files/` and prints what would go: 9 objects, 186.6 MB |
+| The migration | **Applied** in one transaction and recorded in the migration history as `20261011120000`. Afterwards: six tables in `quran_mastery`, every one with row level security on and forced; twelve functions, none running with more rights than its caller; the 30 answers, the plan and the sync code that were there, untouched; the exposed-schema list unchanged |
+| The bucket `quran-mastery` | **Exists, private.** It is the project's only bucket. One rule on `storage.objects`: `quran_mastery_files_read`, for reading, for the API's anonymous role |
+| The files-only code for the browser tests | **Registered** (its SHA-256 only). The code is in `.env.local` on this Mac |
+| The files | **Uploaded:** 9 objects, 186.6 MB. The verse translation version 1.1.2 (1.1 MB), the proposals without gloss text (757 KB), the workbook and two word lists (27 MB), the scanned mushaf in four pieces (158 MB) |
 
-Update this table when each is done, with the date and what `npm run files:check` printed.
+What `npm run files:check` printed, through the public API with the files-only code, on 2026-10-11:
+
+```
+ok   the code on this Mac may read the files
+ok   the database lists what the storage holds
+ok   that list is the one prepared on this Mac
+ok   with no code, the database says nothing about the files
+ok   with a code that was never registered, the database says nothing about the files
+ok   9 of 9 objects read back whole with the code, each with the size and SHA-256 the list gives (186.6 MB)
+ok   with no code, the storage hands over nothing (400)
+ok   with a code that was never registered, the storage hands over nothing (400)
+ok   the bucket has no public address (400)
+ok   with no code, the storage lists nothing (200)
+```
+
+That is Supabase's own storage service applying the rule: the code reached it in the request header and opened the files, and nothing opened without one. It was seen with the files-only code. The sync code goes through the same function (`can_read_files()` asks `is_owner()` first), which the tests cover on the in-process database; on the real service it is first seen when a device that holds the code opens the app.
 
 ## How access works
 

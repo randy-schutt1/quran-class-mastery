@@ -50,6 +50,8 @@ const fail = (message) => {
   process.exit(1);
 };
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
+/** A value as text with the keys of every object in one fixed order, for comparing two copies of the same data. The database hands a stored object back with its keys in its own order. */
+const canonical = (value) => JSON.stringify(value, (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v));
 
 function envLocal() {
   const out = {};
@@ -207,7 +209,7 @@ async function check() {
   const list = parsePrivateList(mine.list);
   say(!!list, 'the database lists what the storage holds');
   if (!list) return process.exit(1);
-  if (existsSync(LIST)) say(JSON.stringify(readJson(LIST)) === JSON.stringify(mine.list), 'that list is the one prepared on this Mac');
+  if (existsSync(LIST)) say(canonical(readJson(LIST)) === canonical(mine.list), 'that list is the one prepared on this Mac');
   for (const [who, k] of [['no code', null], ['a code that was never registered', stranger]]) {
     const theirs = await ask(k);
     say(theirs.allowed === false && theirs.list == null, `with ${who}, the database says nothing about the files`);
@@ -215,15 +217,18 @@ async function check() {
 
   const objects = objectsOf(list);
   let bytes = 0;
+  let whole = 0;
   for (const [i, object] of objects.entries()) {
     const res = await get(object.path, code);
     const data = res.ok ? Buffer.from(await res.arrayBuffer()) : null;
-    const whole = !!data && data.length === object.bytes && sha(data) === object.sha256;
+    const same = !!data && data.length === object.bytes && sha(data) === object.sha256;
     bytes += data?.length ?? 0;
-    if (!whole) say(false, `${object.path}: ${res.ok ? 'arrived, but not as it was stored' : `the storage answered ${res.status}`}`);
-    else if ((i + 1) % 3 === 0 || i === objects.length - 1) console.log(`     ${stamp()} ${i + 1}/${objects.length} read back and checked (${mb(bytes)})`);
+    if (same) whole += 1;
+    else say(false, `${object.path}: ${res.ok ? 'arrived, but not as it was stored' : `the storage answered ${res.status}`}`);
+    if ((i + 1) % 3 === 0 || i === objects.length - 1) console.log(`     ${stamp()} ${i + 1}/${objects.length} read back (${mb(bytes)}), ${whole} whole`);
   }
-  say(failed === 0, `all ${objects.length} objects read back whole with the code (${mb(bytes)})`);
+  // Counted by itself: an earlier check failing must not make this one read as failed.
+  say(whole === objects.length, `${whole} of ${objects.length} objects read back whole with the code, each with the size and SHA-256 the list gives (${mb(bytes)})`);
 
   const probe = objects[0];
   for (const [who, k] of [['no code', null], ['a code that was never registered', stranger]]) {

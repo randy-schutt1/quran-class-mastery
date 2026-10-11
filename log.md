@@ -504,3 +504,16 @@ A new task, after the plan was finished. The owner: "I have personal-use permiss
 
 Next: the owner's yes for the database change and the upload (approval queue item 13), then `npm run files:check`, then the owner's word to merge, then `npm run scan:hosted` and `npm run e2e:hosted` with the translation and reference-PDF tests running, not skipped.
 
+## 2026-10-11 10:50 to 10:56 America/New_York — the private files are in place on the live project
+
+Asked, with what each step changes, the owner answered "Yes, all of it" (the migration, the files-only test code, the upload, the read-back) and "Yes, merge if the check passes".
+
+- **Migration:** applied in one transaction with `supabase db query --linked -f` and recorded in the migration history (`20261011120000`). Read back afterwards: six tables in `quran_mastery`, each with row level security on and forced; twelve functions, none running with more rights than its caller; one rule on `storage.objects`, `quran_mastery_files_read`, for reading, for the anonymous role; one bucket in the project, `quran-mastery`, private. The 30 answers, the plan and the registered sync code are as they were. The exposed-schema list is unchanged.
+- **Files-only test code:** registered, by its SHA-256.
+- **Upload:** 9 objects, 186.6 MB, in 30 seconds; each recorded in `work/private-files/uploaded.json` as it went up; the database told the list last.
+- **Read-back, `npm run files:check`, through the public API:** all 9 objects whole, each with the size and SHA-256 the list gives; nothing about the files from the database with no code or with a code never registered; nothing from the storage with no code (400), with a code never registered (400), from the public address (400); an empty listing with no code. So Supabase's storage service does pass the code in the request header to the rule, which until now had only been read in its source. Seen with the files-only code; the sync code itself opening the files on the real service is first seen when a linked device opens 0.8.0.
+
+**The check failed the first time it was run, and the fault was in the check.** It printed two failures: "that list is the one prepared on this Mac", and the count of objects read back. Every object had in fact come back whole. The first compared the two lists as text, and the database hands a stored object back with its keys in its own order. The second counted the first failure as its own. Both are fixed in `scripts/private-files.mjs` (keys in one fixed order before comparing; the objects counted by themselves) and the check was run again: every line ok, exit 0. Nothing was changed in the cloud between the two runs.
+
+`vercel.json` no longer tells the host not to build this branch. Next: merge pull request 7, then `npm run scan:hosted` and `npm run e2e:hosted` against the live site.
+
