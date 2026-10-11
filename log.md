@@ -335,6 +335,7 @@ Step check passes on the pass mark as well as every word typed (setting: Pass ma
 
 - Typecheck and lint: clean.
 - Unit tests in the project folder: 222 passed in 14 files (was 194 in 13).
+- `npm run check` in a clean clone of the branch (no translation, no private folders): typecheck and lint clean, 220 unit tests passed and 2 skipped (they need the translation), build 144 files 5.17 MB, scan clean.
 - `node scripts/link-ayahs.mjs --check`: passes, links file unchanged. `npm run scan -- --git`: clean.
 - Browser suite, final tree, build without the translation, in a scratch copy: 77 tests in three configurations (was 67): 73 passed, 4 skipped, 0 failed, 11.3 minutes. Skipped: the translation exercise test in each configuration (it needs a translation build) and the keyboard-focus test in WebKit, as before.
 - Browser, build made with `QCM_BUNDLE_TRANSLATION=1` and the proposals file: `exercises.spec.ts` 9 of 9 on three runs in a row (desktop Chromium, phone Chromium, phone WebKit): the in-ayah recall and the notice card fit a phone, keep finger-sized controls and pass the accessibility checks; the note is saved as shown and unscored.
