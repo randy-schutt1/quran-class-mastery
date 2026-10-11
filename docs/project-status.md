@@ -2,7 +2,7 @@
 
 Last updated: 2026-10-11 (America/New_York).
 
-**Phase:** 0.8.0 is on `main` and published at https://quran-class-mastery.vercel.app since 2026-10-11: the owner's verse translation and course PDFs reach any device that has the sync code, from a private storage bucket, and decisions about translation links travel with sync. The migration is applied and the files are uploaded (`supabase/README.md`). **Status:** the live site answers as 0.8.0 with the course built in and no verse translation, PDF or word-by-word gloss on the host; its files and the browser tests against it were checked (log.md, 2026-10-11). The copy on http://localhost:3036 is still the 0.5.0 build in `./out` and was not touched.
+**Phase:** 0.8.1 is on `main` and published at https://quran-class-mastery.vercel.app since 2026-10-11: the source citation line is off the cards and the word page, and a copy installed under 0.5.0 or earlier moves to the current version by itself the next time it is loaded. 0.8.0 (the owner's verse translation and course PDFs on every device that has the sync code) is as it was. **Status:** the live site answers as 0.8.1; its files and the browser tests against it were checked (log.md, 2026-10-11). The copy on http://localhost:3036 is still the 0.5.0 build in `./out` and was not touched. **In progress, on the branch `profile`, not published:** a profile opened with a passphrase, carrying settings, notes and favourites as well as answers (the owner's request of 2026-10-11; it needs a database change, which waits for the owner's yes).
 
 ## Milestones
 
@@ -42,11 +42,12 @@ None for local use.
 
 Owner:
 
-1. On the phone, or at https://quran-class-mastery.vercel.app on the Mac: 0.8.0 is what opens now. In Settings → Sync, a device that has your code shows "On this device: the verse translation and 3 course PDFs" within a minute or so; on a new device, paste the code first.
-2. Owner tools → Translation: confirm links, lesson by lesson (approval queue item 11). Two per word are enough.
-3. On the iPhone, open a word's source-page link and say what the Library shows (known issue L58).
+1. On the iPhone, open the Home Screen copy. If it still shows the old exercises, swipe it closed and open it again; it then loads itself as the current version, once, with its progress kept. After that it needs nothing.
+2. The Home Screen copy and Safari keep separate storage. Until the profile work is published, they show the same progress only if both hold the sync code (Settings → Sync).
+3. Owner tools → Translation: confirm links, lesson by lesson (approval queue item 11). Two per word are enough.
+4. Say whether the copy on this Mac (http://localhost:3036, still 0.5.0) should be brought up to the published version.
 
-Sync does not carry: notes, favourites, settings, and PDFs you add to the Library yourself.
+Sync does not carry: notes, favourites, settings, and PDFs you add to the Library yourself. The profile work changes the first three.
 
 ## Resume notes for an agent
 

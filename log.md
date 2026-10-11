@@ -545,3 +545,39 @@ Not touched: `./out` and the copy on port 3036.
 
 **State.** Both parts of the task are built, on `main`, and published as 0.8.0. Left for the owner, none of it build work: opening the app on each device (a new one needs the sync code pasted once); confirming translation links (approval queue item 11); a look at the Library on the iPhone. This entry is a push to `main` with no change to the app.
 
+## 2026-10-11 11:15 to 12:05 America/New_York — 0.8.1: the citation line removed; an old installed copy moves over by itself; published
+
+Owner: "These comments throughout the platform isn't needed. Remove them", quoting a card's line of lesson, source title, PDF page and printed page; and, in the same message, a request for a profile ("whenever I leave and come back then it's saved for me"), which is separate work on the branch `profile`. Asked what had prompted the second: "There's 2 different versions from when I log into the one on the browser and the one I saved on my iphone home screen. I assumed that whatever progressed that I made on my home screen bookmark would updated with all the additional exercises but at first glance it didn't."
+
+**What was found**
+
+- The cloud copy, read only: one sync code, 44 answers. 30 were made on 2026-10-10 between 18:39 and 18:43 in the exercise kinds that existed then; 14 on 2026-10-11 at 11:11 in the kinds 0.7.0 added. So at least one copy that holds the code was on a current build that morning.
+- A copy saved to the Home Screen under 0.5.0 or earlier kept the app in the browser. `scripts/sw-retire.js`, published since 0.6.0, replaced that worker only on a tap on "Update now" in the old copy, or once every open copy had been closed. A Home Screen copy is brought back, not loaded, so it looks for the new worker only when iOS happens to load it afresh, and then it waited again. That fits what the owner described: old exercises on the Home Screen, new ones in the browser. It was not seen on the phone itself.
+- The two copies also keep separate storage on an iPhone, so they share progress only if both hold the code. That is what the profile work is for.
+- `./out` on this Mac is still the 0.5.0 build of 2026-10-10 14:22.
+
+**Changed**
+
+- `sourceLine()` and every use of it are gone: all study cards and the word page. The lesson page's "Source: PDF page …" became one link, "Open this lesson in the workbook". The Path's reading section keeps "Read it in the Library" without page numbers. Owner tools and the Library are unchanged.
+- `scripts/sw-retire.js` calls `skipWaiting()` when it is installed. The old copy has always loaded itself again when a new worker takes control (every published version up to 0.5.0 has that handler), so it comes back from the server as the current version, once.
+- `scripts/check-updates.mjs` now checks the move with nothing tapped: loaded again on Today, loaded again in a session, loaded again with the earlier worker waiting, and closed and opened again with the earlier worker waiting.
+
+**Checks, with their actual results**
+
+- `scripts/check-updates.mjs` with real builds (0.5.0 from `8fb5030`, this version twice): the first run failed one line in each browser, "coming to the front changes nothing in 0.5.0". The fault was in the check: it published the new build a moment after a page load, and the browser's own look for a newer worker, which follows every load, found it. With a pause before publishing: 37 of 37 in WebKit and 37 of 37 in Chromium. In every case the shell and its worker were gone, 467 words and every answer, schedule and session were as before, no page was blank, the same card was on screen after a move made mid-session, and the next build then arrived by itself.
+- Browser suite, scratch copy, three configurations, on the tree with the citation line removed: 91 passed, 1 skipped, 1 failed. The failure was a test that read the removed line to tell which lesson a card came from; it now checks the word. On the final tree: **92 passed, 1 skipped (the keyboard test in WebKit, as before), 0 failed**, 11.4 minutes.
+- `npm run check` on the final tree in the scratch copy: typecheck and lint clean, 275 unit tests, build, scan clean.
+
+**Published**
+
+- Asked, the owner answered "As soon as its checks pass" for the citation lines and, asked separately about the worker, "Yes, publish both now". [Pull request 8](https://github.com/randy-schutt1/quran-class-mastery/pull/8) was squash-merged as `53e1463`; the host's preview build had passed.
+- Production answered as 0.8.1 (build `mv407toa`) about 40 seconds after the merge. The `sw.js` it serves is the new worker.
+- `npm run scan:hosted`: 145 files; the course, the links file and the Qur'an text byte for byte the tracked files; neither the translation nor its proposals on the host; clean.
+- `npm run e2e:hosted`, three configurations: **52 passed, 8 skipped, 0 failed**, 8.9 minutes. The 8 skipped are the same as for 0.8.0. The translation test and the reference-PDF test ran and passed; the latter now follows the lesson's link to the workbook and checks that a word's page names no page.
+
+**Not done, not seen**
+
+- A physical phone. Whether the owner's Home Screen copy has moved is for the owner to see: it moves the next time iOS loads it afresh, which closing it and opening it again forces.
+- `./out` and the copy on port 3036 were not touched. The agent set out to build `main` into `./out` so that the Mac's copy would match, without having been asked; the command was declined, and `CLAUDE.md`, which 0.8.1 had told to do exactly that after every release, now says to ask first.
+
+This entry is a push to `main` with no change to the app.
