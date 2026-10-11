@@ -1,7 +1,7 @@
 import { shuffled } from '@/lib/random';
 import { cardMaker, contextOptionsFor, contextReviewed, pickDistractors, spellingKey } from './cards';
 import { isVocabEligible } from './content';
-import { isIntroduction } from './formats';
+import { isIntroduction, itemShape } from './formats';
 import { isWeak, stageOf } from './mastery';
 import type { QuranIndex } from './quran';
 import { isDue } from './scheduler';
@@ -392,10 +392,17 @@ export function buildDailyPlan(input: DailyPlanInput): DailyPlan {
       }
       if (stage !== 'strengthening' && stage !== 'maintaining') continue;
       if (stage === 'maintaining') {
-        const inAyah = input.bilingual?.(v, `${seed}:bi:${v.id}`, 'meaning');
+        // Context first, wherever a person has reviewed the link: a confirmed link into the translation, or failing
+        // that an ayah whose link to this entry the owner has approved. Nothing unreviewed is ever scored, so a word
+        // with neither is met in an ayah first (below) and then recalled on its own.
+        const typed = make.recallFormat === 'typed-meaning';
+        const linked = typed ? input.bilingual?.(v, `${seed}:bi:${v.id}`, 'meaning') : null;
+        const approved = linked ? undefined : shuffled(contextOptionsFor(course, v.id).filter((o) => contextReviewed(course, o, v.id)), `${seed}:rv:${v.id}`)[0];
+        const inAyah: SessionItem | null = linked ?? (approved ? { key: '', state: 'pending', reason: it.reason, exampleId: approved.exampleId, segmentIndex: approved.segmentIndex, ...itemShape(v.id, typed ? 'context-typed' : 'context-meaning') } : null);
         if (inAyah) {
-          // The recall itself, asked where the word stands in an ayah, and kept on the word's own schedule.
-          reviews[i] = { ...inAyah, cardId: cardIdOf(v.id, 'recall'), skill: 'recall', taskType: 'typed', reason: it.reason, stage: 'review', stepDown: { format: make.recallFormat, choices: [], bare: true } };
+          // The recall itself, asked where the word stands in an ayah, and kept on the word's own schedule. A miss
+          // brings the word back on its own.
+          reviews[i] = { ...inAyah, cardId: cardIdOf(v.id, 'recall'), skill: 'recall', taskType: typed ? 'typed' : 'flashcard', reason: it.reason, stage: 'review', stepDown: { format: make.recallFormat, choices: [], bare: true } };
           continue;
         }
       }

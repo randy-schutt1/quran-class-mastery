@@ -181,7 +181,9 @@ export async function answerCard(page: Page, card: CurrentCard, grade: Grade = '
     case 'bank-arabic':
       // An entry of several words is built from word tiles in order; a single word is chosen like any other choice.
       if ((await options.count()) === 0) {
-        const words = right ? card.word.arabic.trim().split(/\s+/) : card.word.arabic.trim().split(/\s+/).reverse();
+        // The words of the entry, without what the course writes between them (slashes, brackets, arrows, gaps).
+        const own = card.word.arabic.normalize('NFC').match(/[\u0600-\u06DD\u06DF-\u06FF\u0750-\u077F\u08A0-\u08FF]+/g) ?? [];
+        const words = right ? own : [...own].reverse();
         for (const w of words) await main.locator('button:not([disabled])').filter({ hasText: w }).first().click();
         await go('Check');
         await go('Continue');

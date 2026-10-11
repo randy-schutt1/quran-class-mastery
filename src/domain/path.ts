@@ -72,6 +72,11 @@ export interface StepState {
   /** Study date of the latest answer given in each stage, so a stage finished today can be told from one finished earlier. */
   stageDate: Record<StageId, string | null>;
   /**
+   * After a check that went badly, the first three stages are open again for the words it missed, from the next
+   * study day: they are met, recalled and asked for from the meaning afresh before the re-check.
+   */
+  reopened: boolean;
+  /**
    * Holding is the later, separate state: at least four in five of the step's words have been recalled unaided
    * after a day or more. It says nothing about readiness and is never needed to go on.
    */
@@ -276,7 +281,7 @@ function evaluatePlacement(step: StepState, vocabById: Map<string, VocabRow>, ev
   step.lastDate = events.length ? studyDateOf(events[events.length - 1].happenedAt, tz) : null;
 }
 
-function evaluate(step: StepState, vocabById: Map<string, VocabRow>, events: EventRow[], tz: string, stuck: Set<string>, passShare: number): void {
+function evaluate(step: StepState, vocabById: Map<string, VocabRow>, events: EventRow[], tz: string, stuck: Set<string>, passShare: number, today: string): void {
   const words = step.words;
   const which = earnedBy(words, vocabById, events);
   const spaced = (e: EventRow) => e.sinceExposure === null || e.sinceExposure === undefined || e.sinceExposure >= PATH.spacedAfter;
@@ -320,8 +325,12 @@ function evaluate(step: StepState, vocabById: Map<string, VocabRow>, events: Eve
   };
 
   const missed = complete.length ? step.unmet.s6 : [];
-  const repaired = new Set(events.filter((e) => e.stage === 'repair' && recallAnswer(e) && e.outcome === 'correct' && lastRunAt !== null && e.happenedAt > lastRunAt).map((e) => e.vocabId));
+  // Another look counts once the word has been recalled since the check: in the look itself, or in the recall stage where that was opened again.
+  const repaired = new Set(events.filter((e) => (e.stage === 'repair' || e.stage === 's2') && recallAnswer(e) && e.outcome === 'correct' && lastRunAt !== null && e.happenedAt > lastRunAt).map((e) => e.vocabId));
 
+  // Did the check itself go badly? Then tomorrow's look is the first three stages again, not the short one.
+  const hardCheck = !!firstFull && firstFull.correct / firstFull.answered < PATH.hardStepBelow;
+  const laterDay = lastRunAt !== null && studyDateOf(lastRunAt, tz) < today;
   // A word that keeps being missed everywhere does not hold the step: it is carried and flagged for another approach.
   const passed = step.unmet.s6.length === 0 || (complete.length > 0 && step.unmet.s6.every((w) => stuck.has(w)));
   step.ready = passed || complete.length >= PATH.maxCheckRuns;
@@ -330,16 +339,32 @@ function evaluate(step: StepState, vocabById: Map<string, VocabRow>, events: Eve
     runs: complete.length,
     lastRunAt,
     missed,
-    needsRepair: !step.ready && missed.length > 0 && missed.some((w) => !repaired.has(w)),
+    needsRepair: !step.ready && missed.length > 0 && missed.some((w) => !repaired.has(w)) && !(hardCheck && laterDay),
     firstScore: firstFull ? firstFull.correct / firstFull.answered : null,
     needTyped: complete.length ? needTyped : [],
     needArabic,
     lowScore,
   };
 
+  // A check under the hard-step mark: from the next study day the first three stages are open again for the words
+  // it missed. What those words earned in them before the check no longer counts; they earn it afresh.
+  step.reopened = hardCheck && laterDay && !step.ready && missed.length > 0;
+  const since = step.reopened ? events.filter((e) => e.happenedAt > (lastRunAt as string)) : events;
+  if (step.reopened) {
+    const again = earnedBy(words, vocabById, since);
+    const shownAgain = new Set(since.filter(isIntroduction).map((e) => e.vocabId));
+    const recognisedAgain = again((e) => e.outcome === 'correct' && RECOGNISED.has(e.format ?? ''));
+    const recalledAgain = again((e) => recallAnswer(e) && e.unaided && spaced(e));
+    const producedAgain = again((e) => e.stage === 's3' && e.outcome === 'correct' && PRODUCED.has(e.format ?? ''));
+    const add = (list: string[], more: string[]) => words.filter((w) => list.includes(w) || more.includes(w));
+    step.unmet.s1 = add(step.unmet.s1, missed.filter((w) => !(shownAgain.has(w) && recognisedAgain.has(w))));
+    step.unmet.s2 = add(step.unmet.s2, missed.filter((w) => !recalledAgain.has(w)));
+    step.unmet.s3 = add(step.unmet.s3, missed.filter((w) => !producedAgain.has(w)));
+  }
+
   // A word missed twice in one of the first three stages does not hold that stage. It goes on into the next stage,
   // which opens with it, and it is still owed there; the check asks for it like any other word.
-  const missesIn = (stage: StageId, w: string) => events.filter((e) => e.stage === stage && e.vocabId === w && e.taskType !== 'teach' && e.outcome !== 'correct').length;
+  const missesIn = (stage: StageId, w: string) => (step.reopened && missed.includes(w) ? since : events).filter((e) => e.stage === stage && e.vocabId === w && e.taskType !== 'teach' && e.outcome !== 'correct').length;
   const carriedFrom = (stage: 's1' | 's2' | 's3') => step.unmet[stage].filter((w) => missesIn(stage, w) >= PATH.stageCarryMisses);
   step.stageCarried = { s1: carriedFrom('s1'), s2: carriedFrom('s2'), s3: carriedFrom('s3') };
   const done = (s: StageId) => step.unmet[s].every((w) => (s === 's1' || s === 's2' || s === 's3') && step.stageCarried[s].includes(w));
@@ -350,7 +375,8 @@ function evaluate(step: StepState, vocabById: Map<string, VocabRow>, events: Eve
   // In the Qur'an and mixed practice can be done in either order.
   st.s4 = done('s4') ? 'done' : st.s3 === 'done' ? 'open' : 'locked';
   st.s5 = done('s5') ? 'done' : st.s3 === 'done' ? 'open' : 'locked';
-  st.s6 = step.ready ? 'done' : st.s4 === 'done' && st.s5 === 'done' ? 'open' : 'locked';
+  // The check, or its re-check, waits for every stage before it, including any that were opened again.
+  st.s6 = step.ready ? 'done' : st.s1 === 'done' && st.s2 === 'done' && st.s3 === 'done' && st.s4 === 'done' && st.s5 === 'done' ? 'open' : 'locked';
   step.stages = st;
   step.nextStage = step.ready ? null : (STAGES.find((s) => st[s] === 'open') ?? null);
   step.lastDate = events.length ? studyDateOf(events[events.length - 1].happenedAt, tz) : null;
@@ -404,8 +430,8 @@ export function buildPath(input: PathInput): PathState {
       const stepWords = ids.filter((id) => eligibleIds.has(id) && !inStep.has(id));
       stepWords.forEach((id) => inStep.add(id));
       if (stepWords.length === 0) continue;
-      const step: StepState = { unitId, lessonId: l.id, index: Number(unitId.split('#')[1]) || steps.length + 1, kind: 'step', words: stepWords, started: true, stages: blankStages('locked'), unmet: blankUnmet(stepWords), stageCarried: noStageCarry(), nextStage: 's1', ready: false, carried: [], check: noCheck(), placement: null, lastDate: null, stageDate: noDates(), holding: false, needRefresh: [] };
-      evaluate(step, vocabById, byUnit.get(unitId) ?? [], tz, stuck, passShare);
+      const step: StepState = { unitId, lessonId: l.id, index: Number(unitId.split('#')[1]) || steps.length + 1, kind: 'step', words: stepWords, started: true, stages: blankStages('locked'), unmet: blankUnmet(stepWords), stageCarried: noStageCarry(), nextStage: 's1', ready: false, carried: [], check: noCheck(), placement: null, lastDate: null, stageDate: noDates(), reopened: false, holding: false, needRefresh: [] };
+      evaluate(step, vocabById, byUnit.get(unitId) ?? [], tz, stuck, passShare, today);
       steps.push(step);
     }
     // Words introduced before steps existed are never taught again and never lock anything: `ready` stays true.
@@ -413,7 +439,7 @@ export function buildPath(input: PathInput): PathState {
     const earlier = eligible.filter((v) => !inStep.has(v.id) && recall.has(v.id)).map((v) => v.id);
     if (earlier.length > 0) {
       const unitId = `${l.id}#${EARLIER}`;
-      const step: StepState = { unitId, lessonId: l.id, index: 0, kind: 'earlier', words: earlier, started: true, stages: blankStages('done'), unmet: { s1: [], s2: [], s3: [], s4: [], s5: [], s6: [] }, stageCarried: noStageCarry(), nextStage: null, ready: true, carried: [], check: noCheck(), placement: 'unknown', lastDate: null, stageDate: noDates(), holding: false, needRefresh: [] };
+      const step: StepState = { unitId, lessonId: l.id, index: 0, kind: 'earlier', words: earlier, started: true, stages: blankStages('done'), unmet: { s1: [], s2: [], s3: [], s4: [], s5: [], s6: [] }, stageCarried: noStageCarry(), nextStage: null, ready: true, carried: [], check: noCheck(), placement: 'unknown', lastDate: null, stageDate: noDates(), reopened: false, holding: false, needRefresh: [] };
       evaluatePlacement(step, vocabById, byUnit.get(unitId) ?? [], tz, stuck);
       steps.unshift(step);
     }
@@ -435,7 +461,7 @@ export function buildPath(input: PathInput): PathState {
     for (const chunk of planSteps(rest, size)) {
       n += 1;
       const ids = chunk.map((v) => v.id);
-      steps.push({ unitId: unitIdOf(l.id, n), lessonId: l.id, index: n, kind: 'step', words: ids, started: false, stages: blankStages('locked'), unmet: blankUnmet(ids), stageCarried: noStageCarry(), nextStage: 's1', ready: false, carried: [], check: noCheck(), placement: null, lastDate: null, stageDate: noDates(), holding: false, needRefresh: [] });
+      steps.push({ unitId: unitIdOf(l.id, n), lessonId: l.id, index: n, kind: 'step', words: ids, started: false, stages: blankStages('locked'), unmet: blankUnmet(ids), stageCarried: noStageCarry(), nextStage: 's1', ready: false, carried: [], check: noCheck(), placement: null, lastDate: null, stageDate: noDates(), reopened: false, holding: false, needRefresh: [] });
     }
     const prereqs = l.prerequisiteIds.filter((id) => out.has(id));
     const prereqsReady = prereqs.every((id) => out.get(id)?.ready);
@@ -490,7 +516,10 @@ export function buildPath(input: PathInput): PathState {
     const due = live.filter((s) => isDue(s, now));
     const perSession = Math.max(1, Math.floor((plan.dailyMinutes * 60) / 12));
     const lastStudy = live.map((s) => s.stats.lastAttemptDate).filter((d): d is string => !!d).sort().pop() ?? null;
-    const enteredToday = new Set(events.filter((e) => e.taskType === 'teach' && e.stage === 's1' && e.studyDate === today).map((e) => e.vocabId)).size;
+    // A word is entered on the day it is first met. Met again later (a stage opened again), it is not a new word of that day.
+    const firstMet = new Map<string, string>();
+    for (const e of events) if (e.taskType === 'teach' && e.stage === 's1' && (!firstMet.has(e.vocabId) || e.studyDate < (firstMet.get(e.vocabId) as string))) firstMet.set(e.vocabId, e.studyDate);
+    const enteredToday = [...firstMet.values()].filter((d) => d === today).length;
     if (lastStudy && diffDays(lastStudy, today) >= PATH.comebackAfterDays && due.length > 0) {
       hold = { kind: 'away', text: `Welcome back. ${due.length} ${due.length === 1 ? 'review is' : 'reviews are'} waiting from before; do those first, then the next step opens.` };
     } else if (due.length > perSession) {

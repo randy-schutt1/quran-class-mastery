@@ -82,7 +82,12 @@ export function ayahRef(example: Pick<ExampleRow, 'surah' | 'ayah'>): string {
  * Where an ayah's text comes from, in one line, shown wherever an exercise
  * shows an ayah. Tanzil's licence asks for its credit and link with its text.
  */
-export function AyahSource({ example }: { example: ExampleRow }) {
+/**
+ * Where an ayah on a card comes from. `confirmed` is for a card built on a
+ * link the owner has confirmed: the word was still matched by rule, but a
+ * person has since looked at it, and the line says so.
+ */
+export function AyahSource({ example, confirmed = false }: { example: ExampleRow; confirmed?: boolean }) {
   const wide = example.sourceRef.sourceId === 'tanzil-uthmani';
   return (
     <p className="mt-2 text-center text-xs text-ink-soft">
@@ -93,7 +98,7 @@ export function AyahSource({ example }: { example: ExampleRow }) {
           <a className="underline" href="https://tanzil.net" target="_blank" rel="noreferrer">
             Tanzil Project
           </a>
-          , unchanged. The word was matched to your course by rule and not checked by a person.
+          , unchanged. {confirmed ? 'The word was matched to your course by rule, and you confirmed this link.' : 'The word was matched to your course by rule and not checked by a person.'}
         </>
       ) : null}
     </p>

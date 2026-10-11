@@ -7,6 +7,8 @@
 //   course/ayah-links.json                 which word of which ayah is which entry
 //   quran/text/quran-uthmani.txt           Tanzil's Uthmani text
 //   quran/translation/en-saheeh.json       the translation (on this machine only; quran/README.md)
+//   quran/wbw/word-by-word.txt             an independent word-by-word gloss, if it has been fetched (npm run wbw:fetch)
+//   quran/morphology/quran-morphology.txt  the grammar file, for how many words it counts in each ayah
 // Writes:
 //   work/translation-candidates.json       the proposals (ignored by Git)
 //
@@ -18,6 +20,12 @@
 // The proposals are made by the same code the review screen runs
 // (src/domain/alignment.ts), loaded here as it is, so the two cannot disagree.
 // The file holds positions in the verse, never the translation's words.
+//
+// Where the word-by-word gloss is on this machine, each proposal also carries
+// the gloss of its word, says whether a word of that gloss stands where the
+// course meaning was found, and, where the course meaning was not found at
+// all, where a word of the gloss stands. That is evidence for the person
+// deciding. It makes no decision, and the gloss is never an answer.
 //
 //   node scripts/align-translation.mjs            write the file and print the yield
 //   node scripts/align-translation.mjs --check    fail if the file is missing or out of date
@@ -58,7 +66,7 @@ registerHooks({
   },
 });
 const src = (p) => import(pathToFileURL(join(ROOT, 'src', p)).href);
-const { buildTranslationIndex, candidatesFor, isTranslationFile } = await src('domain/alignment.ts');
+const { buildTranslationIndex, buildWordGlosses, candidatesFor, isTranslationFile, wordsPerAyah } = await src('domain/alignment.ts');
 const { buildQuranIndex, isLinksFile } = await src('domain/quran.ts');
 const { isVocabEligible, parsePack } = await src('domain/content.ts');
 
@@ -79,6 +87,19 @@ if (!recorded || recorded.sha256 !== translationSha) {
   process.exit(1);
 }
 
+// The independent gloss, when it is here and is the file that was recorded.
+const WBW = join(ROOT, 'quran', 'wbw', 'word-by-word.txt');
+let glosses = null;
+if (existsSync(WBW)) {
+  const wbwText = readFileSync(WBW, 'utf8');
+  const wbwRecord = JSON.parse(read('quran/sources.json')).files.find((f) => f.path === 'quran/wbw/word-by-word.txt');
+  if (!wbwRecord || wbwRecord.sha256 !== sha(wbwText)) {
+    console.error('quran/wbw/word-by-word.txt is not the file recorded in quran/sources.json. Run: npm run wbw:fetch');
+    process.exit(1);
+  }
+  glosses = buildWordGlosses(wbwText, wordsPerAyah(read('quran/morphology/quran-morphology.txt')), { name: 'Quranic Arabic Corpus, word-by-word English', sha256: wbwRecord.sha256 });
+}
+
 const quran = buildQuranIndex(read('quran/text/quran-uthmani.txt'), linksFile);
 const translation = buildTranslationIndex(translationFile, translationSha);
 const lessonOrder = new Map(parsed.lessons.map((l, i) => [l.id, i]));
@@ -86,12 +107,12 @@ const lessonOrder = new Map(parsed.lessons.map((l, i) => [l.id, i]));
 const entries = parsed.vocabulary.filter((v) => isVocabEligible(v)).sort((a, b) => (lessonOrder.get(a.lessonId) ?? 0) - (lessonOrder.get(b.lessonId) ?? 0) || a.order - b.order);
 
 const candidates = [];
-const blank = () => ({ entries: 0, withAyah: 0, candidates: 0, unique: 0, ambiguous: 0, divergent: 0, entriesWithUnique: 0 });
+const blank = () => ({ entries: 0, withAyah: 0, candidates: 0, unique: 0, ambiguous: 0, divergent: 0, entriesWithUnique: 0, glossed: 0, supported: 0, suggested: 0 });
 const counts = blank();
 const byPart = new Map();
 const partOf = new Map(parsed.lessons.map((l) => [l.id, l.partId]));
 for (const v of entries) {
-  const own = candidatesFor(v, quran, translation);
+  const own = candidatesFor(v, quran, translation, glosses);
   const part = partOf.get(v.lessonId) ?? '';
   if (!byPart.has(part)) byPart.set(part, blank());
   for (const tally of [counts, byPart.get(part)]) {
@@ -101,6 +122,9 @@ for (const v of entries) {
     for (const c of own) {
       tally.candidates += 1;
       tally[c.kind] += 1;
+      if (c.gloss) tally.glossed += 1;
+      if (c.supported?.length) tally.supported += 1;
+      if (c.suggested?.length) tally.suggested += 1;
     }
   }
   candidates.push(...own);
@@ -109,11 +133,12 @@ for (const v of entries) {
 const file = {
   format: 'qcm-translation-candidates',
   version: 1,
-  note: 'Proposals for a person to decide on in Owner tools, made by scripts/align-translation.mjs. Positions in each verse only; no translation text. A proposal is not a link and is never used in an exercise.',
+  note: 'Proposals for a person to decide on in Owner tools, made by scripts/align-translation.mjs. Positions in each verse only; no translation text. Where a word-by-word source was on the machine, each proposal carries that source\u2019s gloss of its word, as evidence. A proposal is not a link and is never used in an exercise.',
   sources: {
     course: { id: parsed.pack.id, version: parsed.pack.version, sha256: sha(packText) },
     links: { sha256: sha(linksText) },
     translation: { key: translationFile.source.key, version: translationFile.source.version, sha256: translationSha },
+    wordByWord: glosses ? glosses.source : null,
   },
   counts,
   candidates,
@@ -122,6 +147,10 @@ const text = `${JSON.stringify(file)}\n`;
 
 const line = (name, t) => `${name}: ${t.entries} entries, ${t.withAyah} with a short ayah, ${t.candidates} proposals; the course meaning appears once in ${t.unique}, more than once in ${t.ambiguous}, not at all in ${t.divergent}. Entries with at least one single-hit proposal: ${t.entriesWithUnique}.`;
 console.log(line('Whole course', counts));
+if (glosses) {
+  const found = counts.unique + counts.ambiguous;
+  console.log(`  Independent word-by-word gloss: on ${counts.glossed} of ${counts.candidates} proposals. Where the course meaning was found (${found}), a word of the gloss stands there too in ${counts.supported}. Where it was not found (${counts.divergent}), a word of the gloss stands somewhere in the verse in ${counts.suggested}.`);
+} else console.log('  No independent word-by-word gloss on this machine (npm run wbw:fetch); proposals rest on the course meaning alone.');
 for (const part of parsed.pack.outline ?? []) if (byPart.has(part.id)) console.log(line(`  ${part.title}`, byPart.get(part.id)));
 
 if (process.argv.includes('--check')) {

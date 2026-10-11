@@ -32,6 +32,8 @@ next-env.d.ts
 # kept out of Git until the publisher's permission is settled (quran/README.md).
 /quran/translation/*.json
 /quran/translation/*.txt
+# An independent word-by-word gloss, fetched by scripts/fetch-wbw.mjs as evidence for reviewing links. Never tracked.
+/quran/wbw/
 /quran/translation/.partial/
 
 # Local launch configuration for the preview pane

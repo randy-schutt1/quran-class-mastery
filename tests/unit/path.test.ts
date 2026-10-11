@@ -376,6 +376,65 @@ describe('the Path, read from the answers', () => {
     expect([strictStep.ready, strictStep.check.needArabic]).toEqual([false, [chosen[0].vocabId]]);
   });
 
+  it('after a check under the hard-step mark, the first three stages open again for the missed words from the next day', async () => {
+    let t = at('2026-10-01', '09:00:00').getTime();
+    for (let guard = 0; guard < 8; guard += 1) {
+      const path = await pathAt(new Date(t));
+      const step = stepsOf(path)[0];
+      if (step.nextStage === 's6') break;
+      await play((await build(path, step.unitId, step.nextStage!, new Date(t))).items, new Date(t));
+      t += 10 * 60_000;
+    }
+    let path = await pathAt(new Date(t));
+    let step = stepsOf(path)[0];
+    const check = await build(path, step.unitId, 's6', new Date(t));
+    // Two of the step's words are missed every way they are asked.
+    const missed = new Set(step.words.slice(0, 2));
+    await sit(check.items, new Date(t), missed);
+    const wrong = check.items.filter((i) => missed.has(i.vocabId)).length;
+    expect((check.items.length - wrong) / check.items.length).toBeLessThan(PATH.hardStepBelow);
+
+    // The same day: the stages stay as they were, and the short look is on offer.
+    t += 10 * 60_000;
+    path = await pathAt(new Date(t));
+    step = stepsOf(path)[0];
+    expect([step.reopened, step.stages.s1, step.stages.s2, step.stages.s3, step.check.needsRepair, step.nextStage]).toEqual([false, 'done', 'done', 'done', true, 's6']);
+
+    // The next day: Meet, Recall and Arabic from meaning are open again, for those two words, and the check waits for them.
+    const day2 = at('2026-10-02', '09:00:00');
+    path = await pathAt(day2);
+    step = stepsOf(path)[0];
+    expect(step.reopened).toBe(true);
+    expect([step.stages.s1, step.stages.s2, step.stages.s3, step.stages.s4, step.stages.s5, step.stages.s6]).toEqual(['open', 'locked', 'locked', 'done', 'done', 'locked']);
+    expect(new Set(step.unmet.s1)).toEqual(missed);
+    expect([step.nextStage, step.check.needsRepair]).toEqual(['s1', false]);
+    // Opening a stage again is not opening a new step: nothing holds it, and those words are not new words of the day.
+    expect(path.hold).toBeNull();
+    expect(path.current?.step.unitId).toBe(step.unitId);
+
+    let now = day2.getTime();
+    for (const stage of ['s1', 's2', 's3'] as StageKind[]) {
+      path = await pathAt(new Date(now));
+      step = stepsOf(path)[0];
+      expect(step.nextStage).toBe(stage);
+      const built = await build(path, step.unitId, stage, new Date(now));
+      // Only the missed words are worked again (the matching board alone may show others).
+      expect(built.items.filter((i) => formatOf(i) !== 'match' && !i.stage?.startsWith('review') && i.stage === stage).every((i) => missed.has(i.vocabId))).toBe(true);
+      if (stage === 's1') expect(new Set(built.items.filter((i) => i.taskType === 'teach').map((i) => i.vocabId))).toEqual(missed);
+      await play(built.items, new Date(now));
+      now += 10 * 60_000;
+    }
+    path = await pathAt(new Date(now));
+    step = stepsOf(path)[0];
+    expect([step.stages.s1, step.stages.s2, step.stages.s3, step.stages.s6, step.nextStage, step.check.needsRepair]).toEqual(['done', 'done', 'done', 'open', 's6', false]);
+    // Then the re-check, and the step is ready.
+    const again = await build(path, step.unitId, 's6r', new Date(now));
+    expect(new Set(again.items.map((i) => i.vocabId))).toEqual(missed);
+    await sit(again.items, new Date(now));
+    step = stepsOf(await pathAt(new Date(now + 60_000)))[0];
+    expect([step.ready, step.reopened]).toEqual([true, false]);
+  });
+
   it('an answer corrected by hand on the results page is saved as correct but does not pass a step check', async () => {
     let now = at('2026-10-09', '09:00:00');
     for (const stage of ['s1', 's2', 's3', 's4', 's5'] as StageKind[]) {
@@ -963,6 +1022,20 @@ describe('the Path, read from the answers', () => {
     const asked = kept.items.filter((i) => i.vocabId === words[1]);
     expect(asked.length).toBe(1);
     expect(asked[0]).toMatchObject({ format: 'context-typed', cardId: `${words[1]}|recall`, skill: 'recall', taskType: 'typed', mappingId: `link-${words[1]}`, stepDown: { format: 'typed-meaning', bare: true } });
+
+    // With no translation at all, an ayah whose link to the entry the owner has approved serves the same way; and a
+    // word with no reviewed link is never asked in an ayah for its schedule.
+    const held = words.slice(1).find((w) => c.examples.some((e) => e.segments.some((seg) => seg.vocabularyId === w)))!;
+    const example = c.examples.find((e) => e.segments.some((seg) => seg.vocabularyId === held))!;
+    const [schedules2, profile2, settings2, plans2] = await Promise.all([db.schedules.toArray(), db.profile.get('local'), db.settings.get('local'), db.plans.toArray()]);
+    const at2 = (reviewedLinks: Set<string>) => buildDailyPlan({ now, seed: 'forms', course: { ...c, reviewedLinks }, plan: plans2[0], profile: profile2!, settings: { ...settings2!, masteryMinDays: 1, masteryMinGapDays: 1 }, schedules: schedules2, introducedToday: 0, observedSeconds: null, path: { items: [], held: null } });
+    const approved = at2(new Set([`${example.id}|${held}`])).items.filter((i) => i.vocabId === held);
+    expect(approved.length).toBe(1);
+    expect(approved[0]).toMatchObject({ format: 'context-typed', cardId: `${held}|recall`, skill: 'recall', taskType: 'typed', exampleId: example.id, stepDown: { bare: true } });
+    expect(approved[0].mappingId).toBeUndefined();
+    const unreviewed = at2(new Set()).items.filter((i) => i.vocabId === held);
+    expect(unreviewed.filter((i) => i.cardId === `${held}|recall`).map((i) => formatOf(i))).toEqual(['typed-meaning']);
+    expect(unreviewed.every((i) => formatOf(i) === 'typed-meaning' || i.taskType === 'recognition')).toBe(true);
 
     let session = await startSession({ kind: 'daily', title: 'T', exam: false, items: [asked[0]], budgetMinutes: null, scope: null }, TAB, now, true);
     session = (await submitAnswer({ commandId: 'miss-in-ayah', sessionId: session.id, itemKey: session.items[0].key, expectedRevision: session.revision, tabId: TAB, now: new Date(now.getTime() + 5000), startedAt: now, activeMs: 4000, outcome: 'incorrect', hintCount: 0, revealed: false, selfRating: null })).session;

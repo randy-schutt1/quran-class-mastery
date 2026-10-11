@@ -1,5 +1,15 @@
 # Release notes
 
+## 0.7.1 — 2026-10-11 — the rest of the plan
+
+Not published. This is on the branch `path/plan-remainder`.
+
+- A phrase, or a word listed with a second form (a plural, an alternative), is now built from word tiles inside the frame your course writes it in, wherever the word bank comes up.
+- After a step check that goes badly (under 60%), you can stop for the day. The next day Meet, Recall and Arabic from meaning are open again for just the words you missed, and then the re-check.
+- Once a word is at its milestone and one of its ayah links has been reviewed (a translation link you confirmed, or an example you approved), its review asks for the meaning where the word stands in that ayah. If you miss it, the word comes back on its own.
+- In Owner tools → Translation, each proposal now shows what an independent word-by-word gloss says for that word. Where your course's meaning is not in the verse, the gloss often points at the place; you still decide.
+- An app left open now makes sure the new version is really being served before it loads itself again.
+
 ## 0.7.0 — 2026-10-10 — the Path, a few words at a time, with real practice in between
 
 Published on 2026-10-11 at the owner's request ("merge and publish"). The hosted copy carries no verse translation.

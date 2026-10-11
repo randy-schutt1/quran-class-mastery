@@ -1,6 +1,6 @@
 {
   "name": "quran-class-mastery",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "private": true,
   "description": "Private, local-first Quran vocabulary study companion.",
   "scripts": {
@@ -19,6 +19,8 @@
     "course:update": "cp private-content/quran-class-mastery-pack.v2.json course/pack.json",
     "translation:fetch": "node scripts/fetch-translation.mjs",
     "translation:check": "node scripts/fetch-translation.mjs --check",
+    "wbw:fetch": "node scripts/fetch-wbw.mjs",
+    "wbw:check": "node scripts/fetch-wbw.mjs --check",
     "translation:align": "node scripts/align-translation.mjs",
     "translation:compare": "node scripts/compare-translation.mjs",
     "translation:links": "node scripts/translation-links.mjs",

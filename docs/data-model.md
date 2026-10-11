@@ -102,6 +102,7 @@ No new table and no database version change (still 3). No change in the sync dat
 | File | In Git | In a build |
 |---|---|---|
 | `quran/translation/en-saheeh.json` (the verse translation, unchanged) | No | Only with `QCM_BUNDLE_TRANSLATION=1`, as `course/translation-en.json` |
+| `quran/wbw/word-by-word.txt` (an independent word-by-word English gloss, one line a word, fetched by `npm run wbw:fetch` as evidence for reviewing links) | No | Never as a file. Its glosses for the words that have proposals travel inside `course/translation-candidates.json`, which only a translation build carries |
 | `quran/translation/tanzil-en-sahih.txt` (Tanzil's copy of the translation, fetched by `npm run translation:compare` only to count how the two differ) | No | Never |
 | `quran/translation/en-saheeh.previous.json` (the version a newer one replaced, kept so that links on unchanged verses can be carried over) | No | Never |
 | `work/translation-candidates.json` (proposed links for the whole course, positions only; made by `npm run translation:align`) | No | Only with `QCM_BUNDLE_TRANSLATION=1`, and only when made from the same course, ayah links and translation, as `course/translation-candidates.json` |

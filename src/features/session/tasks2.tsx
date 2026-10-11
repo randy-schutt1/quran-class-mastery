@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Arabic, AyahSource, AyahText, WordArabic } from '@/components/arabic';
 import { Button, inputClass, Notice } from '@/components/ui';
-import { phraseWords } from '@/domain/cards';
+import { entryParts } from '@/domain/cards';
 import { isVocabEligible } from '@/domain/content';
 import { formatOf } from '@/domain/formats';
 import { gradeTyped, meaningsOverlap } from '@/domain/grading';
@@ -144,29 +144,50 @@ function AlsoListed({ data, vocab }: { data: StudyData; vocab: VocabRow }) {
 }
 
 /**
- * An entry of several words, built from word tiles in order. A few tiles do
- * not belong. It is a choice from what is on screen, so it moves no schedule.
+ * An entry the course lists in more than one word, built from word tiles. The
+ * frame is the entry as the course writes it, with its words left out: a slash
+ * between alternatives, brackets round a second form, an arrow, a gap. The
+ * learner puts the words in, in order; a couple of tiles do not belong. It is
+ * a choice from what is on screen, so it moves no schedule.
  */
 export function WordTilesTask({ item, vocab, data, busy, onAnswer, onInteract }: TaskProps) {
   const tiles = item.options ?? [];
-  const target = useMemo(() => phraseWords(vocab.arabic) ?? [], [vocab.arabic]);
+  const parts = useMemo(() => entryParts(vocab.arabic) ?? [], [vocab.arabic]);
+  const target = useMemo(() => parts.filter((p) => p.word).map((p) => p.text), [parts]);
   const [used, setUsed] = useState<number[]>([]);
   const [checked, setChecked] = useState(false);
   const built = used.map((i) => tiles[i]);
+  const full = built.length >= target.length;
   const right = built.length === target.length && built.every((w, i) => w === target[i]);
+  // Which word of the entry each part of the frame stands for, counting words only.
+  const slotOf = useMemo(() => parts.map((p, i) => (p.word ? parts.slice(0, i).filter((q) => q.word).length : -1)), [parts]);
   return (
     <div>
-      <Prompt label="Build the Arabic for this from the words, in order. Some words do not belong.">
+      <Prompt label="Put the words in, in order. Some words do not belong.">
         <span className="text-3xl font-bold">{vocab.meanings.join(' / ')}</span>
       </Prompt>
-      <div className="mt-4 flex min-h-16 items-center justify-center rounded-[var(--radius-control)] border border-line bg-surface px-3" role="status" aria-label="Your words so far">
-        <Arabic size="word">{built.join(' ') || ' '}</Arabic>
+      <div dir="rtl" className="mt-4 flex min-h-16 flex-wrap items-center justify-center gap-2 rounded-[var(--radius-control)] border border-line bg-surface px-3 py-2" role="status" aria-label="Your words so far">
+        {parts.map((p, i) => {
+          if (!p.word) {
+            return (
+              <Arabic key={i} size="row" className="text-ink-soft">
+                {p.text}
+              </Arabic>
+            );
+          }
+          const word = built[slotOf[i]];
+          return (
+            <span key={i} className={`inline-flex min-h-12 min-w-14 items-center justify-center rounded-[var(--radius-control)] border px-2 ${word ? 'border-line' : 'border-dashed border-line'}`}>
+              {word ? <Arabic size="row">{word}</Arabic> : <span className="sr-only">empty</span>}
+            </span>
+          );
+        })}
       </div>
       {!checked ? (
         <>
           <div className="mt-3 flex flex-wrap justify-center gap-2" dir="rtl">
             {tiles.map((w, i) => (
-              <button key={i} type="button" disabled={used.includes(i)} onClick={() => { setUsed((u) => [...u, i]); onInteract(); }} className="flex min-h-12 min-w-12 items-center justify-center rounded-[var(--radius-control)] border border-line bg-surface px-3 disabled:opacity-30">
+              <button key={i} type="button" disabled={used.includes(i) || full} onClick={() => { setUsed((u) => [...u, i]); onInteract(); }} className="flex min-h-12 min-w-12 items-center justify-center rounded-[var(--radius-control)] border border-line bg-surface px-3 disabled:opacity-30">
                 <Arabic size="row">{w}</Arabic>
               </button>
             ))}
@@ -178,14 +199,14 @@ export function WordTilesTask({ item, vocab, data, busy, onAnswer, onInteract }:
             <Button onClick={() => setUsed([])} disabled={used.length === 0}>
               Clear
             </Button>
-            <Button variant="primary" onClick={() => { setChecked(true); onInteract(); }} disabled={used.length === 0}>
+            <Button variant="primary" onClick={() => { setChecked(true); onInteract(); }} disabled={!full}>
               Check
             </Button>
           </div>
         </>
       ) : (
         <div aria-live="polite">
-          <Verdict right={right}>{right ? 'Built from the words on screen. Recalling it without them is what the schedule counts.' : 'The words in their order are shown below.'}</Verdict>
+          <Verdict right={right}>{right ? 'Built from the words on screen. Recalling it without them is what the schedule counts.' : 'The entry as your course writes it is shown below.'}</Verdict>
           <Answer vocab={vocab} data={data} show="both" />
           <AlsoListed data={data} vocab={vocab} />
           <Button className="mt-4 w-full" variant="primary" busy={busy} onClick={() => onAnswer({ outcome: right ? 'correct' : 'incorrect', hintCount: 0, revealed: false, response: built.join(' ') || null })}>

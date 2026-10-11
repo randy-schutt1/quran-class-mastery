@@ -458,7 +458,8 @@ export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
   const hide = data.settings.diacritics === 'hide-on-prompts';
   const note = data.annotations.get(vocab.id);
   const twins = sameSpelling(data.vocab, vocab);
-  const example = item.taskType === 'context' && item.exampleId ? data.exampleById.get(item.exampleId) : undefined;
+  // In an ayah: a context card, or a recall that is asked where the word stands (saved against the word's own recall card).
+  const example = (item.taskType === 'context' || formatOf(item) === 'context-typed') && item.exampleId ? data.exampleById.get(item.exampleId) : undefined;
   // With a confirmed mapping the verse is shown with its words for this word left out, and those words are a right answer too.
   const mapping = item.mappingId ? (data.mappings.get(vocab.id)?.find((m) => m.id === item.mappingId) ?? null) : null;
   const published = mapping && data.translation ? spanText(data.translation, mapping) : '';
@@ -492,7 +493,7 @@ export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
         <>
           <div className="rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
             <AyahText example={example} segmentIndex={item.segmentIndex ?? null} />
-            <AyahSource example={example} />
+            <AyahSource example={example} confirmed={!!mapping} />
           </div>
           {mapping && data.translation && item.exampleId ? (
             <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-3">

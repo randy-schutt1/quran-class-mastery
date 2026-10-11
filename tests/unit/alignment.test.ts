@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildTranslationIndex, candidatesFor, findGloss, footnoteFor, glossMatchOf, isCandidatesFile, mappingId, searchable, spanHasGloss, usableMapping, versePieces, type MappingReview, type TranslationFile } from '@/domain/alignment';
+import { buildTranslationIndex, buildWordGlosses, candidatesFor, contentWords, findGloss, findWords, footnoteFor, glossAt, glossMatchOf, isCandidatesFile, mappingId, wordsPerAyah, searchable, spanHasGloss, usableMapping, versePieces, type MappingReview, type TranslationFile } from '@/domain/alignment';
 import { bilingualCard, spanText } from '@/domain/bilingual';
 import { isVocabEligible, parsePack } from '@/domain/content';
 import { isIntroduction, isScoringItem } from '@/domain/formats';
@@ -200,6 +200,58 @@ describe('a link whose words are not the course meaning', () => {
   });
 });
 
+describe('an independent word-by-word gloss, as evidence for a proposal', () => {
+  // One gloss a line, one line for each word, in the order of a grammar file that counts 3, 2, 2 and 3 words in the four ayahs.
+  const grammar = ['1:1:1:1', '1:1:1:2', '1:1:2:1', '1:1:3:1', '1:2:1:1', '1:2:2:1', '1:3:1:1', '1:3:2:1', '1:4:1:1', '1:4:2:1', '1:4:3:1'].map((at) => `${at}\tx\tN\tSTEM`).join('\n');
+  const lines = ['Here (it) stands', 'then', '(surely) meaning', 'something else', 'with it', '(the) other entirely', 'for the second', 'We gave them', 'meaning', '(of) it'];
+  const glosses = buildWordGlosses(`${lines.join('\n')}\n`, wordsPerAyah(grammar), { name: 'Invented gloss', sha256: 'g' });
+
+  it('deals one gloss to each word by the grammar file\u2019s count, and refuses a file of any other length', () => {
+    expect(wordsPerAyah(grammar)).toEqual([['1:1', 3], ['1:2', 2], ['1:3', 2], ['1:4', 3]]);
+    expect(glosses.byAyah.get('1:2')).toEqual(['something else', 'with it']);
+    expect(() => buildWordGlosses(lines.slice(1).join('\n'), wordsPerAyah(grammar), { name: 'x', sha256: 'y' })).toThrow(/9 glosses for 10 words/);
+    const first = quran.ayahs[0];
+    expect(glossAt(glosses, first, 2)).toBe('(surely) meaning');
+    // An ayah whose words do not line up with the grammar file gives no gloss at all, rather than the gloss of a neighbour.
+    expect(glossAt(glosses, { ...first, words: 4 }, 2)).toBeNull();
+    // A pause sign is not a word and is not counted as one.
+    const withSign = { ...first, tokens: [first.tokens[0], '\u06D6', first.tokens[1], first.tokens[2]], isWord: [true, false, true, true] };
+    expect(glossAt(glosses, withSign, 1)).toBeNull();
+    expect(glossAt(glosses, withSign, 2)).toBe('then');
+    expect(glossAt(null, first, 0)).toBeNull();
+  });
+
+  it('reads a gloss for the words that carry its meaning', () => {
+    expect(contentWords('(of) Allah')).toEqual(['allah']);
+    expect(contentWords('In (the) name')).toEqual(['name']);
+    // The pronouns count only when the gloss is nothing else.
+    expect(contentWords('We sent you')).toEqual(['sent']);
+    expect(contentWords('(of) them')).toEqual(['them']);
+    // Whole words only, never inside square brackets, with plain inflections.
+    expect(findWords('The sender sent [and sends] what was sending.', ['send']).map((x) => 'The sender sent [and sends] what was sending.'.slice(x.start, x.end))).toEqual(['sending']);
+    expect(findWords('They believed.', ['believe']).length).toBe(1);
+  });
+
+  it('says where the gloss agrees with a proposal, and where to look when the course meaning is not in the verse', () => {
+    // Found once, and a word of the gloss stands in the same place.
+    const agreed = candidatesFor(vocab[2], quran, translation, glosses)[0];
+    expect([agreed.kind, agreed.gloss, agreed.supported]).toEqual(['unique', '(surely) meaning', [0]]);
+    // Found, but the gloss says something else: the proposal stands, unsupported.
+    const alone = candidatesFor(vocab[3], quran, translation, glosses)[0];
+    expect([alone.kind, alone.gloss, alone.supported]).toEqual(['ambiguous', 'something else', []]);
+    // Not found: the places where the gloss\u2019s own words stand are offered to look at, never the bracketed words.
+    const other = candidatesFor(vocab[5], quran, translation, glosses)[0];
+    expect(other.kind).toBe('divergent');
+    expect(other.suggested!.map((x) => AYAHS[2].verse.slice(x.start, x.end))).toEqual(['Other', 'entirely']);
+    // A suggestion is not a link: nothing is usable until a person has decided, and then only as they decided.
+    const input = { course, translation, mappings: new Map<string, MappingReview[]>() };
+    expect(bilingualCard(input, vocab[5], 's', 'meaning')).toBeNull();
+    // With no gloss on the machine the proposals are exactly what they were.
+    expect(candidatesFor(vocab[5], quran, translation)[0]).toEqual({ ...other, gloss: undefined, supported: undefined, suggested: undefined });
+    expect(Object.keys(candidatesFor(vocab[5], quran, translation)[0])).not.toContain('gloss');
+  });
+});
+
 describe('the real course against the translation on this machine', () => {
   const path = 'quran/translation/en-saheeh.json';
   it.skipIf(!existsSync(path))('reports how often the course meaning appears in the verse, for Part I', () => {
@@ -244,12 +296,23 @@ describe('the real course against the translation on this machine', () => {
     const real = buildTranslationIndex(JSON.parse(raw) as TranslationFile, written.sources.translation.sha256);
     const pack = parsePack(JSON.parse(readFileSync('course/pack.json', 'utf8'))).parsed!;
     const index = buildQuranIndex(readFileSync('quran/text/quran-uthmani.txt', 'utf8'), JSON.parse(readFileSync('course/ayah-links.json', 'utf8')) as LinksFile);
-    const mine = pack.vocabulary.filter(isVocabEligible).flatMap((v) => candidatesFor(v, index, real));
+    // As the script does: with the independent gloss when it is on this machine, without it otherwise.
+    const wbw = 'quran/wbw/word-by-word.txt';
+    const glossed = existsSync(wbw) ? buildWordGlosses(readFileSync(wbw, 'utf8'), wordsPerAyah(readFileSync('quran/morphology/quran-morphology.txt', 'utf8')), { name: 'x', sha256: 'y' }) : null;
+    expect(!!written.sources.wordByWord).toBe(!!glossed);
+    const mine = pack.vocabulary.filter(isVocabEligible).flatMap((v) => candidatesFor(v, index, real, glossed));
+    if (glossed) {
+      // Every word a proposal points at has a gloss, so the two files count the words of every such ayah alike.
+      expect(mine.every((c) => typeof c.gloss === 'string' && c.gloss.length > 0)).toBe(true);
+      const found = mine.filter((c) => c.spans.length > 0);
+      console.info(`Independent gloss: agrees with ${found.filter((c) => c.supported!.length > 0).length} of ${found.length} proposals where the course meaning was found; suggests a place in ${mine.filter((c) => c.spans.length === 0 && c.suggested!.length > 0).length} of ${mine.filter((c) => c.spans.length === 0).length} where it was not.`);
+      expect(found.filter((c) => c.supported!.length > 0).length).toBeGreaterThan(found.length * 0.7);
+    }
     const key = (c: { id: string }) => c.id;
     expect([...written.candidates].sort((a, b) => key(a).localeCompare(key(b)))).toEqual([...mine].sort((a, b) => key(a).localeCompare(key(b))));
     expect(written.counts.candidates).toBe(mine.length);
-    // Positions only: the file holds none of the translation's words.
-    const text = JSON.stringify(written.candidates);
+    // Positions only: the file holds none of the translation's words. (The independent gloss of each word is a separate field.)
+    const text = JSON.stringify(written.candidates.map((c) => ({ ...c, gloss: undefined })));
     expect(/[A-Za-z]{4,}\s[A-Za-z]{4,}\s[A-Za-z]{4,}/.test(text)).toBe(false);
     // And it says it is up to date.
     expect(execFileSync('node', ['scripts/align-translation.mjs', '--check'], { stdio: 'pipe' }).toString()).toContain('up to date');

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { parsePack } from '@/domain/content';
 import { acceptedAnswers } from '@/domain/grading';
 import { PATH } from '@/domain/path-config';
-import { cardMaker, phraseWords } from '@/domain/cards';
+import { cardMaker, entryParts, entryWords } from '@/domain/cards';
 import { buildDailyPlan, buildQuiz, pickDistractors, sameSpelling, spellingKey, type CourseData } from '@/domain/planner';
 import { applyAttempt, rebuildSchedules } from '@/domain/scheduler';
 import { baseLetters } from '@/lib/arabic';
@@ -255,29 +255,35 @@ describe('one right answer, one card per spelling', () => {
     expect(checked).toBeGreaterThan(14000);
   });
 
-  it('an entry of several words is built from word tiles in the word bank: its own words in order, and a couple that do not belong', () => {
+  it('every entry the course lists in more than one word is built from word tiles in the word bank: its own words in order, and a couple that do not belong', () => {
     const cp = (...points: number[]) => String.fromCodePoint(...points);
     const A = cp(0x628, 0x64e, 0x62a);
     const B = cp(0x62c, 0x64e, 0x62d);
-    expect(phraseWords(`${A} ${B}`)).toEqual([A, B]);
-    expect(phraseWords(A)).toBeNull();
-    // A second form in brackets is one tile, brackets and all.
-    expect(phraseWords(`${A} (${B})`)).toEqual([A, `(${B})`]);
-    expect(phraseWords(`${A} (${B} ${A})`)).toEqual([A, `(${B} ${A})`]);
-    // Alternatives, gaps, arrows and a bracket left open are chosen whole instead.
-    for (const odd of [`${A} / ${B}`, `${A} ... ${B}`, `${A} (${B}`, `${A} \u2190 ${B}`]) expect(phraseWords(odd)).toBeNull();
+    const ORNAMENT = cp(0x6de);
+    expect(entryWords(`${A} ${B}`)).toEqual([A, B]);
+    expect(entryWords(A)).toBeNull();
+    // What the course writes between the words is the frame: it is given, and only the words are tiles.
+    expect(entryParts(`${A} (${B})`)).toEqual([{ text: A, word: true }, { text: '(', word: false }, { text: B, word: true }, { text: ')', word: false }]);
+    expect(entryParts(`${A} / ${B}`)!.map((p) => (p.word ? 'w' : p.text))).toEqual(['w', '/', 'w']);
+    expect(entryParts(`${A} ... ${B}`)!.map((p) => (p.word ? 'w' : p.text))).toEqual(['w', '...', 'w']);
+    expect(entryParts(`${A} \u2190 ${B}`)!.map((p) => (p.word ? 'w' : p.text))).toEqual(['w', '\u2190', 'w']);
+    expect(entryParts(`${A} {${B} ${A}} / ${B}`)!.map((p) => (p.word ? 'w' : p.text))).toEqual(['w', '{', 'w', 'w', '} /', 'w']);
+    expect(entryParts(`${A} ${ORNAMENT} ${B}`)!.map((p) => (p.word ? 'w' : p.text))).toEqual(['w', ORNAMENT, 'w']);
 
     const course = real();
     const make = cardMaker({ course, seed: 'tiles', known: () => false, recallInput: 'typed' });
-    const phrases = course.vocab.filter((v) => v.status !== 'needs-review' && v.status !== 'rejected' && phraseWords(v.arabic));
-    expect(phrases.length).toBeGreaterThan(20);
+    const usable = course.vocab.filter((v) => v.status !== 'needs-review' && v.status !== 'rejected');
+    // Every usable entry with a space in it, whatever stands between its words.
+    const listedInParts = usable.filter((v) => /\s/.test(v.arabic.trim()));
+    expect(listedInParts.length).toBe(66);
+    expect(listedInParts.every((v) => entryWords(v.arabic) !== null)).toBe(true);
     let built = 0;
-    let withBracket = 0;
-    for (const v of phrases) {
+    for (const v of listedInParts) {
       const card = make.chooseArabic(v, 'bank-arabic', 5, 'step');
-      if (card.format !== 'bank-arabic') continue;
+      // Entries that share their meaning with another known entry are asked together instead; none is known here.
+      expect(card.format).toBe('bank-arabic');
       built += 1;
-      const own = phraseWords(v.arabic)!;
+      const own = entryWords(v.arabic)!;
       const tiles = [...card.options!];
       // Every word of the entry is among the tiles, as many times as the entry has it.
       for (const w of own) {
@@ -285,18 +291,17 @@ describe('one right answer, one card per spelling', () => {
         expect(at).toBeGreaterThanOrEqual(0);
         tiles.splice(at, 1);
       }
-      // What is left does not belong, and is never a part of the entry written another way.
+      // What is left does not belong, and is never a word of the entry written another way.
       expect(tiles.length).toBeGreaterThanOrEqual(1);
       expect(tiles.length).toBeLessThanOrEqual(2);
       for (const d of tiles) for (const w of own) expect(sameLetters(d, w)).toBe(false);
-      // An entry with a bracketed form is offered another bracketed form to tell it from, where the course has one.
-      if (own.some((w) => w.startsWith('('))) withBracket += tiles.some((w) => w.startsWith('(')) ? 1 : 0;
+      // A tile is a word: no slash, bracket, arrow or gap is ever a tile.
+      for (const t of card.options!) expect(/[/(){}.\u2190\u2192\u06DE\s]/.test(t)).toBe(false);
       expect(card.choices).toContain(v.id);
       // The first choice of the Arabic, which comes before the bank, is still the whole entry among others.
       expect(make.chooseArabic(v, 'mc-arabic', 3, 'step').options).toBeUndefined();
     }
-    expect(built).toBeGreaterThan(20);
-    expect(withBracket).toBeGreaterThan(10);
+    expect(built).toBe(66);
   });
 
   it('choices get harder after a first success: words written nearly like the target come before words of its lesson', () => {

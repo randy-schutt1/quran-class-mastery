@@ -25,6 +25,33 @@ export async function newerBuildIsPublished(): Promise<boolean> {
 }
 
 /**
+ * Is the page the server sends now a different build from the one running?
+ *
+ * For a few seconds after a deployment the host can announce the new build in
+ * version.json while still answering with the old page. Loading the page again
+ * in that window brings back the old build, and the app would then load itself
+ * a second time at its next look. So before it loads itself again it asks for
+ * its own page afresh and checks that the page no longer names the scripts
+ * this copy is running: every build's scripts carry new names.
+ * False when the server cannot be reached; true when there is nothing to compare.
+ */
+export async function newerPageIsServed(): Promise<boolean> {
+  try {
+    const running = [...document.scripts].map((s) => s.getAttribute('src')).filter((src): src is string => !!src && src.includes('/_next/static/'));
+    if (running.length === 0) return true;
+    const res = await fetch(`${window.location.pathname}${window.location.search}`, { cache: 'no-store', headers: { accept: 'text/html' } });
+    if (!res.ok) return false;
+    const page = await res.text();
+    return running.some((src) => !page.includes(src));
+  } catch {
+    return false;
+  }
+}
+
+/** How many looks at the page are allowed to say "still the old one" before the app loads itself again regardless. */
+export const PAGE_LOOKS_BEFORE_LOADING_ANYWAY = 3;
+
+/**
  * Removes the offline shell that versions up to 0.5.0 kept in this browser,
  * and the service worker that served it. out/sw.js does the same from the
  * other side, for a copy that is still being served from the browser.

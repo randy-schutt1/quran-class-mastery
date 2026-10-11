@@ -38,7 +38,8 @@ function CandidateCard({ c, review, data }: { c: Candidate; review: MappingRevie
   const translation = data.translation;
   const example = data.exampleById.get(c.exampleId);
   const vocab = data.vocabById.get(c.vocabId);
-  const [choice, setChoice] = useState(0);
+  // Where the course meaning stands more than once, the place an independent gloss agrees with is offered first.
+  const [choice, setChoice] = useState(c.supported?.[0] ?? 0);
   const [adjusting, setAdjusting] = useState(false);
   const [range, setRange] = useState<[number, number] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -47,7 +48,9 @@ function CandidateCard({ c, review, data }: { c: Candidate; review: MappingRevie
   if (!verse) return null;
   const words = verseWords(verse.text);
   const picked: Span | null = range ? { start: words[range[0]].start, end: words[range[1]].end } : null;
-  const span = review?.english ?? picked ?? c.spans[choice] ?? null;
+  // Where the course meaning is not in the verse, a word of the independent gloss may be: that place is shown, for the reviewer to judge.
+  const suggestion = c.spans.length === 0 ? (c.suggested?.[choice] ?? c.suggested?.[0] ?? null) : null;
+  const span = review?.english ?? picked ?? c.spans[choice] ?? suggestion;
 
   // Are the chosen words ones the course lists for this word? If so there is nothing more to decide.
   const pickedIsCourse = picked ? spanHasGloss(verse.text, picked, vocab.meanings) : false;
@@ -70,6 +73,12 @@ function CandidateCard({ c, review, data }: { c: Candidate; review: MappingRevie
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-sm">
           Course meaning: <strong>{vocab.meanings.join(' / ')}</strong> <WordArabic text={vocab.arabic} size="row" className="ml-1" />
+          {c.gloss ? (
+            <span className="mt-0.5 block text-ink-soft">
+              Word-by-word gloss of this word: &ldquo;{c.gloss}&rdquo;
+              {c.supported && c.supported.length > 0 ? ', which agrees with the place marked' : ''}
+            </span>
+          ) : null}
         </p>
         <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${review?.status === 'reviewed' ? 'border-emerald text-emerald-strong' : review?.status === 'rejected' ? 'border-danger text-danger' : 'border-line text-ink-soft'}`}>
           {decided === 'divergent' ? 'Marked by you as a different wording' : decided === 'synonym' ? 'Confirmed by you: same meaning, other words' : review?.status === 'reviewed' ? 'Confirmed by you' : review?.status === 'rejected' ? 'Rejected by you' : c.kind === 'unique' ? 'Meaning appears once' : c.kind === 'ambiguous' ? `Meaning appears ${c.spans.length} times` : 'Meaning does not appear'}
@@ -140,14 +149,41 @@ function CandidateCard({ c, review, data }: { c: Candidate; review: MappingRevie
               ))}
             </div>
           ) : null}
-          {c.kind === 'divergent' ? <p className="mb-2 text-sm text-ink-soft">The translators used other words here than your course lists. You can mark their words and then say whether they mean the same, or reject the link.</p> : null}
+          {c.kind === 'divergent' ? (
+            <p className="mb-2 text-sm text-ink-soft">
+              The translators used other words here than your course lists.{' '}
+              {suggestion
+                ? 'The word marked is where a word of the word-by-word gloss stands. If that is what renders the Arabic word, say whether it means the same as your course’s meaning; or mark other words, or reject the link.'
+                : 'You can mark their words and then say whether they mean the same, or reject the link.'}
+            </p>
+          ) : null}
+          {suggestion && (c.suggested?.length ?? 0) > 1 ? (
+            <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+              <span>The gloss&rsquo;s words stand in more than one place:</span>
+              {(c.suggested ?? []).map((sp, i) => (
+                <button key={sp.start} type="button" aria-pressed={choice === i} onClick={() => setChoice(i)} className={`min-h-11 rounded-[var(--radius-control)] border px-3 ${choice === i ? 'border-emerald bg-emerald-wash font-semibold' : 'border-line'}`}>
+                  {i + 1}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <div className="flex flex-wrap gap-2">
             {c.spans.length > 0 ? (
               <Button variant="primary" busy={busy} onClick={() => save('reviewed', c.spans[choice])}>
                 Confirm
               </Button>
             ) : null}
-            <Button onClick={() => setAdjusting(true)}>{c.spans.length > 0 ? 'Mark other words' : 'Mark the words'}</Button>
+            {suggestion ? (
+              <>
+                <Button variant="primary" busy={busy} onClick={() => save('reviewed', suggestion, 'synonym')}>
+                  Same meaning, other words
+                </Button>
+                <Button busy={busy} onClick={() => save('reviewed', suggestion, 'divergent')}>
+                  A different wording here
+                </Button>
+              </>
+            ) : null}
+            <Button onClick={() => setAdjusting(true)}>{c.spans.length > 0 || suggestion ? 'Mark other words' : 'Mark the words'}</Button>
             <Button variant="danger" busy={busy} onClick={() => save('rejected', null)}>
               Reject
             </Button>
@@ -243,6 +279,15 @@ export function TranslationReview({ data }: { data: StudyData }) {
         A link ties one word of an ayah to the words that render it in the translation. The app proposes a link where your course’s meaning for the word appears in the verse. You confirm it, mark other words, or reject it. Only confirmed links are used, in gap-fill exercises in both directions. Where the translators worded a word differently from your course, you can mark that too: it is then shown as a note and never asked or scored. The app works out none of this for itself and treats nothing here as checked until you have decided.
       </Notice>
       <p className="mt-3 text-sm text-ink-soft">{translationCredit(translation.source)}. Its text is shown and stored unchanged.</p>
+      {candidates.some((c) => c.gloss) ? (
+        <p className="mt-1 text-sm text-ink-soft">
+          Word-by-word glosses: the{' '}
+          <a className="underline" href="https://corpus.quran.com" target="_blank" rel="noreferrer">
+            Quranic Arabic Corpus
+          </a>
+          , as evidence for these decisions only. They are never an answer and never shown in an exercise.
+        </p>
+      ) : null}
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <Field label="Lesson">
