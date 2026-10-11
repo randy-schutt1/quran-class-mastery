@@ -77,3 +77,25 @@ export function AyahWords({ example, indexes, active, onPick, className = '' }: 
 export function ayahRef(example: Pick<ExampleRow, 'surah' | 'ayah'>): string {
   return `Qur’an ${example.surah}:${example.ayah}`;
 }
+
+/**
+ * Where an ayah's text comes from, in one line, shown wherever an exercise
+ * shows an ayah. Tanzil's licence asks for its credit and link with its text.
+ */
+export function AyahSource({ example }: { example: ExampleRow }) {
+  const wide = example.sourceRef.sourceId === 'tanzil-uthmani';
+  return (
+    <p className="mt-2 text-center text-xs text-ink-soft">
+      {ayahRef(example)}
+      {wide ? (
+        <>
+          {' · '}text:{' '}
+          <a className="underline" href="https://tanzil.net" target="_blank" rel="noreferrer">
+            Tanzil Project
+          </a>
+          , unchanged. The word was matched to your course by rule and not checked by a person.
+        </>
+      ) : null}
+    </p>
+  );
+}

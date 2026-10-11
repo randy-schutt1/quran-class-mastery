@@ -25,7 +25,7 @@ const MODES: ModeInfo[] = [
   { mode: 'flashcard', label: 'Flashcards', what: 'See the Arabic, recall the meaning, then grade yourself.', counts: 'Counts as recall and updates each word’s schedule.', examAllowed: false },
   { mode: 'typed', label: 'Typed recall', what: 'Type the meaning. Close wording is accepted, and you can correct the check.', counts: 'Counts as recall and updates each word’s schedule.', examAllowed: true },
   { mode: 'recognition', label: 'Multiple choice', what: 'Pick the meaning from four. A gentle start for new words.', counts: 'Reported separately. Never counts as recall or moves a schedule.', examAllowed: true },
-  { mode: 'context', label: 'Words in ayahs', what: 'Meet a word you have learned inside an ayah, and recall its course meaning. More ayahs open as you learn more words.', counts: 'Tracked as its own skill, apart from single-word recall.', examAllowed: true },
+  { mode: 'context', label: 'Words in ayahs', what: 'Meet a word you have learned inside an ayah, and recall its course meaning. More ayahs open as you learn more words.', counts: 'Practice, until you confirm a word’s link in Owner tools. On a confirmed link it is tracked as its own skill, apart from single-word recall.', examAllowed: true },
   { mode: 'production', label: 'Meaning to Arabic', what: 'See the meaning, say or write the Arabic, then grade yourself.', counts: 'Tracked as its own skill. Optional.', examAllowed: false },
   { mode: 'mixed', label: 'Mixed quiz', what: 'Typed recall, multiple choice and ayah context in turn.', counts: 'Each kind is recorded under its own heading.', examAllowed: true },
 ];

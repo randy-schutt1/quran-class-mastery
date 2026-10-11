@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Arabic, ayahRef, AyahText, WordArabic } from '@/components/arabic';
+import { Arabic, AyahSource, AyahText, WordArabic } from '@/components/arabic';
 import { Button, inputClass, Notice } from '@/components/ui';
 import { formatOf } from '@/domain/formats';
 import { gradeTyped } from '@/domain/grading';
@@ -14,25 +14,6 @@ import { Answer, Prompt, sourceLine, type TaskProps } from './tasks';
 // The exercises added with the Path stages. Each one says what it is asking
 // for, checks the answer itself, and afterwards shows the word and, for an
 // ayah, its full text exactly as stored.
-
-/** Where an ayah's text comes from, in one line. Shown wherever an exercise shows an ayah. */
-export function AyahSource({ example }: { example: ExampleRow }) {
-  const wide = example.sourceRef.sourceId === 'tanzil-uthmani';
-  return (
-    <p className="mt-2 text-center text-xs text-ink-soft">
-      {ayahRef(example)}
-      {wide ? (
-        <>
-          {' · '}text:{' '}
-          <a className="underline" href="https://tanzil.net" target="_blank" rel="noreferrer">
-            Tanzil Project
-          </a>
-          , unchanged. The word was matched to your course by rule and not checked by a person.
-        </>
-      ) : null}
-    </p>
-  );
-}
 
 function Verdict({ right, children }: { right: boolean; children?: ReactNode }) {
   return (

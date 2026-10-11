@@ -232,7 +232,7 @@ async function movedOn(page: Page, card: CurrentCard): Promise<void> {
  * wrongly in any exercise. A check is saved at its results page.
  * Returns how many cards were answered, not counting reading cards.
  */
-export async function finishSession(page: Page, grade: (n: number, card: CurrentCard) => Grade = () => 'Good'): Promise<number> {
+export async function finishSession(page: Page, grade: (n: number, card: CurrentCard) => Grade = () => 'Good', before?: (card: CurrentCard) => Promise<void>): Promise<number> {
   let answered = 0;
   const done = page.getByRole('heading', { name: /Session complete|You stopped early|Exam saved/ });
   for (let i = 0; i < 300; i += 1) {
@@ -242,6 +242,7 @@ export async function finishSession(page: Page, grade: (n: number, card: Current
       await page.getByRole('button', { name: 'Save results' }).click();
       break;
     }
+    await before?.(card);
     await answerCard(page, card, card.format === 'teach' ? 'Good' : grade(answered, card));
     if (card.format !== 'teach') answered += 1;
     await movedOn(page, card);
@@ -251,12 +252,11 @@ export async function finishSession(page: Page, grade: (n: number, card: Current
 }
 
 /** Start whatever the Path offers next from the summary of the session just finished, and finish it. */
-export async function nextStage(page: Page, grade: (n: number, card: CurrentCard) => Grade = () => 'Good'): Promise<number> {
-  const before = await currentCard(page);
-  expect(before).toBeNull();
+export async function nextStage(page: Page, grade: (n: number, card: CurrentCard) => Grade = () => 'Good', before?: (card: CurrentCard) => Promise<void>): Promise<number> {
+  expect(await currentCard(page)).toBeNull();
   await page.getByRole('region', { name: 'Next on your Path' }).getByRole('button').first().click();
   await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
-  return finishSession(page, grade);
+  return finishSession(page, grade, before);
 }
 
 /** Flashcards on screen straight away: a flashcard practice session over words not yet started. */

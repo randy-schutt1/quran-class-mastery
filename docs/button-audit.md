@@ -114,3 +114,24 @@ Every interactive control in release 0.1.0, what it does, and whether a browser 
 | Check again, Ask the browser to keep this data, Download diagnostics, Clear (error log) | As labelled | features (owner tools); manual |
 
 Controls marked "manual" have no dedicated browser assertion. Their handlers call the same tested services as their neighbours, but that is weaker evidence than a test.
+
+## Added with 0.7.0
+
+| Where | Control | Outcome |
+|---|---|---|
+| Today, Path, lesson, end of a session | The button for the next stage ("Meet 4 new words", "Recall", "Take the step check", "Take another look at N words", "Re-check N words") | Starts that stage of that step as a session. When a new step is held, the button is replaced by the reason |
+| Lesson → Steps | "Start · N min" beside each open stage | Starts that stage. Stages not yet open show "Not yet" and have no button |
+| Lesson → Lesson check | "Take the lesson check" | Starts the check across the lesson. Shown only once every step is ready and a day has passed; otherwise the page says when it opens |
+| Path → part checkpoint | "Take the checkpoint" | Starts a 25-question exam drawn from every lesson of the part |
+| Practice → Weekly mix | "Start the weekly mix" | Starts 20 mixed cards. Disabled, with the reason, until 20 words have been started |
+| Session: choose the Arabic, word bank, gap-fill | Each choice | Locks the card, marks the right one, shows the word and its source; "Continue" saves the answer |
+| Session: "tap every one" | Each choice toggles; "Check" | Marks every right one, picked or missed; "Continue" saves one answer for each entry asked about |
+| Session: matching | A word, then a meaning (or the other way round) | A pair locks; a wrong try flashes and is remembered. "Continue" appears when all are matched and saves one answer per pair |
+| Session: find the word | Any word of the ayah | Locks the card and marks the right word; "Continue" saves |
+| Session: write the Arabic | Letter tiles, "Undo", "Clear", "Check"; or the text box and "Check" | Compares letters only. One letter out offers "Try once more" and is not a miss |
+| Session: typed, several meanings | One box per meaning, "Check", "My answers meant the same" | Each answer may satisfy one entry in any order; saves one answer per entry |
+| Session: verse of the translation | A footnote number | Opens or closes that footnote under the verse |
+| Owner tools → Translation | "Confirm", "Mark other words" / "Mark the words", "Reject", "Undo", occurrence numbers, word buttons, "Confirm these words", "Cancel" | Saves, changes or clears the decision for that link on this device |
+| Owner tools → Translation | "Download decisions" | Downloads the decisions as a file. Disabled when there are none |
+| Settings → Study | "How you give a meaning", "How you give the Arabic", "Practice in each Path step", "Words waiting for a later-day recall" | Saved at once; apply to the next session built |
+

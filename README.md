@@ -34,8 +34,8 @@ Other commands:
 
 ## What is in the app
 
-- **Today**: one session sized to your minutes. Due reviews first, then weak words, the class assignment, new words, and known words tried in a new way. Goal ring, week strip, streak.
-- **Path**: the course's parts and lessons with soft gates, a part checkpoint exam, and the one course section that has no word list shown as reference reading.
+- **Today**: one session sized to your minutes. Due reviews first, then weak words, then the next stage of your Path step. Goal ring, week strip, streak.
+- **Path**: the course's parts and lessons, each lesson worked in steps of up to five words. A step has six short stages (meet, recall, Arabic from meaning, in the Qur'an, mixed practice, step check); passing the check opens the next step. Lesson checks, a part checkpoint and a weekly mix look across steps. The one course section that has no word list is shown as reference reading.
 - **Practice**: two-sided flashcards you turn over and back, typed recall, multiple choice, words in ayahs, meaning to Arabic, mixed quiz, exam mode, weak-word repair, class preparation.
 - **Words in ayahs**: ayahs open as you learn. Each appears once you know the first of its course words, and more of its words light up as you learn them.
 - **Words**: Arabic or English search (with or without vowel marks), seven filters, six sort orders, notes, favourites.
@@ -49,6 +49,11 @@ Other commands:
 - "Recall after a gap" counts only unaided answers given at least a day after the word was last seen. Same-session repeats and answers given right after reading a word are excluded; wrong answers stay in.
 - The retention milestone needs unaided recall on three separate days with the latest at least seven days after the one before (both adjustable). It cannot be reached on day one.
 - Every answer is one database transaction with a unique command id, so a double tap, retry or reload cannot save it twice.
+- Practice cannot stretch a schedule: at most one answer per card per study day moves it, and "Easy" is not available on the day a word is introduced. Everything else that day is saved as practice.
+- Being **ready** (a step's check passed today) is kept apart from **holding** (recalled on later days). Ready opens the next step; nothing asks for long-term mastery before new words.
+- The Path is read from the answer log, not stored beside it, so it is the same on every device that has the answers.
+- A question has one right answer: choices never include another meaning the course lists for the same spelling, or another word listed with the same meaning.
+- Links between the Qur'an and the course say a word is a *form* of an entry. Exercises that rest on them ask about the form (find the word, fill the gap). A question about meaning in an ayah counts toward a schedule only where the owner has confirmed the link.
 
 ## The course, and private material
 
@@ -83,6 +88,17 @@ Publishing happens from GitHub: merging into `main` deploys to the address above
 ## Ayahs from the whole Qur'an
 
 The course's words are linked to every ayah of the Qur'an (50,608 of 77,433 words, in 6,081 ayahs). Words in ayahs lists every ayah with a word you have started, the most readable first; each word's page shows where it occurs; practice can ask words in those ayahs. The text is Tanzil Project's Uthmani text, unchanged. The links are made by rule and are unreviewed: see [docs/ayah-links.md](docs/ayah-links.md). `npm run link:ayahs` remakes them.
+
+## English beside the Arabic
+
+The app can show one verse translation (Saheeh International, from QuranEnc.com) beside an ayah and ask for the missing word in either language. It does this only for links the owner has confirmed in Owner tools → Translation, and only in a copy built to carry the translation:
+
+```bash
+npm run translation:fetch          # downloads it, records its version and checksum
+QCM_BUNDLE_TRANSLATION=1 npm run build
+```
+
+The translation is not in Git and not in the hosted copy, because the publisher's permission is not settled. `quran/README.md` says what is and is not known. Without it, every stage uses exercises that need no translation.
 
 ## Sync between devices
 

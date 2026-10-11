@@ -25,3 +25,8 @@ npm run link:ayahs      # holds back contradicted example links again, and remak
 ```
 
 Give the pack a new `version` when its content changes. Devices that already have the built-in course replace it with the new one on their next launch; a course imported by hand is never replaced.
+
+## `translation-links.json` (from 0.7.0)
+
+The owner's confirmed links between one word of an ayah and the words that render it in the English verse translation. It holds positions only, never translation text. It is made by `npm run translation:links -- --apply <file>` from decisions downloaded in Owner tools → Translation; do not edit it by hand. It belongs to one exact version of the translation: if a newer version is fetched, the links go back to review. The file does not exist until some links have been confirmed. See [quran/README.md](../quran/README.md) for the translation itself.
+

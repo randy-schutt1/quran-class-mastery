@@ -3,7 +3,7 @@
 import { Lightbulb } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ayahRef, AyahText, WordArabic } from '@/components/arabic';
+import { AyahSource, AyahText, WordArabic } from '@/components/arabic';
 import { Button, inputClass, Notice } from '@/components/ui';
 import { formatOf } from '@/domain/formats';
 import { acceptedAnswers, gradeTyped, normalizeAnswer } from '@/domain/grading';
@@ -379,7 +379,7 @@ export function ContextTask({ item, vocab, data, busy, onAnswer, onInteract }: T
       <p className="text-center text-sm font-medium text-ink-soft">What does the highlighted word mean in your course list?</p>
       <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
         <AyahText example={example} segmentIndex={item.segmentIndex ?? null} />
-        <p className="mt-2 text-center text-sm text-ink-soft">{ayahRef(example)}</p>
+        <AyahSource example={example} />
       </div>
       {!shown ? (
         <>
@@ -393,7 +393,10 @@ export function ContextTask({ item, vocab, data, busy, onAnswer, onInteract }: T
       ) : (
         <>
           <Answer vocab={vocab} data={data} show="both" />
-          <p className="mt-3 text-center text-xs text-ink-soft">This is the course gloss for the highlighted word. The ayah&rsquo;s wording was checked against a published Uthmani text; this app stores no translation of the ayah and offers none.</p>
+          <p className="mt-3 text-center text-xs text-ink-soft">
+            This is the course gloss for the highlighted word. The ayah&rsquo;s wording was checked against a published Uthmani text; {data.translation ? 'the gloss is your course’s meaning for the word, not a translation of the ayah.' : 'this app stores no translation of the ayah and offers none.'}
+            {item.practiceOnly ? ' Nobody has confirmed that the word carries this meaning in this ayah, so this answer is practice and moves no schedule.' : ''}
+          </p>
           {gaveUp ? (
             <Button className="mt-5 w-full" variant="primary" busy={busy} onClick={() => onAnswer({ outcome: 'revealed', hintCount: 0, revealed: true })}>
               Continue
@@ -453,7 +456,7 @@ export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
         <>
           <div className="rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
             <AyahText example={example} segmentIndex={item.segmentIndex ?? null} />
-            <p className="mt-2 text-center text-sm text-ink-soft">{ayahRef(example)}</p>
+            <AyahSource example={example} />
           </div>
           {mapping && data.translation && item.exampleId ? (
             <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-3">
@@ -645,7 +648,7 @@ export function ExamTask({ item, vocab, data, busy, onSave, onInteract }: { item
       {example ? (
         <div className="rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
           <AyahText example={example} segmentIndex={item.segmentIndex ?? null} />
-          <p className="mt-2 text-center text-sm text-ink-soft">{ayahRef(example)}</p>
+          <AyahSource example={example} />
         </div>
       ) : (
         <Prompt label="Type the meaning">

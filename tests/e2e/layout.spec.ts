@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { flipCard, meetAndRecall, openFlashcards, setUp, shot } from './helpers';
+import { finishSession, flipCard, meetAndRecall, nextStage, openFlashcards, setUp, shot, type CurrentCard } from './helpers';
 
 const ROUTES = ['/', '/ayahs/', '/path/', '/lesson/?id=syn-l01', '/practice/', '/words/', '/word/?id=syn-syn-l01-001', '/progress/', '/report/', '/plan/', '/library/', '/settings/', '/admin/'];
 const WIDTHS = [360, 390, 430, 1440];
@@ -141,3 +141,34 @@ for (const theme of ['light', 'dark'] as const) {
     expect(failures).toEqual([]);
   });
 }
+
+test('every exercise of a Path step fits a phone, keeps 44px targets and passes automated accessibility checks', async ({ page }, info) => {
+  test.setTimeout(300_000);
+  await setUp(page);
+  await page.setViewportSize({ width: 390, height: 800 });
+  const seen = new Set<string>();
+  const problems: string[] = [];
+  // The first card of each kind of exercise is checked as it stands, before it is answered.
+  const before = async (card: CurrentCard) => {
+    const label = card.exam ? `check-${card.format}` : card.format;
+    if (seen.has(label)) return;
+    seen.add(label);
+    await page.waitForTimeout(400);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (overflow > 1) problems.push(`${label}: ${overflow}px wider than the screen`);
+    for (const t of await smallTargets(page)) problems.push(`${label}: small target ${t}`);
+    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    for (const v of results.violations) problems.push(`${label}: ${v.id} (${v.impact}) x${v.nodes.length}: ${v.nodes[0].target.join(' ')}`);
+    // Arabic is always marked as Arabic and right to left, in whatever exercise it appears.
+    const arabic = await page.locator('main .arabic').evaluateAll((els) => els.map((el) => [el.getAttribute('lang'), el.getAttribute('dir')].join('/')));
+    if (arabic.some((a) => a !== 'ar/rtl')) problems.push(`${label}: Arabic not marked lang="ar" dir="rtl"`);
+    await shot(page, info.project.name, `exercise-${label}`);
+  };
+  await page.getByRole('button', { name: /Start today/ }).click();
+  await finishSession(page, () => 'Good', before);
+  for (let stage = 0; stage < 5; stage += 1) await nextStage(page, () => 'Good', before);
+  await expect(page.getByText('This step is ready')).toBeVisible();
+  expect([...seen].sort()).toEqual(expect.arrayContaining(['teach', 'mc-meaning', 'match', 'typed-meaning', 'mc-arabic', 'bank-arabic', 'spot-form', 'cloze-ar', 'check-typed-meaning']));
+  expect(problems).toEqual([]);
+});
+

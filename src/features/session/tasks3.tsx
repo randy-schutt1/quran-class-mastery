@@ -1,11 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { Arabic, AyahText } from '@/components/arabic';
+import { Arabic, AyahSource, AyahText } from '@/components/arabic';
 import { Button, Notice } from '@/components/ui';
 import { formatOf } from '@/domain/formats';
 import { Answer, type TaskProps } from './tasks';
-import { AyahGap, AyahSource } from './tasks2';
+import { AyahGap } from './tasks2';
 import { mappingOf, VerseText } from './verse';
 
 // Two-language exercises: a word of an ayah beside the words that render it

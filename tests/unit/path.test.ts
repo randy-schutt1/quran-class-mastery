@@ -3,6 +3,7 @@ import { formatOf } from '@/domain/formats';
 import { buildPath, planSteps, STAGES, type PathState, type StepState } from '@/domain/path';
 import { PATH } from '@/domain/path-config';
 import { buildDailyPlan, type CourseData } from '@/domain/planner';
+import { byExercise, firstLaterRecall } from '@/domain/reports';
 import { rebuildSchedules } from '@/domain/scheduler';
 import { buildStage, type StageKind } from '@/domain/stages';
 import type { EventRow, SessionItem, SessionRow, VocabRow } from '@/domain/types';
@@ -251,6 +252,34 @@ describe('the Path, read from the answers', () => {
     expect(step.carried).toEqual([]);
   });
 
+  it('an answer corrected by hand on the results page is saved as correct but does not pass a step check', async () => {
+    let now = at('2026-10-09', '09:00:00');
+    for (const stage of ['s1', 's2', 's3', 's4', 's5'] as StageKind[]) {
+      await play((await build(await pathAt(now), 'syn-l01#1', stage, now)).items, now);
+      now = new Date(now.getTime() + 600_000);
+    }
+    const check = await build(await pathAt(now), 'syn-l01#1', 's6', now);
+    const s = await startSession({ kind: 'check', title: 'C', exam: true, items: check.items, budgetMinutes: null, scope: null }, TAB, now, true);
+    const byId = new Map((await db.vocab.toArray()).map((v) => [v.id, v] as [string, VocabRow]));
+    let live = s;
+    const typed = live.items.filter((i) => i.taskType !== 'recognition');
+    const corrected = typed[0];
+    while (live.status === 'active') {
+      const item = live.items[live.position];
+      const t = new Date(now.getTime() + live.position * 5000 + 5000);
+      const text = item.taskType === 'recognition' ? null : item.key === corrected.key ? 'my own wording' : byId.get(item.vocabId)!.meanings[0];
+      live = await saveExamAnswer({ sessionId: live.id, itemKey: item.key, expectedRevision: live.revision, tabId: TAB, now: t, startedAt: new Date(t.getTime() - 4000), activeMs: 4000, text, choiceId: item.taskType === 'recognition' ? item.vocabId : null });
+    }
+    const { setExamOverride } = await import('@/services/study');
+    await setExamOverride(live.id, corrected.key, 'correct');
+    await finalizeExam(live.id, new Date(now.getTime() + 120_000));
+    const saved = (await db.events.toArray()).find((e) => e.sessionId === live.id && e.vocabId === corrected.vocabId && e.taskType !== 'recognition')!;
+    expect([saved.outcome, saved.manualOverride]).toEqual(['correct', true]);
+    const step = stepsOf(await pathAt(new Date(now.getTime() + 180_000)))[0];
+    expect(step.ready).toBe(false);
+    expect(step.check.missed).toEqual([corrected.vocabId]);
+  });
+
   it('after three check runs a step goes forward with its missed words carried, rather than blocking for ever', async () => {
     let now = at('2026-10-09', '09:00:00');
     for (const stage of ['s1', 's2', 's3', 's4', 's5'] as StageKind[]) {
@@ -356,6 +385,28 @@ describe('the Path, read from the answers', () => {
     // The same day's later stages do not warm up again.
     const s4 = await build(await pathAt(day2), 'syn-l01#1', 's4', new Date(day2.getTime() + 600_000));
     expect(s4.items.some((i) => i.stage === 'warmup')).toBe(false);
+  });
+
+  it('reports the first later-day recall of words learned in steps apart from words introduced earlier, and accuracy by exercise', async () => {
+    const c = await course();
+    const flash = (v: VocabRow): SessionItem => ({ key: '', cardId: `${v.id}|recall`, vocabId: v.id, skill: 'recall', taskType: 'flashcard', reason: 'new', state: 'pending' });
+    // Lesson 3's first two words the old way, lesson 1's first step through its stages. Both on day one.
+    await play(c.vocab.slice(12, 14).map(flash), at('2026-10-09', '08:00:00'), () => false, 'lesson');
+    for (const stage of ['s1', 's2'] as StageKind[]) await play((await build(await pathAt(at('2026-10-09', '09:00:00')), 'syn-l01#1', stage, at('2026-10-09', '09:00:00'))).items, at('2026-10-09', '09:00:00'));
+    // Day two: the step's warm-up (one word missed), and the two older words by flashcard.
+    const day2 = at('2026-10-10', '09:00:00');
+    const step = stepsOf(await pathAt(day2))[0];
+    await play((await build(await pathAt(day2), 'syn-l01#1', 's3', day2)).items, day2, (i) => i.stage === 'warmup' && i.vocabId === step.words[0] && !i.requeueOf);
+    await play(c.vocab.slice(12, 14).map(flash), at('2026-10-10', '10:00:00'), () => false, 'extra');
+    const events = await db.events.toArray();
+    const first = firstLaterRecall(events);
+    expect(first.steps).toMatchObject({ correct: 2, attempts: 3 });
+    expect(first.earlier).toMatchObject({ correct: 2, attempts: 2 });
+    const rows = byExercise(events);
+    expect(rows.find((r) => r.format === 'mc-meaning')?.r).toMatchObject({ correct: 3, attempts: 3 });
+    // The step's words were typed on day one and again in the warm-up; same-session repeats are left out.
+    expect(rows.find((r) => r.format === 'typed-meaning')?.r.attempts).toBeGreaterThanOrEqual(6);
+    expect(rows.every((r) => r.label.length > 0)).toBe(true);
   });
 
   it('mixes earlier words into a step’s stages, and never the step’s own words twice as reviews', async () => {

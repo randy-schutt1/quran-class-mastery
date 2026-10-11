@@ -1,10 +1,11 @@
 import { addDays, studyDateOf, weekStartOf, weekdayOf } from '@/lib/time';
 import { isVocabEligible } from './content';
+import { formatOf, FORMATS } from './formats';
 import { isScoringTask } from './grading';
 import { emptyStageCounts, isWeak, overdueDays, stageOf, type Stage, type StageCounts } from './mastery';
 import { isDue, type MasteryPolicy } from './scheduler';
 import { computeStreaks, isPlannedDay, summarizeWeek, type StreakSummary, type WeekSummary } from './streaks';
-import type { DayRow, EventRow, LessonRow, PlanRow, ScheduleRow, SessionRow, Skill, VocabRow } from './types';
+import type { DayRow, EventRow, Format, LessonRow, PlanRow, ScheduleRow, SessionRow, Skill, VocabRow } from './types';
 import { totalXp, xpByDate } from './xp';
 
 // Progress reporting. Every figure is a count over recorded events with its
@@ -34,6 +35,40 @@ export function delayedRecall(events: EventRow[], skill: Skill, sinceDate: strin
 export function recognitionAccuracy(events: EventRow[], sinceDate: string | null): Ratio {
   const pool = events.filter((e) => e.taskType === 'recognition' && (!sinceDate || e.studyDate >= sinceDate));
   return ratio(pool.filter((e) => e.outcome === 'correct').length, pool.length);
+}
+
+/**
+ * The first time each word was asked on a later day than it was introduced:
+ * was it recalled, unaided? Words learned through the Path's steps are counted
+ * apart from words introduced before steps existed, so the two can be compared.
+ * One learner and small numbers: a trend to watch, not a proof.
+ */
+export function firstLaterRecall(events: EventRow[]): { steps: Ratio; earlier: Ratio } {
+  const inSteps = new Set(events.filter((e) => e.taskType === 'teach' && !!e.unitId).map((e) => e.vocabId));
+  const first = new Map<string, EventRow>();
+  for (const e of [...events].sort((a, b) => a.happenedAt.localeCompare(b.happenedAt))) {
+    if (e.skill !== 'recall' || !isDelayedEligible(e) || first.has(e.vocabId)) continue;
+    first.set(e.vocabId, e);
+  }
+  const of = (want: boolean) => {
+    const pool = [...first.values()].filter((e) => inSteps.has(e.vocabId) === want);
+    return ratio(pool.filter((e) => e.unaided).length, pool.length);
+  };
+  return { steps: of(true), earlier: of(false) };
+}
+
+/** First-try accuracy for each kind of exercise. Repeats within a session are left out. */
+export function byExercise(events: EventRow[]): { format: Format; label: string; r: Ratio }[] {
+  const tally = new Map<Format, { correct: number; attempts: number }>();
+  for (const e of events) {
+    if (e.taskType === 'teach' || e.repeatInSession) continue;
+    const f = formatOf(e);
+    const t = tally.get(f) ?? { correct: 0, attempts: 0 };
+    t.attempts += 1;
+    if (e.outcome === 'correct') t.correct += 1;
+    tally.set(f, t);
+  }
+  return [...tally.entries()].map(([format, t]) => ({ format, label: FORMATS[format].label, r: ratio(t.correct, t.attempts) })).sort((a, b) => b.r.attempts - a.r.attempts);
 }
 
 export interface LessonProgress {
@@ -90,6 +125,9 @@ export interface ProgressReport {
   bySkill: Record<Skill, { delayed: Ratio; cards: number }>;
   recognition: Ratio;
   sameSession: Ratio;
+  /** The first later-day recall of each word, for words learned in steps and for words introduced earlier. */
+  firstLater: { steps: Ratio; earlier: Ratio };
+  byExercise: { format: Format; label: string; r: Ratio }[];
   hinted: number;
   milestones: { retention: number; currentlyMaintaining: number };
   streak: StreakSummary;
@@ -187,6 +225,8 @@ export function buildProgressReport(input: ReportInput): ProgressReport {
     bySkill: { recall: skillStats('recall'), produce: skillStats('produce'), context: skillStats('context') },
     recognition: recognitionAccuracy(events, null),
     sameSession: ratio(repeats.filter((e) => e.unaided).length, repeats.length),
+    firstLater: firstLaterRecall(events),
+    byExercise: byExercise(events),
     hinted: events.filter((e) => e.hintCount > 0).length,
     milestones: { retention: live.filter((s) => s.stats.milestoneAt).length, currentlyMaintaining: live.filter((s) => stageOf(s, now, tz, policy) === 'maintaining').length },
     streak: computeStreaks(studyDates, plans, today),

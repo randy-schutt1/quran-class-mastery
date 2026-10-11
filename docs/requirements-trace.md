@@ -36,3 +36,16 @@ Each requirement from [requirements.md](requirements.md), where it lives, and th
 | An interruption loses at most the unfinished answer | Reload, failed-save and offline tests | Met |
 | Every visible action has a defined outcome; disabled controls explain why | [button-audit.md](button-audit.md) | Met |
 | Evidence distinguishes emulation, desktop offline, physical iPhone and hosted | This table, the QA checklist and the morning report | Met |
+
+## Added with 0.7.0
+
+| ID | Requirement (short) | Where | Evidence | Status |
+|---|---|---|---|---|
+| FR22 | Steps; check opens the next step; ready apart from holding | `domain/path`, `features/path` | unit: path.test "opens each stage only when…", "starts with the first step…"; e2e: features "path and lesson…", real-pack | Met |
+| FR23 | Five or more kinds of practice per word before the check | `domain/stages`, `domain/cards`, `features/session/tasks2` | unit: path.test "every stage of every step of the built-in course can be built"; browser walk of a full step (log.md) | Met |
+| FR24 | Practice cannot inflate a schedule | `services/study` `recordAttempt`, `domain/scheduler` | unit: integrity.test "ten correct answers in a day…", "a miss later the same day…", "answers saved before the rule…" | Met |
+| FR25 | One right answer; one prompt per spelling | `domain/cards` `pickDistractors`, `cardMaker` | unit: integrity.test "no choice offered for any word of the built-in course…" (both directions, 466 words) | Met |
+| FR26 | Same Path on a second device; earlier words never locked | `domain/path` `buildPath` | unit: path.test "is the same on a second device…", "words introduced before steps existed…"; e2e: sync "two devices…" | Met |
+| FR27 | Misses return at a distance; repair and re-check; never blocks for ever | `services/study` `planReturn`, `domain/stages` repair, `domain/path` | unit: integrity.test (4 tests), path.test "a word missed in the check…", "after three check runs…" | Met |
+| FR28 | Translation unchanged, credited, used only through confirmed links | `domain/alignment`, `domain/bilingual`, `features/admin/TranslationReview`, `features/session/verse` | unit: alignment.test (7 tests), quran-sources.test; browser check in a build carrying the translation (log.md) | Met locally; not in the hosted copy |
+| FR29 | Lesson check, part checkpoint, weekly mix; reviews by how well a word is held | `domain/stages`, `domain/planner`, `features/path`, `features/practice` | unit: path.test "today's session is…"; typecheck and build | Built; not exercised across real days |

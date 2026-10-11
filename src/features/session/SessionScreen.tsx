@@ -3,7 +3,7 @@
 import { Pause, Play, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ayahRef, AyahText, WordArabic } from '@/components/arabic';
+import { AyahSource, AyahText, WordArabic } from '@/components/arabic';
 import { Bar, Button, Dialog, EmptyState, LinkButton, Loading, Notice, Panel } from '@/components/ui';
 import { ActiveTimer } from '@/domain/active-timer';
 import { isScoringTask } from '@/domain/grading';
@@ -23,6 +23,7 @@ import { findStep, pathOf, syncMilestones } from '../session-start';
 import { StartFeedback } from '../shared/OpenSessionDialog';
 import { useStart } from '../shared/useStart';
 import { formatOf } from '@/domain/formats';
+import { PATH } from '@/domain/path-config';
 import { ContextTask, ExamTask, FlashTask, RecognitionTask, TeachTask, TypedTask, WhyThis, type AnswerDraft, type TaskProps } from './tasks';
 import { ArabicInputTask, ChoiceTask, MatchTask, SelectAllTask, SpotTask, TypedGroupTask } from './tasks2';
 import { BilingualTask } from './tasks3';
@@ -402,6 +403,9 @@ function ExamResults({ session, data }: { session: SessionRow; data: StudyData }
         {correct} of {answered.length} answered questions correct{answered.length < session.items.length ? `. ${session.items.length - answered.length} were not answered and are not recorded.` : '.'}
       </p>
       <p className="mt-2 text-sm text-ink-soft">Typed answers were checked against the exact wording in the pack. If an answer of yours means the same thing, correct it below before saving.</p>
+      {session.scope?.stage === 's6' || session.scope?.stage === 's6r' ? (
+        <p className="mt-2 text-sm text-ink-soft">In a step check a corrected answer is saved as correct but does not count toward passing: the word gets another look instead. If your wording is right, add it to the word&rsquo;s accepted answers on its page and it will pass by itself next time.</p>
+      ) : null}
       <ol className="mt-4 space-y-3">
         {grades.map(({ item, vocab, grade }, n) => {
           if (!vocab) return null;
@@ -419,7 +423,7 @@ function ExamResults({ session, data }: { session: SessionRow; data: StudyData }
               {example ? (
                 <div className="mt-2">
                   <AyahText example={example} segmentIndex={item.segmentIndex ?? null} className="!text-[1.4rem]" />
-                  <p className="text-center text-xs text-ink-soft">{ayahRef(example)}</p>
+                  <AyahSource example={example} />
                 </div>
               ) : null}
               <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
@@ -676,7 +680,7 @@ function PathNext({ session, data, fallback }: { session: SessionRow; data: Stud
                 ? `This step goes forward with ${step.carried.length} ${step.carried.length === 1 ? 'word' : 'words'} carried: ${names(step.carried)}. They will open your next sessions.`
                 : 'This step is ready: every word was recalled in the check. That means you can go on today. Whether the words hold is shown by the reviews on later days.'
               : stage === 's6' || stage === 's6r'
-                ? `${step.check.missed.length} ${step.check.missed.length === 1 ? 'word was' : 'words were'} missed in the check: ${names(step.check.missed)}.`
+                ? `${step.check.missed.length} ${step.check.missed.length === 1 ? 'word was' : 'words were'} missed in the check: ${names(step.check.missed)}.${step.check.firstScore !== null && step.check.firstScore < PATH.hardStepBelow ? ' That was a hard step. It is fine to stop here for today; another look will be waiting, and the next step will be a little smaller.' : ''}`
                 : left.length > 0
                   ? `${left.length} ${left.length === 1 ? 'word still needs' : 'words still need'} this stage: ${names(left)}. Going on asks only for ${left.length === 1 ? 'it' : 'them'}.`
                   : 'This stage is done.'}

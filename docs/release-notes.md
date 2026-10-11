@@ -1,5 +1,23 @@
 # Release notes
 
+## 0.7.0 — 2026-10-10 — the Path, a few words at a time, with real practice in between
+
+Not published yet. This is on the branch `path/units-and-stages`.
+
+**What changes for you**
+
+- **New words now come in steps of up to five**, and each step has six short stages of two to three minutes: you meet the words, recall them, find the Arabic from the meaning, find them in ayahs, practise them mixed with earlier words, and then take a short check with no hints. Passing the check opens the next step.
+- **This is slower than before, on purpose.** A step takes roughly 13 to 16 minutes of practice for five words, where the old flow introduced eight words in about four. Settings → "Practice in each Path step" has a shorter setting.
+- **"Start today's session"** gives you the reviews that are due and then the next stage of your step. The Path and each lesson show where you are, stage by stage.
+- **Typing is now the usual way to give a meaning.** If you would rather turn a card and grade yourself, change it in Settings. Step checks are always typed.
+- **Nothing you have already done is locked or lost.** Words you introduced before this version stay on their schedules, and their lessons stay open. Only words you have not started yet come through steps.
+- **A new step sometimes waits**: when many reviews are due, when 15 words have not yet been recalled on a later day, after a few days away, or when the day's limit of new words is reached. The app says which and what to do. A lesson you open for class is never held.
+- **Meeting words in ayahs is part of every step**, by finding the word and by filling a gap. These ask about the written form, which is what the links between the Qur'an and your course actually establish. Questions about a word's meaning in an ayah count toward its schedule only where you have confirmed the link.
+
+**English beside the Arabic** needs one more thing from you. The app can show the Saheeh International translation beside an ayah and ask for the missing word in either language, but only for links you have confirmed in Owner tools → Translation, and only in a copy built to carry the translation. It is not in the hosted copy: the publisher's permission is not settled (see `quran/README.md`).
+
+**Not checked:** a physical iPhone; real days passing; the hosted site.
+
 ## 0.6.1 — 2026-10-10 — carrying on through a dropped connection, on the hosted app
 
 0.6.0 said that an app left open carries on if the connection drops. That was true on this Mac and not on the hosted app: there, once the connection was gone, tapping a tab or "Start today" did nothing. A session already on screen was not affected, and nothing was wrong while connected. The hosted build now fetches the tabs and the session screen ahead of time, as the local one always did.

@@ -205,7 +205,10 @@ function evaluate(step: StepState, vocabById: Map<string, VocabRow>, events: Eve
   const produced = which((e) => e.stage === 's3' && e.outcome === 'correct' && PRODUCED.has(e.format ?? ''));
   const inAyah = which((e) => e.stage === 's4');
   const mixed = which((e) => e.stage === 's5');
-  const checked = which((e) => (e.stage === 's6' || e.stage === 's6r') && recallAnswer(e) && e.outcome === 'correct');
+  // An answer the learner corrected by hand on the results page is kept as correct in the log, but it does not pass a
+  // check: the check is the one place where the app's own judgment has to stand. A wording that really is right can be
+  // added to the word's accepted answers, after which it passes by itself.
+  const checked = which((e) => (e.stage === 's6' || e.stage === 's6r') && recallAnswer(e) && e.outcome === 'correct' && !e.manualOverride);
 
   step.unmet = {
     s1: words.filter((w) => !(taught.has(w) && recognised.has(w))),

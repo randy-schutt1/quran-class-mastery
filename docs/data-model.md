@@ -69,3 +69,37 @@ In the database (schema `quran_mastery`, `supabase/migrations/`):
 | `plans` | `id` | the app's plan version as JSON |
 
 Functions the app calls: `claim`, `push_events`, `pull_events`, `push_plans`, `pull_plans`, `summary`.
+
+## The Path — 0.7.0 (2026-10-10)
+
+No new table and no database version change (still 3). No change in the sync database.
+
+**Answers (`events`) gained optional fields.** Older answers lack them and are read as before.
+
+| Field | Meaning |
+|---|---|
+| `format` | The exercise shown (`domain/formats.ts`). `taskType` stays one of the six kinds; several formats share one |
+| `unitId`, `stage` | The Path step (`lessonId#n`) and stage the answer belongs to. Checks across steps use `lessonId#check`, `partId#check`, `weekly#mix` |
+| `unitWords` | On the cards that introduce a step: the words of that step. This is what fixes a step's membership |
+| `rules` | 2 = saved under "one schedule-moving answer per card per study day" |
+| `practice` | A recall exercise that did not move the schedule because the day's answer had been used |
+| `sinceExposure` | Cards answered since this word's answer was last on screen in the session |
+| `runSize` | For a check: how many questions it had, so an unfinished sitting can be told from a finished one |
+| `mappingId`, `spelling` | The translation link a two-language card used; how close written Arabic was |
+
+**Session items** gained optional fields for the new exercises (`format`, `options`, `group`, `ask`, `stepDown`, `returnKind`, `practiceOnly`, `mappingId`, `missed`). Sessions stay on the device.
+
+**Settings** gained `pathDepth`, `arabicInput`, `recallInput`, `maxUnconfirmed`; missing keys are filled with defaults on launch.
+
+**`meta`** holds the owner's decisions about translation links under keys `mapping:<surah>:<ayah>:<word>:<entry>`. They are included in backups (`data.mappingReviews`).
+
+**Files**
+
+| File | In Git | In a build |
+|---|---|---|
+| `quran/translation/en-saheeh.json` (the verse translation, unchanged) | No | Only with `QCM_BUNDLE_TRANSLATION=1`, as `course/translation-en.json` |
+| `course/translation-links.json` (confirmed links: positions only) | Yes, once made | With the translation |
+| `quran/sources.json` | Yes | No |
+
+The Path itself is not stored. `domain/path.ts` `buildPath` reads it from the step-tagged answers and the schedules each time.
+

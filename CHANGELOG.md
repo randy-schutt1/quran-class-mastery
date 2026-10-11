@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.7.0 — 2026-10-10
+
+The Path is worked in steps, with thorough practice between each batch of new words. Built from `docs/path-audit-and-spec.md`. On the branch `path/units-and-stages`; not merged and not published.
+
+- **Steps and stages.** A lesson is split into steps of up to five words (fewer where the words are easily confused). Each step has six short stages: Meet, Recall, Arabic from meaning, In the Qur'an, Mixed practice, Step check. Passing the check opens the next step; a lesson opens when every step of the one before is ready. "Ready" means able to go on today. Holding the words over days is still shown separately.
+- **The Path is read from the answers.** No new table and no cloud change. It follows the answers to another device through sync, and survives a rebuild. Words introduced before steps existed stay as they are and lock nothing.
+- **New exercises:** choose the Arabic, word bank, "tap every one" for entries that share a spelling or a meaning, matching, find the word in an ayah, Arabic gap-fill, a look-alike drill, and, optionally, writing the Arabic from letter tiles or the keyboard (letters are checked; vowel marks never are).
+- **Earlier words are mixed in** to every stage from four pools: weak, due, recent and older.
+- **Practice no longer stretches schedules.** At most one schedule-moving answer per card per study day; later answers that day are saved as practice. A later miss still counts, once. "Easy" on the day a word is introduced is saved as Good. Rebuilding applies the same rule to answers saved under it and replays older answers exactly as before.
+- **One right answer.** Choices leave out any meaning the course lists for the target's spelling, and any word written like an entry that carries the target's meaning. Entries spelled the same are one card per session.
+- **A missed card returns with other cards in front of it**, first in an easier form, then as it was, then once more to confirm. Near the end of a session review cards are borrowed to keep the distance.
+- **Reviews follow how well a word is held:** typed recall first; then also met in an ayah or asked for from the meaning; at the milestone the ayah comes first and hints are no longer offered.
+- **When a word will not stick:** another look and a re-check after a missed check; after three runs the step goes forward with the word carried; a word missed again and again is flagged for another approach and no longer holds a step back.
+- **Checks across more than a step:** a lesson check on a later day (80% to pass; more than two waiting holds the next lesson), a larger part checkpoint drawn from every lesson, and a weekly mix.
+- **A new step waits** for due reviews, for words not yet recalled on a later day (15 by default), after an absence, and for the daily new-word limit, which now applies on the Path. A lesson opened for class is never held.
+- **Meaning-in-ayah questions on links nobody has confirmed are practice only** and no longer move a schedule.
+- **A verse translation, behind reviewed links.** `npm run translation:fetch` fetches QuranEnc's `english_saheeh` (the text known as Saheeh International), pinned by version and SHA-256. It stays out of Git and out of hosted builds; a build carries it only with `QCM_BUNDLE_TRANSLATION=1`. Owner tools → Translation proposes links where the course meaning stands in the verse; the owner confirms, marks other words or rejects. Confirmed links give gap-fills in both directions, with the verse shown unchanged and credited.
+- **Answers record more:** the exercise, the step and stage, whether it was practice, and how many cards had passed since the answer was on screen. All optional fields; the six task types are unchanged, so older copies, backups and the sync database read them as they are. Backups and sync now keep an answer whose kind of exercise a copy does not know.
+- **Honest summary and points:** an answer given right after reading a word is reported apart from recall and earns the repeat rate.
+- Settings: typed or self-graded recall, how Arabic is supplied, practice per step, and how many words may wait for a later-day recall.
+- Progress: first recall on a later day (words learned in steps beside words introduced earlier), and first-try accuracy per exercise.
+- The Tanzil credit now shows on every session card that shows an ayah.
+- Tests: 193 unit tests (was 150); browser specs rewritten for the new flow.
+
 ## 0.6.1 — 2026-10-10
 
 - Fixed, on the hosted site only: with the connection dropped, no tab and no session would open from a copy that was already open. Vercel builds with a deployment id, which stops the router fetching screens ahead of time when the export is served as plain files. `scripts/build-app.mjs` now builds without it, and fails the build if the export carries no build id. Found by `npm run e2e:hosted` right after 0.6.0 was published; local builds were never affected.

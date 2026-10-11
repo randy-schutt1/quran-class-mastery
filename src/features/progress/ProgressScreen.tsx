@@ -112,6 +112,27 @@ export function ProgressScreen() {
         {report.hinted > 0 ? <p className="mt-2 text-sm text-ink-soft">{report.hinted} answers used a hint and were saved as assisted.</p> : null}
       </Panel>
 
+      <Panel className="mt-3" aria-labelledby="p-first">
+        <h2 id="p-first" className="text-lg font-semibold">First recall on a later day</h2>
+        <p className="text-sm text-ink-soft">The first time each word was asked a day or more after it was introduced: was it recalled, with no hint? This is the plainest sign of whether the practice before it worked. One learner and small numbers, so read it as a trend, not a proof.</p>
+        <div className="mt-2 divide-y divide-line">
+          <RatioLine label="Words learned in Path steps" note="Met, recalled, asked for from the meaning and found in ayahs before the step check" r={report.firstLater.steps} />
+          <RatioLine label="Words introduced earlier" note="Read once and recalled once, before lessons were worked in steps" r={report.firstLater.earlier} />
+        </div>
+      </Panel>
+
+      {report.byExercise.length > 0 ? (
+        <Panel className="mt-3" aria-labelledby="p-exercise">
+          <h2 id="p-exercise" className="text-lg font-semibold">By exercise</h2>
+          <p className="text-sm text-ink-soft">First tries only. An exercise that is always right may be too easy; one that is often corrected by hand may be checking the wrong thing.</p>
+          <div className="mt-2 divide-y divide-line">
+            {report.byExercise.map((x) => (
+              <RatioLine key={x.format} label={x.label} r={x.r} />
+            ))}
+          </div>
+        </Panel>
+      ) : null}
+
       <Panel className="mt-3" aria-labelledby="p-coverage">
         <h2 id="p-coverage" className="text-lg font-semibold">Where your words are</h2>
         <div className="mt-3 grid grid-cols-3 gap-3">
