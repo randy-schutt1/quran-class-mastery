@@ -4,8 +4,10 @@ import { newId } from '@/lib/random';
 import { describeStorageError, getDb } from '@/storage/db';
 import { audit } from './logs';
 
-// Local reference library. Files are picked by the owner and stored only in
-// this browser. Nothing is uploaded anywhere.
+// The reference library, kept in this browser. A file gets here in one of
+// three ways: the owner picks it; on the owner's Mac the local launcher offers
+// it; or it arrives from the owner's private storage on a device that has the
+// sync code (services/private-files.ts). Nothing here uploads anything.
 
 export const LARGE_FILE_BYTES = 60 * 1024 * 1024;
 export const MAX_FILE_BYTES = 400 * 1024 * 1024;

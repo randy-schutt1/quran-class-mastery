@@ -72,6 +72,10 @@ export interface FakeCloud {
     put(path: string, data: Uint8Array): Promise<void>;
     /** Download a file with the given code in the request header. Null when the storage's rules show this caller no such file. */
     get(path: string, syncKey: string | null): Promise<Uint8Array | null>;
+    /** Record that a file is in the bucket without holding its bytes here (a large file served from disk by the caller). */
+    register(path: string): Promise<void>;
+    /** Whether the storage's rules show this caller the file at this path. */
+    visible(path: string, syncKey: string | null): Promise<boolean>;
     /** Tell the database what the bucket holds, as the upload script does last. */
     list(list: unknown): Promise<void>;
     /** Register the files-only code, as the project owner does once. */
@@ -146,8 +150,14 @@ export async function createFakeCloud(): Promise<FakeCloud> {
         await asOwner('insert into storage.objects (bucket_id, name) values ($1, $2) on conflict do nothing', [BUCKET, path]);
       },
       async get(path, syncKey) {
+        return (await this.visible(path, syncKey)) ? (stored.get(path) ?? null) : null;
+      },
+      async register(path) {
+        await asOwner('insert into storage.objects (bucket_id, name) values ($1, $2) on conflict do nothing', [BUCKET, path]);
+      },
+      async visible(path, syncKey) {
         const seen = await withRole(syncKey, async (tx) => (await tx.query('select 1 from storage.objects where bucket_id = $1 and name = $2', [BUCKET, path])).rows);
-        return seen.length > 0 ? (stored.get(path) ?? null) : null;
+        return seen.length > 0;
       },
       async list(list) {
         await asOwner(`insert into ${SCHEMA}.file_list (slot, body) values (1, $1) on conflict (slot) do update set body = excluded.body, updated_at = now()`, [JSON.stringify(list)]);

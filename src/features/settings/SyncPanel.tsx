@@ -149,8 +149,8 @@ export function SyncPanel() {
             </div>
             <div className="sm:col-span-2">
               <dt className="font-semibold">Your translation and course PDFs</dt>
-              <dd className="text-ink-soft" role="status">
-                {filesLine(files)}
+              <dd className="text-ink-soft">
+                <span role="status">{filesLine(files)}</span>
               </dd>
             </div>
           </dl>

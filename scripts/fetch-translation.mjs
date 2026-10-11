@@ -8,13 +8,15 @@
 // Source: QuranEnc.com, translation key `english_saheeh` (the text widely
 // known as Saheeh International). QuranEnc's terms allow its translations to
 // be downloaded and republished unchanged, with the publisher and QuranEnc
-// named and the version number stated. See quran/README.md for what is and is
-// not settled about permission.
+// named and the version number stated. The owner uses it for personal study
+// only; quran/README.md says what follows from that.
 //
 // The text is kept byte for byte as delivered. It is written to
 // quran/translation/en-saheeh.json, which Git ignores, and its SHA-256, version
-// and counts are written to quran/sources.json, which is tracked. Nothing is
-// built into the app unless a build is made with QCM_BUNDLE_TRANSLATION=1.
+// and counts are written to quran/sources.json, which is tracked. The text is
+// in no published build: it reaches the owner's devices from private storage
+// (npm run files:upload). QCM_BUNDLE_TRANSLATION=1 builds it into a copy for
+// this Mac only.
 //
 // One surah is one request and one small file on disk. A run that is stopped
 // loses nothing: the next run fetches only the surahs still missing.

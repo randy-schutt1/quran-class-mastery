@@ -434,7 +434,7 @@ test('owner tools: invalid pack is refused, edits are versioned, held-back words
   // Diagnostics run a real storage probe.
   await page.getByText('Diagnostics', { exact: true }).click();
   await expect(page.getByText(/Working: Wrote, read and removed a test record/)).toBeVisible();
-  await expect(page.getByText(/3 \(this build expects 3\)/)).toBeVisible();
+  await expect(page.getByText(/4 \(this build expects 4\)/)).toBeVisible();
   await shot(page, info.project.name, '20-admin-diagnostics');
   await page.getByText('Logs', { exact: true }).click();
   await expect(page.getByText('content.activate')).toHaveCount(2);
@@ -461,7 +461,7 @@ test('library: adds a PDF, refuses a corrupt one, and opens a source page link',
   await shot(page, info.project.name, '21-library');
   await page.getByRole('button', { name: 'Remove' }).click();
   await page.getByRole('dialog', { name: 'Remove this file?' }).getByRole('button', { name: 'Remove' }).click();
-  await expect(page.getByRole('heading', { name: 'Add your reference PDFs' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No PDFs here yet' })).toBeVisible();
 });
 
 test('weekly report prints real counts and exports safe CSV', async ({ page }, info) => {

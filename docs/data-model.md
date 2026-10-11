@@ -93,7 +93,7 @@ No new table and no database version change (still 3). No change in the sync dat
 
 **Formats added after the first cut of 0.7.0:** `notice` (above) and `cloze-en-ar-typed` (the English-to-Arabic gap written instead of chosen: task type `production`, scored). A recall asked in an ayah at the milestone is saved with task type `typed`, skill `recall` and `format: context-typed`, against the word's recall card. Session items also gained `cue` (a gap-fill that names the missing word) and `stepDown.bare` (a missed in-ayah card returns as the word on its own).
 
-**`meta`** holds the owner's decisions about translation links under keys `mapping:<surah>:<ayah>:<word>:<entry>`. They are included in backups (`data.mappingReviews`). A decision may carry `glossMatch`: `synonym` (other words, the same meaning) or `divergent` (a different wording: shown as a note, never asked). It is left out when the course's own meaning stands in the marked words.
+**`meta`** holds the owner's decisions about translation links under keys `mapping:<surah>:<ayah>:<word>:<entry>`. They are included in backups (`data.mappingReviews`) and, since 0.8.0, travel with sync: a decision taken back is kept as `{ id, status: 'cleared', reviewedAt }` so that the other devices take it back too (it is in no backup and no exercise), and `mappingSent:<id>` records the decision the cloud copy is known to hold. A decision may carry `glossMatch`: `synonym` (other words, the same meaning) or `divergent` (a different wording: shown as a note, never asked). It is left out when the course's own meaning stands in the marked words.
 
 **A "notice the wording" card** is saved with `taskType: 'teach'` and `format: 'notice'`: a card that was shown, never an answer. It introduces nothing and earns no stage.
 
@@ -101,13 +101,17 @@ No new table and no database version change (still 3). No change in the sync dat
 
 | File | In Git | In a build |
 |---|---|---|
-| `quran/translation/en-saheeh.json` (the verse translation, unchanged) | No | Only with `QCM_BUNDLE_TRANSLATION=1`, as `course/translation-en.json` |
-| `quran/wbw/word-by-word.txt` (an independent word-by-word English gloss, one line a word, fetched by `npm run wbw:fetch` as evidence for reviewing links) | No | Never as a file. Its glosses for the words that have proposals travel inside `course/translation-candidates.json`, which only a translation build carries |
+| `quran/translation/en-saheeh.json` (the verse translation, unchanged) | No | Never in a published build. Every build names it by checksum (`translationPinned` in `course/manifest.json`); a device fetches the text from the owner's private storage with the sync code. With `QCM_BUNDLE_TRANSLATION=1`, on this Mac only, as `course/translation-en.json` |
+| `quran/wbw/word-by-word.txt` (an independent word-by-word English gloss, one line a word, fetched by `npm run wbw:fetch` as evidence for reviewing links) | No | Never as a file, and its words never leave this Mac. The proposals in private storage keep only the places it points at. A `QCM_BUNDLE_TRANSLATION=1` build, on this Mac only, carries its glosses for the words that have proposals inside `course/translation-candidates.json` |
 | `quran/translation/tanzil-en-sahih.txt` (Tanzil's copy of the translation, fetched by `npm run translation:compare` only to count how the two differ) | No | Never |
 | `quran/translation/en-saheeh.previous.json` (the version a newer one replaced, kept so that links on unchanged verses can be carried over) | No | Never |
-| `work/translation-candidates.json` (proposed links for the whole course, positions only; made by `npm run translation:align`) | No | Only with `QCM_BUNDLE_TRANSLATION=1`, and only when made from the same course, ayah links and translation, as `course/translation-candidates.json` |
-| `course/translation-links.json` (confirmed links: positions only) | Yes, once made | With the translation |
+| `work/translation-candidates.json` (proposed links for the whole course, positions only; made by `npm run translation:align`) | No | Never in a published build. `npm run files:upload` puts it in private storage without the gloss's words; a device keeps it beside the translation. With `QCM_BUNDLE_TRANSLATION=1`, on this Mac only, as `course/translation-candidates.json` |
+| `course/translation-links.json` (confirmed links: positions only) | Yes, once made | In every build, when made for the translation the build names |
+| `private-materials/*.pdf` (the course's reference PDFs) | No | Never. `npm run files:upload` puts them in private storage in pieces of at most 40 MB; a device with the sync code fetches those up to 60 MB into the Library by itself and the larger one when asked |
+| `work/private-files/` (what `npm run files:prepare` lays out for upload, the list that describes it, and the record of what has been uploaded) | No | Never |
 | `quran/sources.json` | Yes | No |
+
+**`privateFiles`** (browser database version 4) holds what reached the device from private storage as text: `translation` and `translation-candidates`, each with the SHA-256 it was checked against. It is in no backup, is fetched again when missing, and is removed when the device is reset. `meta` keeps the storage's list (`files.manifest`) and the checksums of PDFs already taken from it once (`files.fetched`), so that a PDF the owner removed is not fetched again by itself.
 
 The Path itself is not stored. `domain/path.ts` `buildPath` reads it from the step-tagged answers and the schedules each time.
 

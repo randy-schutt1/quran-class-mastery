@@ -1,4 +1,5 @@
-import { expect, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { syntheticPackJson, type SyntheticOptions } from '../shared/synthetic-pack';
@@ -377,4 +378,61 @@ export async function smallTargets(page: Page): Promise<string[]> {
     }
     return out;
   });
+}
+
+/**
+ * How a screen stands on a phone: nothing wider than the screen, every control
+ * finger-sized, the automated accessibility checks passing, and Arabic marked
+ * as Arabic. Returns what is wrong, each line starting with `label`.
+ */
+export async function phoneProblems(page: Page, label: string): Promise<string[]> {
+  const problems: string[] = [];
+  await page.waitForTimeout(300);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  if (overflow > 1) problems.push(`${label}: ${overflow}px wider than the screen`);
+  for (const t of await smallTargets(page)) problems.push(`${label}: small target ${t}`);
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  for (const v of results.violations) problems.push(`${label}: ${v.id} (${v.impact}) x${v.nodes.length}: ${v.nodes[0].target.join(' ')}`);
+  const arabic = await page.locator('main .arabic').evaluateAll((els) => els.map((el) => [el.getAttribute('lang'), el.getAttribute('dir')].join('/')));
+  if (arabic.some((a) => a !== 'ar/rtl')) problems.push(`${label}: Arabic not marked lang="ar" dir="rtl"`);
+  return problems;
+}
+
+const HOSTED = !!process.env.E2E_BASE_URL;
+const STAND_IN = `http://localhost:${Number(process.env.E2E_CLOUD_PORT ?? 3047)}`;
+/** A files-only code for the stand-in storage. It is registered there by the test and means nothing anywhere else. */
+const STAND_IN_READER = `e2e-reader-${'r'.repeat(40)}`;
+
+/**
+ * Let the owner's own files (the verse translation, the course PDFs) reach this
+ * browser, with a code that can read them and do nothing else. Sync stays off,
+ * so nothing the test does is sent anywhere.
+ *
+ *   Against the live site: the files-only code in QCM_FILES_CODE (.env.local on the owner's Mac).
+ *   Against the local build: the stand-in storage, stocked from what `npm run files:prepare` laid out on this Mac.
+ *
+ * Call before the first page is opened. False when the files cannot be had here, with the reason.
+ */
+export async function ownFiles(context: BrowserContext, request: APIRequestContext): Promise<{ ok: true } | { ok: false; why: string }> {
+  if (HOSTED) {
+    const code = process.env.QCM_FILES_CODE;
+    if (!code) return { ok: false, why: 'QCM_FILES_CODE is not set. On the owner\u2019s Mac it is in .env.local (npm run files:reader).' };
+    await context.addInitScript((c) => {
+      (window as unknown as { __qcmFilesCode: string }).__qcmFilesCode = c;
+    }, code);
+    return { ok: true };
+  }
+  await request.post(`${STAND_IN}/__test/reset`);
+  const staged = (await (await request.post(`${STAND_IN}/__test/own-files`)).json()) as { staged: boolean };
+  if (!staged.staged) return { ok: false, why: 'The owner\u2019s files are not laid out on this machine (npm run files:prepare).' };
+  await request.post(`${STAND_IN}/__test/reader?code=${STAND_IN_READER}`);
+  await context.addInitScript(
+    ([url, code]) => {
+      const w = window as unknown as { __qcmCloud: { url: string; key: string }; __qcmFilesCode: string };
+      w.__qcmCloud = { url, key: 'test-publishable-key' };
+      w.__qcmFilesCode = code;
+    },
+    [STAND_IN, STAND_IN_READER],
+  );
+  return { ok: true };
 }

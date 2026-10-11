@@ -2,12 +2,16 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { mkdirSync } from 'node:fs';
-import { collectErrors, currentCard, finishSession, nextStage, rows, shot, smallTargets, type CurrentCard } from './helpers';
+import { collectErrors, currentCard, finishSession, nextStage, ownFiles, rows, shot, smallTargets, type CurrentCard } from './helpers';
 
 // The exercise screens that only the real course brings up: an entry listed
-// in parts, words that share a meaning, and, in a build that carries the verse
-// translation, a word recalled where it stands in an ayah and the note shown
-// where the translation words it differently. Each is checked as it stands on
+// in parts, words that share a meaning, and, once the verse translation is on
+// the device, a word recalled where it stands in an ayah and the note shown
+// where the translation words it differently. The translation is the owner's
+// for personal use: it reaches the test's browser from private storage, read
+// with a code that can read the owner's files and nothing else (helpers.ts,
+// ownFiles), or it is in the build itself when the build was made on the Mac
+// to carry it. Each is checked as it stands on
 // a phone-sized screen: it fits, its controls are finger-sized, the automated
 // accessibility checks pass, and Arabic is marked as Arabic.
 //
@@ -15,7 +19,7 @@ import { collectErrors, currentCard, finishSession, nextStage, rows, shot, small
 
 test.use({ builtInCourse: true });
 
-interface Manifest { counts?: { vocabulary: number }; translation?: { sha256: string } }
+interface Manifest { counts?: { vocabulary: number }; translation?: { sha256: string }; translationPinned?: { sha256: string } }
 async function manifest(baseURL: string | undefined): Promise<Manifest | null> {
   try {
     const res = await fetch(`${baseURL}/course/manifest.json`);
@@ -122,11 +126,25 @@ test('real course: words that share a meaning are asked for together, and the ca
   expect(errors).toEqual([]);
 });
 
-test('real course, in a build that carries the translation: a confirmed link is recalled in its ayah, a different wording is shown as a note, and both fit a phone', async ({ page, baseURL }) => {
-  test.skip(!(await manifest(baseURL))?.translation, 'This build does not carry the verse translation.');
-  test.setTimeout(150_000);
+test('real course, with the verse translation on the device: a confirmed link is recalled in its ayah, a different wording is shown as a note, and both fit a phone', async ({ page, context, request, baseURL }) => {
+  const built = await manifest(baseURL);
+  let from: 'the build' | 'private storage' | null = built?.translation ? 'the build' : null;
+  if (!from && built?.translationPinned) {
+    const files = await ownFiles(context, request);
+    if (files.ok) from = 'private storage';
+    // Against the live site this is the proof that the translation reaches a device and its exercises work. It is never skipped there.
+    else if (process.env.E2E_BASE_URL) throw new Error(`The translation test must run against the live site and cannot: ${files.why}`);
+    else test.skip(true, files.why);
+  }
+  test.skip(!from, 'This build names no verse translation.');
+  test.setTimeout(240_000);
   const errors = collectErrors(page);
   await firstLaunch(page);
+  if (from === 'private storage') {
+    await expect.poll(async () => (await rows(page, 'privateFiles')).length, { timeout: 90_000 }).toBe(2);
+    // Read with the files-only code: this device is not linked for sync, so nothing done here is sent anywhere.
+    expect((await rows<{ key: string }>(page, 'meta')).some((m) => m.key === 'sync.code')).toBe(false);
+  }
 
   // Owner tools: confirm the first proposals of the first lesson, and mark the first one whose wording differs.
   await page.goto('/admin/');

@@ -1,5 +1,28 @@
 # Release notes
 
+## 0.8.0 — 2026-10-11 — your translation and your PDFs on every device
+
+Not published yet. It needs three things from you first, in this order: the database change, the upload, and the merge (approval queue item 13).
+
+**What changes for you, once it is live**
+
+- **Paste your sync code on a device and your files arrive.** The English verse translation comes in a few seconds; the workbook and the two word lists come into the Library in about a minute. Nothing to add by hand. Source-page links on words and lessons then open the workbook at the page.
+- **Owner tools → Translation works on any of your devices.** It shows the proposed links and lets you confirm them. What you confirm, reject or take back on one device is there on the others the next time they sync.
+- **Two-language exercises and the "notice the wording" card appear in the Path** for a word once you have confirmed links for it, on every device that has your code.
+- **The scanned mushaf waits to be asked for.** It is 158 MB. It is listed in the Library with a Download button.
+- **The proposals no longer show what the word-by-word gloss says** on your other devices. They say that a second source agrees with a place, or mark where it points. On the Mac, a build made with `QCM_BUNDLE_TRANSLATION=1` still shows the gloss.
+
+**Where your files are, and who can get them**
+
+- They are in a private storage bucket in your Supabase project "Personal Projects". They are not in GitHub and not in the hosted app.
+- The storage hands a file only to a device that presents your sync code. Someone who has the app's address and not your code gets nothing: no file, and no list of what is there.
+- So **your sync code now opens your files as well as your study history.** Keep it private. If it ever gets out, `supabase/README.md` says how to cut it off.
+- A second code exists on this Mac for the automated tests. It can download the files and do nothing else.
+
+**What sync does not carry:** notes, favourites, settings, and PDFs you add to the Library yourself.
+
+**Not checked:** a physical iPhone. In particular, whether Safari on the phone draws a stored PDF inside the page or needs "Open in a new tab": the test browsers cannot show that.
+
 ## 0.7.1 — 2026-10-11 — the rest of the plan
 
 Published on 2026-10-11, on the owner's answer "Merge and publish" when asked. The hosted copy carries no verse translation and nothing of the word-by-word gloss.

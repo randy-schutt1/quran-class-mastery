@@ -91,21 +91,25 @@ The course's words are linked to every ayah of the Qur'an (50,608 of 77,433 word
 
 ## English beside the Arabic
 
-The app can show one verse translation (Saheeh International, from QuranEnc.com) beside an ayah and ask for the missing word in either language. It does this only for links the owner has confirmed in Owner tools → Translation, and only in a copy built to carry the translation:
+The app can show one verse translation (Saheeh International, from QuranEnc.com) beside an ayah and ask for the missing word in either language. It does this only for links the owner has confirmed in Owner tools → Translation, and only on a device the translation has reached.
+
+The owner may use the translation, and the course PDFs, for personal study only. So neither is in Git or in the hosted app, which anyone with the address can open. They are kept in a private storage bucket in the owner's database project and reach a device once it has the sync code: the translation for the exercises, the PDFs for the Library. Nobody without the code can fetch them.
 
 ```bash
 npm run translation:fetch          # downloads it, records its version and checksum
 npm run wbw:fetch                  # an independent word-by-word gloss, as evidence for the proposals (not tracked)
 npm run translation:align          # proposes links for the whole course (positions only, not tracked)
 npm run translation:compare        # counts how it differs from Tanzil's copy of the same translation
-QCM_BUNDLE_TRANSLATION=1 npm run build
+npm run files:prepare              # lays out what would go to private storage, and prints it; changes nothing elsewhere
+npm run files:upload               # uploads what the storage lacks (the owner's cloud project: only when the owner says so)
+npm run files:check                # reads everything back, and confirms nothing can be read without a code
 ```
 
-The translation is not in Git and not in the hosted copy, because the publisher's permission is not settled. `quran/README.md` says what is and is not known. Without it, every stage uses exercises that need no translation.
+The proposals go up without the words of the word-by-word gloss: only the places it points at. `quran/README.md` and `supabase/README.md` have the terms and the details. Until the translation is on a device, every stage uses exercises that need no translation. `QCM_BUNDLE_TRANSLATION=1 npm run build` builds the text into a copy for this Mac only; never publish that build.
 
 ## Sync between devices
 
-There is no account, email or password. On the first device: Settings → Sync → "Turn on sync on this device" makes a sync code. On each other device: paste it in the same place, once. Answers and study plans then stay the same everywhere, and each device rebuilds its schedules from the merged history. Notes, settings and library files do not sync. The code is the only key to the cloud copy, so keep it private. Details, checks and how to reset: [supabase/README.md](supabase/README.md).
+There is no account, email or password. On the first device: Settings → Sync → "Turn on sync on this device" makes a sync code. On each other device: paste it in the same place, once. Answers, study plans and decisions about translation links then stay the same everywhere, and each device rebuilds its schedules from the merged history. The same code brings the verse translation and the course PDFs from private storage. Notes, settings and PDFs added to the Library by hand do not sync. The code is the only key to the cloud copy and to those files, so keep it private. Details, checks and how to reset: [supabase/README.md](supabase/README.md).
 
 ## Privacy
 

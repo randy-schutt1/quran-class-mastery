@@ -463,3 +463,43 @@ That is the published guard doing what it was added for, as far as four copies t
 
 **State at the end of the goal.** Everything in `docs/path-audit-and-spec.md` is built, on `main`, and published as 0.7.1. Left for the owner, none of it build work: permission for the verse translation and for the word-by-word gloss (approval queue item 10, known issue L53); confirming translation links (item 11); the ten choices taken by default (item 9); a backup before studying; a look on the physical phone. This entry is one more push to `main`, with no change to the app.
 
+## 2026-10-11 09:35 to 10:50 America/New_York — 0.8.0: the owner's files on every device (branch files/private-reach)
+
+A new task, after the plan was finished. The owner: "I have personal-use permission for the material, not commercial", covering the verse translation and the course PDFs, and "I want both to stop being local: I want to use them on any device." Built on a branch. **Nothing in the cloud has been changed and nothing is published:** the migration is not applied, nothing is uploaded, and `vercel.json` on this branch tells the host not to build it.
+
+**Asked first, in one go, and answered**
+
+- How the files reach other devices: **private storage in the Supabase project, opened by the sync code**, not built into the hosted app. Put to the owner with what each exposes: the hosted app has no login, so anything built into it can be fetched by anyone who has the address; private storage hands a file only to a device with the code. A split (PDFs private, translation built in) was offered too.
+- The word-by-word gloss: **positions only, no gloss text.**
+- The 166 MB scanned mushaf, which no lesson or word links to (all 503 source-page links point at the workbook): **uploaded, fetched only when asked for.**
+
+**What was built**
+
+- `supabase/migrations/20261011120000_private_files.sql`: a private bucket `quran-mastery` with one read rule on `storage.objects` that names this bucket and asks `can_read_files()`; `link_decisions` (append-only, like review events); `file_list` (what the bucket holds); `file_reader` (room for one code that can read the files and nothing else). No existing table, function, rule or grant is touched.
+- The app asks the database what is there (`files()`), fetches what the device lacks, checks every file against its SHA-256, keeps the translation and its proposals in a new browser table (`privateFiles`, database version 4) and the PDFs in the Library. On a device with no code it asks for nothing.
+- Every build names the translation it accepts, by checksum (`translationPinned`); the text is in no published build. `QCM_BUNDLE_TRANSLATION=1` still builds it in for this Mac, is refused on a host, and `npm run scan:hosted` fails if a published copy has it.
+- Decisions about translation links travel with sync: newest stands, one taken back is taken back everywhere.
+- `scripts/private-files.mjs` (`npm run files:prepare | upload | check | reader`). `prepare` was run: 9 objects, 186.6 MB; 4,185 proposals with the gloss text removed from all of them, 3,192 keeping a place the gloss points at.
+- The notice under Owner tools → Translation is replaced by one that says, for each case, what brings the translation. The Library has a "Your course PDFs" section. Settings → Sync says what the code now opens.
+- CLAUDE.md, `quran/README.md`, `supabase/README.md`, known issues L26, L39, L40, L53 (and new L54 to L60), approval queue items 10, 11 and 13, the scan rules, the decision log, requirements FR30 to FR32.
+
+**Found on the way**
+
+- **Safari could not show a stored PDF at all.** In the browser tests' WebKit the Library's viewer logged "Refused to load blob:… because it does not appear in the frame-ancestors directive". A blob: address takes on its page's policy, and the app's header said no page may frame anything of it. The header is now `frame-ancestors 'self'`. The existing tests had not caught it because they looked only at the frame's address.
+- **That WebKit then dies on any PDF in a frame**, the real workbook on a bare page with no policy included (`page.goto: Target page, context or browser has been closed`). So the tests open the viewer only in Chromium, and what Safari on the phone does with a stored PDF is still not known (known issue L58).
+- A status role on a definition in Settings → Sync, which the accessibility check refuses. Found by the phone-size check on the new line there; fixed.
+- The live project, read only: one sync code is registered, 30 answers and 1 plan are in the cloud copy, and the project has no storage bucket and 0 bytes of storage in use.
+- Supabase's storage service passes the request's headers to row rules the way its REST API does (read in its public source, `pg-connection.ts`), and its endpoint accepts the `x-qcm-key` header from the live site's address (a preflight request to the real project). That the rule then lets the code through on the real service is **not yet seen**; `npm run files:check` shows it after the upload.
+
+**Checks, with their actual results**
+
+- Typecheck and lint clean. Unit tests: 275 passed (231 before). `npm run scan -- --git` clean.
+- Twelve deliberately weakened copies of the migration: eleven make the suite fail; the twelfth (taking the check out of `push_decisions`) is not a weakening, since the table's own rule still refuses. Nine deliberately broken copies of the device code (no checksum check, the large file fetched by itself, a removed PDF coming back, asking with no code, another version of the translation accepted, a taken-back decision simply deleted, an older decision replacing a newer one, decisions fetched under an open session, a database without decisions failing the whole sync): all nine fail it.
+- Browser suite on the final tree, in a scratch copy, desktop Chromium, phone Chromium and phone WebKit: 93 tests, 92 passed, 1 skipped (the keyboard test in WebKit, as before), 0 failed, 11.3 minutes. That includes the new `files.spec.ts` (invented PDFs through the stand-in storage: sync off, arriving, the large one on request, a source link opening the workbook, a second device, someone without the code) and `own-files.spec.ts` (the real course: the notice with sync off; two devices and the real translation through the stand-in, links confirmed on one and taken back on the other), each with the fit, finger-size and accessibility checks at phone size.
+- A copy built with `QCM_BUNDLE_TRANSLATION=1`: `exercises.spec.ts` 9 of 9 in the three configurations. The published-copy scan refuses that build (2 problems, exit 1), and the build refuses the flag on a host (exit 1).
+- The stand-in storage runs the real migration and hands a file over only when its rule shows the file to the caller. It is this project's approximation of Supabase's storage, not that service.
+
+**Not done:** the migration, the bucket, the files-only code's registration, the upload, the merge. Nothing ran against the live site or on a physical phone. `./out` and the copy on port 3036 were not touched. The stale test server on port 3140 was stopped.
+
+Next: the owner's yes for the database change and the upload (approval queue item 13), then `npm run files:check`, then the owner's word to merge, then `npm run scan:hosted` and `npm run e2e:hosted` with the translation and reference-PDF tests running, not skipped.
+

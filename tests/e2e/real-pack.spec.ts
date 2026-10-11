@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { count, currentCard, finishSession, nextStage, rows, shot } from './helpers';
+import { count, currentCard, finishSession, nextStage, ownFiles, rows, shot } from './helpers';
 
 // Walkthrough with the real course, which every build carries built in (it is
 // skipped for a copy made with build:public). This file holds counts only, no
@@ -169,28 +169,54 @@ test('real course: built in on first launch with true counts; study, path, words
   expect(errors).toEqual([]);
 });
 
-test('real course: reference PDFs are in the Library without being added by hand; source links open; works offline; full backup restores', async ({ page, context }, info) => {
-  test.skip(!!process.env.E2E_BASE_URL, 'The reference PDFs are offered only by the local launcher on the Mac that has them.');
-  test.setTimeout(240_000);
+test('real course: reference PDFs are in the Library without being added by hand, and source links from words and lessons open them', async ({ page, context, request }) => {
+  // On the Mac that has them they come from the local launcher. Anywhere else, and so against the live site, they
+  // come from the owner's private storage, read here with a code that can read the owner's files and nothing else.
+  const hosted = !!process.env.E2E_BASE_URL;
+  if (hosted) {
+    const files = await ownFiles(context, request);
+    // Against the live site this is the proof that the PDFs reach a device. It is never skipped there.
+    if (!files.ok) throw new Error(`The reference-PDF test must run against the live site and cannot: ${files.why}`);
+  }
+  test.setTimeout(hosted ? 480_000 : 240_000);
   await firstLaunch(page);
   await page.getByRole('button', { name: 'Skip and use the defaults' }).click();
   await expect(page.getByRole('button', { name: /Start today/ })).toBeVisible();
 
-  // The three course PDFs under 60 MB arrive in the background; the 158 MB one stays a one-tap add.
-  await expect.poll(() => count(page, 'libraryFiles'), { timeout: 90_000 }).toBe(3);
+  // The three course PDFs under 60 MB arrive in the background; the 158 MB one is fetched only when asked for.
+  await expect.poll(() => count(page, 'libraryFiles'), { timeout: hosted ? 360_000 : 90_000 }).toBe(3);
   const files = await rows<{ name: string; sha256: string; sourceId: string | null; size: number }>(page, 'libraryFiles');
   expect(files.find((f) => f.sourceId === 'workbook')).toMatchObject({ size: 3457814, sha256: '549c1cd1472c3525a7d5b10bb3143dd3a300d673f7d85cc13feb92d388eff00f' });
+  expect(files.map((f) => f.size).sort((a, b) => a - b)).toEqual([835777, 3457814, 23474248]);
   expect(files.some((f) => f.name === 'standard1-quran.pdf')).toBe(false);
+  if (hosted) expect((await rows<{ key: string }>(page, 'meta')).some((m) => m.key === 'sync.code')).toBe(false);
   await page.goto('/library/');
   await expect(page.getByRole('heading', { name: 'In your library (3)' })).toBeVisible();
-  await expect(page.getByRole('listitem').filter({ hasText: 'standard1-quran.pdf' }).getByRole('button', { name: 'Add' })).toBeVisible();
+  const scan = page.getByRole('listitem').filter({ hasText: 'standard1-quran.pdf' });
+  await expect(scan.getByRole('button', { name: hosted ? 'Download' : 'Add' })).toBeVisible();
+  if (hosted) await expect(scan).toContainText('Fetched only when you ask');
 
   // A word's source link opens the workbook at its PDF page.
   const first = (await rows<{ id: string; courseOrder: number; sourceRef: { pdfPage: number } }>(page, 'vocab')).sort((a, b) => a.courseOrder - b.courseOrder)[0];
   await page.goto(`/word/?id=${first.id}`);
   await page.getByRole('link', { name: new RegExp(`PDF page ${first.sourceRef.pdfPage}`) }).click();
   await expect(page).toHaveURL(/\/library\/\?source=workbook&page=19/);
+  await expect(page.getByRole('region', { name: 'Viewing how-to-understand-85-of-quran-bookmarks.pdf' })).toBeVisible();
   await expect(page.locator('iframe')).toHaveAttribute('src', /^blob:.*#page=19$/);
+
+  // A lesson's source link opens it too, at the lesson's page.
+  await page.goto('/path/');
+  await page.getByRole('link', { name: /Read it in the Library \(PDF page 63, printed page 51\)/ }).click();
+  await expect(page).toHaveURL(/\/library\/\?source=workbook&page=63/);
+  await expect(page.locator('iframe')).toHaveAttribute('src', /^blob:.*#page=63$/);
+});
+
+test('real course: works offline; full backup restores', async ({ page, context }, info) => {
+  test.skip(!!process.env.E2E_BASE_URL, 'Written for the local build and not tried against the live site.');
+  test.setTimeout(240_000);
+  await firstLaunch(page);
+  await page.getByRole('button', { name: 'Skip and use the defaults' }).click();
+  await expect(page.getByRole('button', { name: /Start today/ })).toBeVisible();
 
   // The connection drops while the app is open, with the real course.
   await page.goto('/');

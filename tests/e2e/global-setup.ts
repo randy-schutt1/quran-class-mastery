@@ -1,19 +1,31 @@
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { join } from 'node:path';
 import { CloudCallError, createFakeCloud, type FakeCloud } from '../shared/fake-cloud';
 
-// A stand-in for the sync database's API, for browser tests only. It answers
-// the same requests the app sends to Supabase (POST /rest/v1/rpc/<function>)
-// by running the real migration on an in-process Postgres. The translation
-// from HTTP to SQL here is this project's own approximation of that API, so
-// these tests show the app and the database rules working together; they do
-// not show Supabase's API itself.
+// A stand-in for the sync database's API and its file storage, for browser
+// tests only. It answers the same requests the app sends to Supabase:
 //
-// Extra routes for the tests: POST /__test/reset starts a fresh database,
-// GET /__test/events returns how many events it holds, and POST
-// /__test/outage?on=1 (or on=0) makes the API drop every connection, the way
-// a lost network does.
+//   POST /rest/v1/rpc/<function>                             by running the real migration on an in-process Postgres
+//   GET  /storage/v1/object/authenticated/quran-mastery/…    by handing a file over only when the bucket's rule, from
+//                                                            that same migration, shows it to the caller
+//
+// The translation from HTTP to SQL here is this project's own approximation of
+// those services, so these tests show the app and the database rules working
+// together; they do not show Supabase's API or its storage service themselves.
+//
+// Extra routes for the tests:
+//   POST /__test/reset            a fresh database and an empty bucket
+//   GET  /__test/events           how many events and link decisions the database holds
+//   POST /__test/outage?on=1|0    make the API and the storage drop every connection, the way a lost network does
+//   POST /__test/files            put invented files in the bucket: { list, objects: { path: base64 } }
+//   POST /__test/own-files        put the owner's real files there, from what `npm run files:prepare` laid out on
+//                                 this Mac (work/private-files/); answers { staged: false } where that is absent
+//   POST /__test/reader?code=…    register a files-only code, as the project owner does once
 
 export const CLOUD_PORT = Number(process.env.E2E_CLOUD_PORT ?? 3047);
+const BUCKET = 'quran-mastery';
+const STAGED = join(process.cwd(), 'work', 'private-files');
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -33,6 +45,8 @@ async function readBody(req: IncomingMessage): Promise<string> {
 export default async function globalSetup(): Promise<() => Promise<void>> {
   let cloud: FakeCloud = await createFakeCloud();
   let outage = false;
+  // Files too large to hold in memory are served from where they were staged.
+  let onDisk = new Map<string, string>();
   const server: Server = createServer((req, res) => {
     const send = (status: number, body: unknown) => {
       res.writeHead(status, { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -40,27 +54,69 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     };
     void (async () => {
       try {
-        const path = (req.url ?? '').split('?')[0];
+        const url = new URL(req.url ?? '/', 'http://localhost');
+        const path = url.pathname;
         if (path === '/__test/outage' && req.method === 'POST') {
-          outage = (req.url ?? '').includes('on=1');
+          outage = url.searchParams.get('on') === '1';
           return send(200, { outage });
         }
-        if (outage && path.startsWith('/rest/')) return void req.socket.destroy();
+        if (outage && (path.startsWith('/rest/') || path.startsWith('/storage/'))) return void req.socket.destroy();
         if (req.method === 'OPTIONS') return send(200, {});
         if (path === '/__test/reset' && req.method === 'POST') {
           await cloud.close();
           cloud = await createFakeCloud();
+          onDisk = new Map();
           outage = false;
           return send(200, { ok: true });
         }
         if (path === '/__test/events') {
-          const [row] = await cloud.admin<{ n: number }>('select count(*)::int as n from quran_mastery.review_events');
+          const [row] = await cloud.admin<{ n: number; decisions: number }>('select (select count(*)::int from quran_mastery.review_events) as n, (select count(*)::int from quran_mastery.link_decisions) as decisions');
           return send(200, row);
+        }
+        if (path === '/__test/files' && req.method === 'POST') {
+          const body = JSON.parse(await readBody(req)) as { list: unknown; objects: Record<string, string> };
+          for (const [name, base64] of Object.entries(body.objects)) await cloud.files.put(name, new Uint8Array(Buffer.from(base64, 'base64')));
+          await cloud.files.list(body.list);
+          return send(200, { ok: true, objects: Object.keys(body.objects).length });
+        }
+        if (path === '/__test/own-files' && req.method === 'POST') {
+          const listFile = join(STAGED, 'list.json');
+          if (!existsSync(listFile)) return send(200, { staged: false });
+          const list = JSON.parse(readFileSync(listFile, 'utf8')) as { translation: { path: string } | null; candidates: { path: string } | null; pdfs: { parts: { path: string }[] }[] };
+          const paths = [list.translation?.path, list.candidates?.path, ...list.pdfs.flatMap((p) => p.parts.map((part) => part.path))].filter((p): p is string => !!p);
+          if (!paths.every((p) => existsSync(join(STAGED, 'objects', p)))) return send(200, { staged: false });
+          for (const p of paths) {
+            onDisk.set(p, join(STAGED, 'objects', p));
+            await cloud.files.register(p);
+          }
+          await cloud.files.list(list);
+          return send(200, { staged: true, list });
+        }
+        if (path === '/__test/reader' && req.method === 'POST') {
+          await cloud.files.reader(url.searchParams.get('code') ?? '');
+          return send(200, { ok: true });
+        }
+        const key = typeof req.headers['x-qcm-key'] === 'string' ? req.headers['x-qcm-key'] : null;
+        const object = new RegExp(`^/storage/v1/object/authenticated/${BUCKET}/(.+)$`).exec(path);
+        if (object && req.method === 'GET') {
+          // What the storage service answers for a file that is not there and for one the caller may not read.
+          const notFound = () => send(400, { statusCode: '404', error: 'not_found', message: 'Object not found' });
+          if (!req.headers.apikey) return send(400, { statusCode: '401', error: 'Unauthorized', message: 'No API key' });
+          const name = decodeURIComponent(object[1]);
+          const file = onDisk.get(name);
+          if (file) {
+            if (!(await cloud.files.visible(name, key))) return notFound();
+            res.writeHead(200, { ...CORS, 'Content-Type': 'application/octet-stream', 'Content-Length': statSync(file).size, 'Cache-Control': 'no-store' });
+            return void createReadStream(file).pipe(res);
+          }
+          const data = await cloud.files.get(name, key);
+          if (!data) return notFound();
+          res.writeHead(200, { ...CORS, 'Content-Type': 'application/octet-stream', 'Content-Length': data.byteLength, 'Cache-Control': 'no-store' });
+          return void res.end(Buffer.from(data));
         }
         const rpc = /^\/rest\/v1\/rpc\/([a-z_]+)$/.exec(path);
         if (!rpc || req.method !== 'POST') return send(404, { code: 'PGRST125', message: 'Not found' });
         if (!req.headers.apikey || req.headers['content-profile'] !== 'quran_mastery') return send(401, { code: 'PGRST301', message: 'No API key or schema' });
-        const key = typeof req.headers['x-qcm-key'] === 'string' ? req.headers['x-qcm-key'] : null;
         const args = JSON.parse((await readBody(req)) || '{}') as Record<string, unknown>;
         return send(200, await cloud.call(rpc[1], args, key));
       } catch (error) {

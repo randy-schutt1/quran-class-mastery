@@ -1,6 +1,6 @@
-# Sync database
+# Sync database and private files
 
-Optional sync of progress between the owner's devices. There is no account: a device holds a long random **sync code**, and the database accepts exactly one code.
+Optional sync of progress between the owner's devices, and, since 0.8.0, the owner's own files on every device. There is no account: a device holds a long random **sync code**, and the database accepts exactly one code for the study history.
 
 ## State on 2026-10-10: live
 
@@ -11,8 +11,20 @@ Optional sync of progress between the owner's devices. There is no account: a de
 | `quran_mastery` exposed through the API | **Done**, see "How this project lists exposed schemas" below |
 | Builds know the database address | **Done**: `.env.local` on this Mac (ignored by Git) and two production variables in the Vercel project. Both values are public ones |
 | The single sync-code slot | Empty until the owner turns sync on in Settings on the first device |
+| `migrations/20261011120000_private_files.sql` (link decisions, the private bucket and its rule, the list of files, the files-only code slot) | See "State of the private files" below |
 
 Nothing else in the project was changed: no auth setting, no other schema, no other app's exposure.
+
+## State of the private files (0.8.0)
+
+| Piece | State |
+|---|---|
+| The migration | **Not applied.** Written and tested against an in-process Postgres; waiting for the owner's yes |
+| The bucket `quran-mastery` | Does not exist until the migration is applied |
+| The files-only code for the browser tests | Not made. `npm run files:reader` makes it on this Mac and prints the statement that registers it |
+| The files | Not uploaded. `npm run files:prepare` lays them out in `work/private-files/` and prints what would go: 9 objects, 186.6 MB |
+
+Update this table when each is done, with the date and what `npm run files:check` printed.
 
 ## How access works
 
@@ -25,7 +37,22 @@ Nothing else in the project was changed: no auth setting, no other schema, no ot
 
 ## What is stored
 
-Review events and plan versions, as the app's own JSON records. What the learner typed is removed before upload. No course text, notes, favourites, settings or library files.
+Review events and plan versions, as the app's own JSON records. What the learner typed is removed before upload. No course text, notes, favourites or settings.
+
+Since 0.8.0 also:
+
+- **Decisions about translation links** (`quran_mastery.link_decisions`): which word of which ayah, which positions in the verse, confirmed, rejected or taken back, and when. Ids and numbers only; none of the translation's words. Append-only like review events: nothing is changed or deleted through the API, and for one link each device keeps the newest decision.
+- **The owner's own files**, in the private storage bucket `quran-mastery`: the English verse translation exactly as fetched from QuranEnc.com; the proposals for reviewing links, as positions only and without the words of the word-by-word gloss; and the course's reference PDFs, each in pieces of at most 40 MB (the smallest per-file limit a storage plan sets is 50 MB). These are for the owner's personal use.
+- **The list of those files** (`quran_mastery.file_list`, one row): paths, sizes and SHA-256 checksums. The app asks for it first and downloads only what is listed and it lacks, so it never asks for a file that is not there.
+
+## How the private files are protected
+
+- The bucket is private: there is no public address for anything in it.
+- One rule on `storage.objects` lets the API's anonymous role read a file when the file is in this bucket **and** `quran_mastery.can_read_files()` is true for the caller. That function is true for the sync code, sent in the `x-qcm-key` header as for everything else, and for the files-only code below. The rule names this bucket, so it changes nothing for any other app's bucket. The storage service passes the request's headers to the database the same way the REST API does (`set_config('request.headers', …)` in its source), which is what lets one code open both.
+- There is no rule for adding, changing or removing files, the list or either code through the API. Files and the list are written from this Mac with the project owner's own login (`npm run files:upload`).
+- `quran_mastery.file_reader` has room for one more code, **which can read the files and nothing else**: not the history, not the plans, not the decisions, and it cannot claim the sync slot. It exists so that the browser tests that check the live site never hold the code that guards the study history, which is append-only: a test with the sync code could add to it for good. Only the project owner can register it; only its SHA-256 is stored. It lives in `.env.local` on this Mac as `QCM_FILES_CODE` and is not a public value.
+- Every file is checked against its checksum on the device before it is kept.
+- **What this does not protect against:** anyone who has the sync code (or the files-only code) can download the files. Keep both private. See "Resetting".
 
 ## How it was checked
 
@@ -37,6 +64,33 @@ Review events and plan versions, as the app's own JSON records. What the learner
 - On the real database, after applying: 15 access checks as the API's anonymous role inside one statement that rolls itself back (no code, the registered code, a second code). All as intended; 0 rows left in all three tables.
 - Through the real API with the project's public key: `summary` with no code answers `owner: false` with zero counts; an unregistered code reads nothing and its upload is refused with code 42501, which is the answer the app expects; every schema the project already exposed still answers.
 - End to end on the hosted app: see `log.md`, 2026-10-10, for what was run and the result.
+
+## Putting the private files in place
+
+Each step that changes the cloud project is the owner's to approve at the time.
+
+```bash
+npm test                                                   # schema, sync and private-files tests must pass
+npm run files:prepare                                      # lays the files out in work/private-files/ and prints them; changes nothing in the cloud
+
+# 1. The migration (once). Same way as the sync migration: one transaction, then record it.
+{ echo 'begin;'; cat supabase/migrations/20261011120000_private_files.sql; echo 'commit;'; } > /tmp/apply.sql
+supabase db query --linked -f /tmp/apply.sql
+supabase migration repair --status applied 20261011120000 --linked
+
+# 2. The files-only code for the tests (once). Makes it in .env.local and prints one insert statement to run.
+npm run files:reader
+
+# 3. The files. Can be stopped and run again; the database is told what is there only after every piece is up.
+npm run files:upload
+
+# 4. Read everything back through the public API, and confirm nothing is readable without a code.
+npm run files:check
+```
+
+`npm run files:upload` uses `supabase storage cp` with the project owner's login for the files and one `insert … on conflict` into `quran_mastery.file_list` for the list. It never deletes anything. Every path is named for the SHA-256 of what is at it, so a changed file goes up beside the old one; old objects can be removed by hand in the dashboard (Storage → `quran-mastery`) once no build names them.
+
+To upload a newer translation: `npm run translation:fetch`, `npm run translation:align`, `npm run files:upload`, then publish the build that names the new version.
 
 ## How this project lists exposed schemas
 
@@ -61,4 +115,7 @@ Then `quran_mastery` was appended to the exposed schemas (previous section), the
 ## Resetting
 
 - Lost the code on every device, or want to start over: as the project owner run `delete from quran_mastery.owner_key;` (and, to clear the history too, `truncate quran_mastery.review_events, quran_mastery.plans;`). The next device to turn sync on registers a new code.
-- Remove everything this app added: `drop schema quran_mastery cascade;` and delete the two versions from the migration history. No other app refers to it.
+- Stop the tests' files-only code from working: `delete from quran_mastery.file_reader;`. To replace it, delete `QCM_FILES_CODE` from `.env.local`, run `npm run files:reader` and run the statement it prints.
+- Someone has the sync code who should not: `delete from quran_mastery.owner_key;` stops it opening the files and the history at once. The next device to turn sync on registers a new code; paste it on the others.
+- Remove the files: in the dashboard, Storage → `quran-mastery` → delete the objects, then `delete from quran_mastery.file_list;`. Devices keep what they already downloaded until they are reset.
+- Remove everything this app added: `drop policy quran_mastery_files_read on storage.objects;`, empty and delete the bucket `quran-mastery` in the dashboard, then `drop schema quran_mastery cascade;` and delete the three versions from the migration history. No other app refers to any of it.

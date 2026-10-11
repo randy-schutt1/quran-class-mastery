@@ -28,11 +28,13 @@ next-env.d.ts
 /public/sw.js
 /public/course/
 
-# The English verse translation. Fetched by scripts/fetch-translation.mjs and
-# kept out of Git until the publisher's permission is settled (quran/README.md).
+# The English verse translation. Fetched by scripts/fetch-translation.mjs. The
+# owner may use it for personal study only: it is never committed, and reaches
+# the owner's devices from private storage (quran/README.md).
 /quran/translation/*.json
 /quran/translation/*.txt
-# An independent word-by-word gloss, fetched by scripts/fetch-wbw.mjs as evidence for reviewing links. Never tracked.
+# An independent word-by-word gloss, fetched by scripts/fetch-wbw.mjs as evidence for reviewing links. Never tracked,
+# and its words never leave this Mac.
 /quran/wbw/
 /quran/translation/.partial/
 

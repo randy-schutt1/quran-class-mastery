@@ -200,7 +200,7 @@ test.describe('first launch and study', () => {
     await expect(page.getByRole('button', { name: 'Good', exact: true })).toHaveCount(0);
   });
 
-  test('a reference PDF is stored in this browser, survives a reload and opens', async ({ page }, info) => {
+  test('a reference PDF is stored in this browser, survives a reload and opens', async ({ page, browserName }, info) => {
     const { mkdirSync, writeFileSync } = await import('node:fs');
     const { join } = await import('node:path');
     mkdirSync(info.outputDir, { recursive: true });
@@ -212,8 +212,14 @@ test.describe('first launch and study', () => {
     await expect(page.getByText(/Added .synthetic\.pdf./)).toBeVisible();
     await page.reload();
     await expect(page.getByRole('heading', { name: 'In your library (1)' })).toBeVisible();
-    await page.getByRole('button', { name: 'Open' }).click();
-    await expect(page.locator('iframe')).toHaveAttribute('src', /^blob:.*#page=1$/);
+    // The WebKit these tests drive cannot draw a PDF: its page dies on any PDF in a frame, on any site (Safari itself
+    // has a PDF viewer). Until 0.8.0 the app's own security header made WebKit refuse the frame, so nothing was drawn
+    // and this step passed there without showing anything. The viewer is opened in the Chromium runs.
+    if (browserName !== 'webkit') {
+      await page.getByRole('button', { name: 'Open' }).click();
+      await expect(page.getByRole('region', { name: 'Viewing synthetic.pdf' })).toBeVisible();
+      await expect(page.locator('iframe')).toHaveAttribute('src', /^blob:.*#page=1$/);
+    }
     // Stored as a Blob where the browser allows it, otherwise as raw bytes.
     const stored = await page.evaluate(
       () =>
