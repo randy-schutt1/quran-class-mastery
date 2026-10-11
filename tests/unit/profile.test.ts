@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { SessionItem, SessionRow } from '@/domain/types';
 import { hashOfKey, keyFromPassphrase, passphraseProblem, tidyPassphrase } from '@/lib/passphrase';
 import { exportBackup, inspectBackup, resetData, restoreBackup } from '@/services/backup';
-import { completeOnboarding } from '@/services/bootstrap';
+import { completeOnboarding, defaultProfile } from '@/services/bootstrap';
 import { CloudError, setCloudTransportForTest, type CloudTransport } from '@/services/cloud';
 import { markMilestonesSeen, refreshMilestones, saveAnnotation, saveProfile, saveSettings, unlockLesson } from '@/services/plans';
 import { localDocs, unsentDocs } from '@/services/profile-docs';
@@ -414,6 +414,36 @@ describe('the rest of the profile travels too', () => {
       cloud = first;
       await other.close();
     }
+  });
+
+  it('a new device that opens the profile before the device with the real choices has sent them does not put its defaults in their place', async () => {
+    // The Mac has been in use under an older copy of the app, and its first sync with this one has not sent its
+    // choices yet (as when a study session is open on it). It sets the passphrase all the same.
+    await mac.profile.put({ ...(await profileOf(mac)), readingComfort: 'new', enabledSkills: ['recall', 'produce'] });
+    await mac.settings.put({ ...(await settingsOf(mac)), batchSize: 3 });
+    switchTo(mac);
+    missing = PROFILE_FUNCTIONS.filter((fn) => fn !== 'set_passphrase' && fn !== 'profile_state');
+    await turnOnSync(at('2026-10-05'));
+    await setPassphrase(PHRASE);
+    missing = [];
+    expect(await cloudDocs()).toEqual([]);
+
+    // A phone that has never been used: the first screen's "Open my profile", then straight in with the defaults.
+    const { db: fresh } = await freshDb({ lessons: 2, wordsPerLesson: 5, profile: defaultProfile(at('2026-10-05')) });
+    switchTo(fresh);
+    await openProfile(PHRASE, at('2026-10-05', '13:00:00'));
+    await completeOnboarding(null, at('2026-10-05', '13:00:05'));
+    await sync(fresh, at('2026-10-05', '13:00:10'));
+    expect(await cloudDocs()).toEqual([]);
+
+    // The Mac sends its choices when it next syncs, and the phone takes them.
+    await sync(mac, at('2026-10-05', '14:00:00'));
+    expect(await profileOf(mac)).toMatchObject({ readingComfort: 'new', enabledSkills: ['recall', 'produce'] });
+    expect(await cloudDoc('profile')).toMatchObject({ readingComfort: 'new' });
+    await sync(fresh, at('2026-10-05', '14:05:00'));
+    expect(await profileOf(fresh)).toMatchObject({ readingComfort: 'new', enabledSkills: ['recall', 'produce'] });
+    expect(await settingsOf(fresh)).toMatchObject({ batchSize: 3 });
+    expect((await profileOf(fresh)).onboardedAt).toBe(at('2026-10-05', '13:00:05').toISOString());
   });
 
   it('wait while a study session is open, like answers from other devices', async () => {

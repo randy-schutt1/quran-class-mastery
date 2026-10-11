@@ -1,6 +1,7 @@
 import { DEFAULT_SETTINGS, PROFILE_SETTINGS, type AnnotationRow, type MilestoneRow, type ProfileRow, type ReadingComfort, type SettingsRow, type Skill } from '@/domain/types';
 import { isValidTimeZone } from '@/lib/time';
 import { getDb } from '@/storage/db';
+import { defaultProfile } from './bootstrap';
 import { clampSettings } from './plans';
 
 // The rest of the owner's own data, as it travels with the profile.
@@ -89,18 +90,26 @@ export async function forgetDocsSent(): Promise<void> {
   await db.meta.bulkDelete(await db.meta.where('key').startsWith(SENT_PREFIX).primaryKeys());
 }
 
+/** Whether these set-up choices are anything other than what a device starts with. */
+function choicesWereMade(profile: ProfileRow): boolean {
+  const start = defaultProfile(new Date());
+  return profile.readingComfort !== start.readingComfort || profile.timezone !== start.timezone || [...profile.enabledSkills].sort().join() !== [...start.enabledSkills].sort().join();
+}
+
 /**
  * Settings and set-up choices made before versions were kept have no version
  * time. Where the profile holds nothing for them, give them an old one so that
  * they are sent, and so that any change made since on another device stands.
- * Settings still at their defaults are left alone: there is nothing to send.
+ * Settings and choices still at their defaults are left alone. They are not a
+ * version of anything, and sent from a new device they would reach the profile
+ * first and then replace real choices on a device that had not synced yet.
  */
 export async function stampUnversioned(): Promise<void> {
   const db = getDb();
   await db.transaction('rw', db.settings, db.profile, db.meta, async () => {
     const [settings, profile, sent] = await Promise.all([db.settings.get('local'), db.profile.get('local'), sentVersions()]);
     if (!profile?.onboardedAt) return;
-    if (!profile.updatedAt && !sent.has('profile')) await db.profile.put({ ...profile, updatedAt: profile.onboardedAt });
+    if (!profile.updatedAt && !sent.has('profile') && choicesWereMade(profile)) await db.profile.put({ ...profile, updatedAt: profile.onboardedAt });
     if (settings && !settings.updatedAt && !sent.has('settings') && PROFILE_SETTINGS.some((k) => settings[k] !== DEFAULT_SETTINGS[k])) await db.settings.put({ ...settings, updatedAt: profile.onboardedAt });
   });
 }
