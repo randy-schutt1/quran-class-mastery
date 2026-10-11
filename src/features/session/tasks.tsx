@@ -493,7 +493,7 @@ export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
         <>
           <div className="rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
             <AyahText example={example} segmentIndex={item.segmentIndex ?? null} />
-            <AyahSource example={example} />
+            <AyahSource example={example} confirmed={!!mapping} />
           </div>
           {mapping && data.translation && item.exampleId ? (
             <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-3">

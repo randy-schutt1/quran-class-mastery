@@ -142,6 +142,8 @@ Controls marked "manual" have no dedicated browser assertion. Their handlers cal
 | Session: typed or self-graded card for a word already recalled on a later day | "I am stuck" | Shows the hint button. Absent for a word still being learned (the hint is one tap away) and for a word at its milestone (no hints) |
 | Session: self-graded card | "Missed it", "Hard", "Good", and "Easy" from the day after a word is introduced | "Easy" is not drawn on the introduction day or right after the answer was shown |
 | Session: English to Arabic, written | Letter tiles or the text box, "Undo", "Clear", "Check", "Try once more", "I don't know, show me", "Continue" | As "write the Arabic", against the word as it stands in the ayah; the word as listed is accepted too |
+| Owner tools → Translation, a proposal where the course meaning is not in the verse but a word of the word-by-word gloss is | "Same meaning, other words", "A different wording here", "Mark other words", "Reject"; numbered buttons when the gloss's words stand in more than one place | Saves the decision for the place marked, with that judgement; or opens word marking; or rejects |
+| Lesson → Steps, the day after a check under 60% | "Start" on Meet, Recall and Arabic from meaning, each marked "Open again after the check" | Starts that stage for the missed words only. The re-check is locked until all three are done |
 | Settings → Study | "Pass mark for checks" (70%, 80%, 90%) | Saved at once; applies the next time a check is read |
 | Settings → Study | "How you give a meaning", "How you give the Arabic", "Practice in each Path step", "Words waiting for a later-day recall" | Saved at once; apply to the next session built |
 

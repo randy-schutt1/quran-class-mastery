@@ -1,6 +1,6 @@
 {
   "name": "quran-class-mastery",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "private": true,
   "description": "Private, local-first Quran vocabulary study companion.",
   "scripts": {

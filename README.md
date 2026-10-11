@@ -95,6 +95,7 @@ The app can show one verse translation (Saheeh International, from QuranEnc.com)
 
 ```bash
 npm run translation:fetch          # downloads it, records its version and checksum
+npm run wbw:fetch                  # an independent word-by-word gloss, as evidence for the proposals (not tracked)
 npm run translation:align          # proposes links for the whole course (positions only, not tracked)
 npm run translation:compare        # counts how it differs from Tanzil's copy of the same translation
 QCM_BUNDLE_TRANSLATION=1 npm run build

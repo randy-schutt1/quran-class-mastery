@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.1 — 2026-10-11
+
+The last four details of the plan in `docs/path-audit-and-spec.md`, and two faults found while finishing them. On the branch `path/plan-remainder`; not merged and not published.
+
+- **An independent word-by-word gloss supports proposed links** (plan 6.6, step 4). `npm run wbw:fetch` fetches the Quranic Arabic Corpus's word-by-word English, pinned to one commit, one gloss for each of the 77,429 words the grammar file counts. It is never tracked and never an answer. `npm run translation:align` now says, for each proposal, whether a word of that gloss stands where the course meaning was found (2,125 of 2,554), and, where the course meaning is not in the verse, where a word of the gloss stands (1,067 of 1,631). The review screen shows the gloss, offers the agreed place first, and offers the suggested place for the reviewer to judge as "same meaning" or "a different wording".
+- **Every entry the course lists in more than one word is built from word tiles** in the word bank: all 66 usable ones, where 41 were before. The frame is the entry as the course writes it (a slash between alternatives, brackets round a second form, an arrow, a gap) with its words left out.
+- **After a check under 60%, the first three stages open again for the missed words from the next study day** (Meet, Recall, Arabic from meaning), and the re-check waits for them. On the day itself the short look is still there.
+- **At its milestone a word is recalled in an ayah wherever a person has reviewed the link:** a confirmed link into the translation, or an ayah whose link to the entry the owner has approved. A miss brings the word back on its own. A word with no reviewed link is met in an ayah first and then recalled on its own, because nothing unreviewed is ever scored.
+- Fixed: that recall "in the ayah" was not drawing the ayah or the verse (the card showed the bare word). Found by reading the card's code; now checked in the browser.
+- **Before loading itself again for a newer build, an open copy checks that the page the server sends is a different build** from the one running, and waits a few seconds if it is not. On the live site one copy of five watched through two deployments had loaded twice (log, 2026-10-11).
+- Under an ayah on a card built from a link the owner confirmed, the credit line says so instead of "not checked by a person".
+- Tests: 226 unit tests; the browser tests cover the frame for multi-part entries on desktop and both phones.
+
 ## 0.7.0 — 2026-10-10
 
 The Path is worked in steps, with thorough practice between each batch of new words. Built from `docs/path-audit-and-spec.md`.

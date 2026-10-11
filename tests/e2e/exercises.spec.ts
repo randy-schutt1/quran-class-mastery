@@ -94,7 +94,8 @@ test('real course, with writing Arabic switched on: an entry listed in parts is 
   const bank = (await rows<Saved>(page, 'events')).filter((e) => e.format === 'bank-arabic' && e.stage === 's3');
   expect(bank.length).toBeGreaterThan(0);
   expect(bank.every((e) => e.outcome === 'correct' && !e.scored)).toBe(true);
-  expect(bank.some((e) => (e.response ?? '').includes('('))).toBe(true);
+  // What was put into the frame is kept with the answer: the entry's two words, in order. The brackets are the frame's, not the learner's.
+  expect(bank.some((e) => (e.response ?? '').trim().split(/\s+/).length === 2 && !/[()]/.test(e.response ?? ''))).toBe(true);
   expect(errors).toEqual([]);
 });
 

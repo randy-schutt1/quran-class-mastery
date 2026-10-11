@@ -36,6 +36,8 @@ For exercises that put an ayah beside its English, the app can carry one verse t
 
 `npm run translation:align` reads the translation and proposes, for every usable course entry, where its meaning stands in the verses it occurs in. It writes `work/translation-candidates.json`: positions only, none of the translation's words, and not tracked. A proposal is not a link; only what the owner confirms in Owner tools → Translation is ever filed or used. It needs Node 22.18 or newer.
 
+`npm run wbw:fetch` fetches a second, independent source for those proposals: the word-by-word English of the [Quranic Arabic Corpus](https://corpus.quran.com), one gloss for each word of the text in the order of the grammar file, from the corpus author's code repository at a pinned commit. It is saved as `wbw/word-by-word.txt`, recorded in `sources.json`, and never tracked. With it on the machine, each proposal also says whether a word of that gloss stands where the course meaning was found and, where the course meaning is not in the verse, where a word of the gloss stands. It is evidence for the person deciding and nothing else: never an answer, never shown in an exercise. That repository states no licence (the corpus's website says GNU GPL with terms of use), so, like the translation, it stays on this Mac; its glosses reach a build only inside the proposals file of a build made here to carry the translation.
+
 ### What is settled and what is not
 
 - **QuranEnc's terms** (on the page above) allow its translations to be downloaded and republished unchanged, provided the publisher and QuranEnc.com are named, the version number is stated, the transcript information is kept, notes are reported back, the copy is kept up to date, and no inappropriate advertising accompanies it.

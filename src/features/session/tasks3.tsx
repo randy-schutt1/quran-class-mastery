@@ -49,7 +49,7 @@ export function BilingualTask({ item, vocab, data, busy, onAnswer, onInteract }:
             <p className="text-center text-sm font-medium text-ink-soft">Read the English. Write the Arabic word that stands where the marked words are. Marks are not needed.</p>
             <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
               {answered ? <AyahText example={example} segmentIndex={item.segmentIndex ?? null} /> : <AyahGap example={example} segmentIndex={item.segmentIndex ?? 0} />}
-              <AyahSource example={example} />
+              <AyahSource example={example} confirmed />
             </div>
             <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-3">
               <VerseText translation={translation} exampleId={item.exampleId as string} span={mapping.english} />
@@ -68,7 +68,7 @@ export function BilingualTask({ item, vocab, data, busy, onAnswer, onInteract }:
       <p className="text-center text-sm font-medium text-ink-soft">{toArabic ? 'Read the English. Which Arabic word stands where the marked words are?' : 'Read the Arabic. Which words complete the published translation?'}</p>
       <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
         {toArabic && !answered ? <AyahGap example={example} segmentIndex={item.segmentIndex ?? 0} /> : <AyahText example={example} segmentIndex={item.segmentIndex ?? null} />}
-        <AyahSource example={example} />
+        <AyahSource example={example} confirmed />
       </div>
       <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-3">
         <VerseText translation={translation} exampleId={item.exampleId} span={mapping.english} hide={!toArabic && !answered} />
@@ -127,7 +127,7 @@ export function NoticeTask({ item, vocab, data, busy, onAnswer }: TaskProps) {
       <p className="text-center text-sm font-medium text-ink-soft">Notice the wording. There is nothing to answer.</p>
       <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
         <AyahText example={example} segmentIndex={item.segmentIndex ?? null} />
-        <AyahSource example={example} />
+        <AyahSource example={example} confirmed />
       </div>
       <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-3">
         <VerseText translation={translation} exampleId={item.exampleId} span={link.english} />
