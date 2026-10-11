@@ -436,3 +436,27 @@ export async function ownFiles(context: BrowserContext, request: APIRequestConte
   );
   return { ok: true };
 }
+
+/** An invented passphrase, long enough for the app to accept as a new one. */
+export const PASSPHRASE = 'seven quiet lamps in the window';
+
+/** Settings → Your profile, on a device that has not opened it: start the profile with a passphrase. */
+export async function startProfile(page: Page, passphrase = PASSPHRASE): Promise<void> {
+  await page.goto('/settings/#profile');
+  const field = page.getByLabel('New passphrase', { exact: true });
+  // The form is folded away until asked for, and may already have been unfolded by the test.
+  await expect(page.getByText('No profile yet? Start one')).toBeVisible();
+  if (!(await field.isVisible())) await page.getByText('No profile yet? Start one').click();
+  await field.fill(passphrase);
+  await page.getByLabel('The same again', { exact: true }).fill(passphrase);
+  await page.getByRole('button', { name: 'Start my profile' }).click();
+  await expect(page.getByText(/^Your profile is started, and open on this device\./)).toBeVisible();
+}
+
+/** Settings → Your profile, on a device that has not opened it: open the profile with its passphrase. */
+export async function openProfile(page: Page, passphrase = PASSPHRASE): Promise<void> {
+  await page.goto('/settings/#profile');
+  await page.getByLabel('Your passphrase', { exact: true }).fill(passphrase);
+  await page.getByRole('button', { name: 'Open my profile' }).click();
+  await expect(page.getByText(/^Your profile is open on this device\./)).toBeVisible();
+}

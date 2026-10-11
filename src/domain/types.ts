@@ -391,6 +391,8 @@ export interface ProfileRow {
   onboardedAt: string | null;
   /** Lessons opened ahead of their prerequisites. Never counted as mastery. */
   unlocks: { lessonId: string; at: string; reason: string }[];
+  /** When the owner last changed the choices above. Absent while they are still the defaults nobody chose. The newest stands across the profile's devices. */
+  updatedAt?: string;
 }
 
 export interface WordsListState {
@@ -433,7 +435,12 @@ export interface SettingsRow {
   maxUnconfirmed: number;
   /** The share of a check that must be right to pass it, as a percentage. For the step check and the lesson check. */
   checkPassPct: number;
+  /** When the owner last changed a setting that travels with the profile. Absent while nothing has been changed. */
+  updatedAt?: string;
 }
+
+/** The settings that are the same on every device of the profile. The rest (where the Words list was left) belongs to the device. */
+export const PROFILE_SETTINGS = ['theme', 'arabicScale', 'showTransliteration', 'diacritics', 'hintsEnabled', 'retentionTarget', 'idleSeconds', 'batchSize', 'masteryMinDays', 'masteryMinGapDays', 'celebrations', 'showXp', 'pathDepth', 'arabicInput', 'recallInput', 'maxUnconfirmed', 'checkPassPct'] as const satisfies readonly (keyof SettingsRow)[];
 
 export interface DayRow {
   studyDate: string;
@@ -468,6 +475,8 @@ export interface MilestoneRow {
   achievedAt: string;
   studyDate: string;
   seenAt: string | null;
+  /** Set when this row was put together from two devices' versions, so that the result is sent on. */
+  updatedAt?: string;
 }
 
 export interface LibraryFileRow {

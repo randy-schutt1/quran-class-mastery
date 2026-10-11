@@ -226,11 +226,11 @@ function TranslationAbsent({ data }: { data: StudyData }) {
   } else if (storage.phase === 'off') {
     body = (
       <p>
-        It is kept in your private storage, for your personal use, and reaches a device once the device has your sync code. Nobody without the code can fetch it.{' '}
-        <Link className="underline underline-offset-2" href="/settings/#sync">
-          In Settings, turn on sync
-        </Link>{' '}
-        on your first device, or paste your code on this one. The translation then arrives by itself.
+        It is kept in your private storage, for your personal use, and reaches a device once your profile is open on it. Nobody else can fetch it.{' '}
+        <Link className="underline underline-offset-2" href="/settings/#profile">
+          In Settings, open your profile
+        </Link>
+        . The translation then arrives by itself.
       </p>
     );
   } else if (storage.phase === 'idle' || storage.phase === 'working') {
@@ -240,7 +240,7 @@ function TranslationAbsent({ data }: { data: StudyData }) {
       </p>
     );
   } else if (storage.phase === 'refused') {
-    body = <p>Your file storage does not accept this device&rsquo;s sync code, so the translation cannot be fetched here.</p>;
+    body = <p>Your file storage no longer opens for this device, so the translation cannot be fetched here. Open your profile again in Settings.</p>;
   } else if (storage.phase === 'offline' || storage.phase === 'failed') {
     body = (
       <>
@@ -405,12 +405,12 @@ export function TranslationReview({ data }: { data: StudyData }) {
       <Panel className="mt-5">
         <h3 className="font-semibold">Carry your decisions to every copy</h3>
         <p className="mt-1 text-sm text-ink-soft">
-          Decisions are saved on this device and travel to your other devices with sync.{' '}
+          Decisions are saved on this device and travel to your other devices with your profile.{' '}
           {sync?.on
             ? sync.pendingDecisions > 0
               ? `${sync.pendingDecisions} ${sync.pendingDecisions === 1 ? 'is' : 'are'} waiting to be sent.`
-              : 'All of them are in the cloud copy.'
-            : 'Sync is off on this device, so they stay here until it is turned on.'}{' '}
+              : 'All of them are in your profile.'
+            : 'Your profile is not open on this device, so they stay here until it is.'}{' '}
           {(reviews ?? []).length} {(reviews ?? []).length === 1 ? 'decision' : 'decisions'} on this device. To build them into the app as well, download them and run <code>npm run translation:links -- --apply translation-links.json</code> in the project.
         </p>
         <Button className="mt-3" disabled={(reviews ?? []).length === 0} onClick={exportAll}>

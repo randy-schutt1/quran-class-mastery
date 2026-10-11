@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { CLOUD_PORT } from './global-setup';
-import { collectErrors, phoneProblems, rows, shot } from './helpers';
+import { collectErrors, openProfile, phoneProblems, rows, shot, startProfile } from './helpers';
 
 // The verse translation reaching a device from the owner's private storage,
 // with the real course, which every build carries built in.
@@ -58,7 +58,7 @@ const decisions = async (page: Page) =>
     .map((m) => `${m.value.id} ${m.value.status}`)
     .sort();
 
-test('real course, on a device with no sync code: Owner tools says where the translation is kept and what brings it, and the screen fits a phone', async ({ page }, info) => {
+test('real course, on a device that has not opened the profile: Owner tools says where the translation is kept and what brings it, and the screen fits a phone', async ({ page }, info) => {
   const errors = collectErrors(page);
   // Everything asked of anything but the app's own address. With sync off there must be nothing.
   const outside: string[] = [];
@@ -71,16 +71,16 @@ test('real course, on a device with no sync code: Owner tools says where the tra
   const notice = page.getByRole('status').filter({ hasText: 'The English verse translation is not on this device yet' });
   await expect(notice).toBeVisible();
   await expect(notice).toContainText('kept in your private storage, for your personal use');
-  await expect(notice).toContainText('Nobody without the code can fetch it');
+  await expect(notice).toContainText('reaches a device once your profile is open on it. Nobody else can fetch it');
   await expect(notice).toContainText('every stage uses exercises that need no translation');
   // What the notice used to say is gone.
   await expect(page.getByText(/does not carry an English verse translation|publisher.s permission is settled|QCM_BUNDLE_TRANSLATION/)).toHaveCount(0);
   expect(await phoneProblems(page, 'translation, not on this device')).toEqual([]);
   await shot(page, 'real', 'translation-not-on-device');
 
-  await notice.getByRole('link', { name: 'In Settings, turn on sync' }).click();
-  await expect(page).toHaveURL(/\/settings\/#sync$/);
-  await expect(page.getByRole('button', { name: 'Turn on sync on this device' })).toBeVisible();
+  await notice.getByRole('link', { name: 'In Settings, open your profile' }).click();
+  await expect(page).toHaveURL(/\/settings\/#profile$/);
+  await expect(page.getByRole('button', { name: 'Open my profile' })).toBeVisible();
   expect(await rows(page, 'privateFiles')).toEqual([]);
   expect(outside).toEqual([]);
   expect(errors).toEqual([]);
@@ -97,7 +97,7 @@ async function device(browser: Browser, baseURL: string | undefined): Promise<{ 
   return { context, page, errors };
 }
 
-test('real course, two devices and one sync code: the translation arrives, its proposals carry no gloss text, and links confirmed or taken back on one device are so on the other', async ({ browser, baseURL, request }) => {
+test('real course, two devices and one passphrase: the translation arrives, its proposals carry no gloss text, and links confirmed or taken back on one device are so on the other', async ({ browser, baseURL, request }) => {
   test.skip(HOSTED, 'Needs the stand-in database and storage, which only run with the local build.');
   expect((await request.post(`${CLOUD}/__test/reset`)).ok()).toBe(true);
   const stocked = (await (await request.post(`${CLOUD}/__test/own-files`)).json()) as { staged: boolean; list?: { translation: { sha256: string }; candidates: { sha256: string } } };
@@ -106,10 +106,7 @@ test('real course, two devices and one sync code: the translation arrives, its p
   const cloud = async () => (await (await request.get(`${CLOUD}/__test/events`)).json()) as { n: number; decisions: number };
 
   const mac = await device(browser, baseURL);
-  await mac.page.goto('/settings/#sync');
-  await mac.page.getByRole('button', { name: 'Turn on sync on this device' }).click();
-  await expect(mac.page.getByText('Sync is on. Copy the code below')).toBeVisible();
-  const code = await mac.page.getByLabel('Your sync code').inputValue();
+  await startProfile(mac.page);
 
   // The translation and its proposals arrive, each the very file that was stored.
   await expect.poll(async () => (await rows(mac.page, 'privateFiles')).length, { timeout: 60_000 }).toBe(2);
@@ -140,20 +137,18 @@ test('real course, two devices and one sync code: the translation arrives, its p
     await mac.page.getByRole('button', { name: 'Confirm', exact: true }).first().click();
     await expect(summary).toContainText(`You have confirmed ${i + 1},`);
   }
-  // They go to the cloud copy by themselves, and the screen says so.
+  // They go to the profile by themselves, and the screen says so.
   await expect.poll(async () => (await cloud()).decisions, { timeout: 30_000 }).toBe(2);
-  await expect(mac.page.getByText('All of them are in the cloud copy.')).toBeVisible({ timeout: 15_000 });
+  await expect(mac.page.getByText('All of them are in your profile.')).toBeVisible({ timeout: 15_000 });
   const confirmed = await decisions(mac.page);
   expect(confirmed.length).toBe(2);
 
-  // The second device: the code, and nothing else.
+  // The second device: the passphrase, and nothing else.
   const phone = await device(browser, baseURL);
   await openTranslation(phone.page);
   await expect(phone.page.getByRole('status').filter({ hasText: 'The English verse translation is not on this device yet' })).toBeVisible();
-  await phone.page.goto('/settings/#sync');
-  await phone.page.getByLabel('Already have a sync code?').fill(code);
-  await phone.page.getByRole('button', { name: 'Link this device' }).click();
-  await expect(phone.page.getByText(/^This device is linked\..*Decisions about translation links: 0 sent, 2 received\./)).toBeVisible();
+  await openProfile(phone.page);
+  await expect(phone.page.getByText(/^Your profile is open on this device\..*Decisions about translation links: 0 sent, 2 received\./)).toBeVisible();
   await expect.poll(async () => (await rows(phone.page, 'privateFiles')).length, { timeout: 60_000 }).toBe(2);
   expect(await decisions(phone.page)).toEqual(confirmed);
   await openTranslation(phone.page);
@@ -165,7 +160,7 @@ test('real course, two devices and one sync code: the translation arrives, its p
   await expect(phone.page.getByRole('status').filter({ hasText: 'possible links for' })).toContainText('You have confirmed 1,');
   await expect.poll(async () => (await cloud()).decisions, { timeout: 30_000 }).toBe(3);
   // The Mac fetches it the next time it syncs, which it does by itself when the app is opened.
-  await mac.page.goto('/settings/#sync');
+  await mac.page.goto('/settings/#profile');
   const onPhone = await decisions(phone.page);
   await expect.poll(() => decisions(mac.page), { timeout: 30_000 }).toEqual(onPhone);
   expect(onPhone.filter((d) => d.endsWith(' reviewed')).length).toBe(1);
@@ -175,7 +170,7 @@ test('real course, two devices and one sync code: the translation arrives, its p
   await openTranslation(mac.page);
   await expect(mac.page.getByRole('status').filter({ hasText: 'possible links for' })).toContainText('You have confirmed 1,');
 
-  // Nothing of what the owner typed or of the files went up: the cloud copy holds decisions, and no answers were given.
+  // Nothing of what the owner typed or of the files went up: the profile holds decisions, and no answers were given.
   expect((await cloud()).n).toBe(0);
   expect(mac.errors).toEqual([]);
   expect(phone.errors).toEqual([]);

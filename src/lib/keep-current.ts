@@ -70,7 +70,7 @@ export function dropOfflineShell(): void {
     .catch(() => undefined);
 }
 
-const TEXT_TYPES = ['text', 'search', 'number', 'date', 'time', 'email', 'url'];
+const TEXT_TYPES = ['text', 'search', 'number', 'date', 'time', 'email', 'url', 'password'];
 let typedInto: HTMLInputElement | HTMLTextAreaElement | null = null;
 let watching = false;
 

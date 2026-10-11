@@ -1,5 +1,31 @@
 # Release notes
 
+## 0.9.0 — 2026-10-11 — your profile, opened with a passphrase
+
+Built on the branch `profile`. Not published yet: it needs one change to your database first, which waits for your yes (approval queue item 14).
+
+**What changes for you**
+
+- **One passphrase, typed once on each device, and that device has everything**: your answers, your plan, your settings, your notes and favourites. No email, no account, no code to copy across.
+- **A device that does not know you yet asks for it first.** If the phone ever opens on "Set up your study" again, the top of that screen is "Already studying on another device?". Type the passphrase and you are back where you were.
+- **Your settings and notes now follow you.** Until now only answers, plans and translation-link decisions did.
+- **The Home Screen copy and the browser copy stop being two different things.** Open your profile in each and they show the same progress. What each had before is added together; nothing is thrown away.
+- **No more reminders to back up** on a device that has your profile open.
+
+**What you do, once it is published**
+
+1. On a device that already has your sync code (the one you have been studying on): Settings → Your profile → "Choose a passphrase". At least four words.
+2. On every other copy (the Home Screen app, Safari on the phone, a browser on the Mac): Settings → Your profile → type the passphrase → "Open my profile". On a copy that is brand new, it is the first thing on the screen.
+
+**What to know about the passphrase**
+
+- It is the only lock. Anyone who has it can read your study history and download your course PDFs and translation. The app refuses a short one. The database does not count wrong guesses.
+- It is not stored anywhere as you typed it, so nobody can look it up for you. If you forget it, a device that still has your profile open can set a new one (Settings → Your profile → Change the passphrase).
+- Your phone or browser may offer to save it with your passwords. That is the easiest way to have it on every device.
+- Capitals and spacing do not matter when you type it.
+
+**What still stays on each device:** answers exactly as you typed them, a session you are in the middle of, corrections you make in Owner tools, and PDFs you add to the library yourself.
+
 ## 0.8.1 — 2026-10-11 — no citation lines; an old Home Screen copy catches up by itself
 
 Published on 2026-10-11 on your "As soon as its checks pass" (the citation lines) and "Yes, publish both now" (the old copy).

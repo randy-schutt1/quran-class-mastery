@@ -115,3 +115,26 @@ No new table and no database version change (still 3). No change in the sync dat
 
 The Path itself is not stored. `domain/path.ts` `buildPath` reads it from the step-tagged answers and the schedules each time.
 
+## The profile — 0.9.0 (2026-10-11)
+
+No change to the browser database's version (still 4). Three rows gain an optional `updatedAt`: `settings` and `profile` (when the owner last changed something that travels; absent while nothing was chosen) and `milestones` (set when a row was put together from two devices' versions).
+
+New `meta` keys: `sync.docsCursor` (last arrival number of the small records read), `sync.profile` (what the database last said: is a passphrase set, does this device hold the sync code), `sync.via` (`passphrase` or `code`: how this device came in), and one `docSent:<id>` per small record with the version time the database is known to hold. `sync.code` holds the device's key, which is the sync code or the key made from the passphrase. The passphrase itself is kept nowhere.
+
+In the database (`supabase/migrations/20261011150000_profile.sql`):
+
+| Table | Key | Holds |
+|---|---|---|
+| `passphrase_keys` | `key_hash` | SHA-256 of the key made from the passphrase. One row once set |
+| `profile_docs` | `id`; `seq` renewed on each replacement | one small record as JSON, with `updated_at` |
+
+| Record id | Body | Which version stands |
+|---|---|---|
+| `settings` | the settings in `PROFILE_SETTINGS` (`src/domain/types.ts`); not the Words list's state | newest |
+| `profile` | timezone, reading comfort, what to practise, when set-up was done | newest; set-up done anywhere is done everywhere |
+| `unlock:<lesson>` | lesson, time, reason | once open on one device, open on all |
+| `note:<word>` | favourite, note, reminder, transliteration, accepted answers | newest |
+| `milestone:<id>` | the milestone row | the earlier time reached; shown once it has been shown anywhere |
+
+Functions the app calls: `set_passphrase`, `push_docs`, `pull_docs`, `profile_state`. `is_owner()` now accepts the sync code or the passphrase's key, which widens every rule that asks it, the private files' included.
+

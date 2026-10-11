@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.0 — 2026-10-11
+
+A profile. The owner: "I need to start my own profile so that way whenever I leave and come back then it's saved for me. Can we do that through supabase. That way any update that happens then it'll remember my data", and, asked how to get back into it on a device that does not know them yet, chose a passphrase over an email sign-in and over keeping the long sync code. Not published until the database change is applied (`supabase/README.md`).
+
+- **A passphrase opens the profile on any device.** The device turns the passphrase into a key (PBKDF2, 600,000 rounds, on the device) and the database keeps only a SHA-256 of that key, beside the sync code's. Neither the passphrase nor the key is stored anywhere but on the device that typed it. The sync code registered on 2026-10-10 keeps working, on the builds already published too. Capitals, quote marks and spacing do not count; a new passphrase must be at least four words, or twenty characters without spaces.
+- **The first screen of a device that does not know the owner offers the profile first.** "Already studying on another device?": type the passphrase and the history, plan, settings and notes are there, with nothing to set up. Until now that screen offered only a fresh set-up, and the way back in was a 43-character code to paste in Settings.
+- **Settings → Your profile** replaces "Sync between your devices": open it, start it, choose or change the passphrase, see when it was last saved and what is waiting. A device that came in with the sync code is asked to choose a passphrase. Changing the passphrase stops the old one at once; a device that came in by the old one is told, and asked for the new one.
+- **The rest of the owner's own data travels:** settings, the choices made at set-up, lessons opened ahead, notes, favourites, reminders, transliterations and accepted answers, and milestones. For one of them the newest version stands on every device. Defaults that nobody chose never replace what the profile holds. Where the Words list was left stays with the device. They wait under an open study session, like answers.
+- **What a device already had is added to the profile, never replaced by it**, when it opens the profile: answers and plans are added together.
+- **Today** tells a device that is outside the profile so, with a link, in place of the reminder to make a backup; a device inside the profile gets no reminder. "Your data" in Settings says what the profile holds and what only a backup file carries.
+- **The browser is asked to keep the site's storage** when a device opens the profile, so that it is not cleared when the device runs short of space. It may say no.
+- A milestone reached on two devices keeps the earlier time and is announced once.
+- A new migration, `20261011150000_profile.sql`, adds two tables (`passphrase_keys`, `profile_docs`) and five functions, and widens `is_owner()` to accept the passphrase's key. Nothing is removed. No function runs with more rights than its caller. With a database that does not have it yet, answers sync as before and the Profile panel says passphrases are not there yet.
+- What still stays on each device: answers as they were typed, a session in progress, corrections made in Owner tools, and PDFs added to the library by hand.
+- Tests: 315 unit tests (40 new: the rules of the two tables on the in-process database, the key, two devices and a third). `tests/e2e/profile.spec.ts` replaces `sync.spec.ts`: a profile started on one device and opened from a new device's first screen; a profile that began with a sync code; a stranger; the database out of reach. Each new screen is checked at phone size for fit, finger size and accessibility.
+
 ## 0.8.1 — 2026-10-11
 
 Two things from the owner on 2026-10-11: a line on the cards that was not wanted, and a copy on the phone's Home Screen that had not moved to the new exercises.

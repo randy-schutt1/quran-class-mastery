@@ -141,7 +141,7 @@ function Library() {
 
   return (
     <div>
-      <PageTitle title="Library" lead="Your reference PDFs, kept in this browser. Your course PDFs arrive from your private storage once this device has your sync code. A file you add here yourself stays on this device and is never uploaded. Source links on words and lessons open here at the right page." />
+      <PageTitle title="Library" lead="Your reference PDFs, kept in this browser. Your course PDFs arrive from your private storage once your profile is open on this device. A file you add here yourself stays on this device and is never uploaded. Source links on words and lessons open here at the right page." />
 
       {wantedMissing ? (
         <Notice tone="warn" className="mb-4" title={`“${wanted?.title}” is not in your library yet`}>
@@ -151,7 +151,7 @@ function Library() {
               ? 'It is arriving from your storage now, and the link will open it at the page when it is here.'
               : 'It is in your storage: use Download below and the link will open it at the page.'
             : storage.phase === 'off'
-              ? 'Turn on sync in Settings and it arrives by itself, or add that PDF below. The link will then open it at the page.'
+              ? 'Open your profile in Settings and it arrives by itself, or add that PDF below. The link will then open it at the page.'
               : 'Add that PDF below and the link will open it at the page.'}
         </Notice>
       ) : null}
@@ -163,15 +163,15 @@ function Library() {
           <h2 className="font-semibold">Your course PDFs</h2>
           {storage.phase === 'off' && offered.length === 0 ? (
             <p className="mt-1 text-sm text-ink-soft">
-              Your course PDFs are kept in your private storage and arrive here by themselves once this device has your sync code. Nothing else can fetch them.{' '}
-              <Link className="underline underline-offset-2" href="/settings/#sync">
-                Turn on sync in Settings
+              Your course PDFs are kept in your private storage and arrive here by themselves once your profile is open on this device. Nothing else can fetch them.{' '}
+              <Link className="underline underline-offset-2" href="/settings/#profile">
+                Open your profile in Settings
               </Link>
               .
             </p>
           ) : storage.phase === 'refused' ? (
             <Notice tone="error" className="mt-2">
-              Your file storage does not accept this device&rsquo;s sync code, so nothing can be fetched here. Files already in your library are unchanged.
+              Your file storage no longer opens for this device, so nothing can be fetched here. Open your profile again in Settings. Files already in your library are unchanged.
             </Notice>
           ) : storage.phase === 'empty' ? (
             <p className="mt-1 text-sm text-ink-soft">
@@ -180,7 +180,7 @@ function Library() {
           ) : (
             <>
               <p className="mt-1 text-sm text-ink-soft">
-                From your private storage, which hands them only to a device that has your sync code.{storage.phase === 'off' ? ' Sync is off on this device, so nothing more can be fetched until it is turned on.' : ''}
+                From your private storage, which hands them only to a device that has your profile open.{storage.phase === 'off' ? ' Your profile is not open on this device, so nothing more can be fetched until it is.' : ''}
               </p>
               <ul className="mt-1 divide-y divide-line">
                 {offered.map((p) => {
@@ -257,7 +257,7 @@ function Library() {
 
       <h2 className="mb-2 mt-5 font-semibold">In your library ({files.length})</h2>
       {files.length === 0 ? (
-        <EmptyState title="No PDFs here yet">With sync on, your course PDFs arrive here by themselves. You can also choose PDFs from this device; those stay on it. Until the workbook is here, source-page links can only tell you the page number to look up.</EmptyState>
+        <EmptyState title="No PDFs here yet">With your profile open, your course PDFs arrive here by themselves. You can also choose PDFs from this device; those stay on it. Until the workbook is here, source-page links can only tell you the page number to look up.</EmptyState>
       ) : (
         <ul className="space-y-2">
           {[...files].sort((a, b) => a.name.localeCompare(b.name)).map((f) => {

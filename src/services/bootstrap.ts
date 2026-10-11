@@ -87,9 +87,12 @@ export async function completeOnboarding(choices: OnboardingChoices | null, now 
     const tz = choices && isValidTimeZone(choices.timezone) ? choices.timezone : base.profile.timezone;
     const comfort = choices?.readingComfort ?? base.profile.readingComfort;
     const skills: Skill[] = choices ? ['recall', ...choices.skills.filter((s) => s !== 'recall')] : base.profile.enabledSkills;
-    await db.profile.put({ ...base.profile, timezone: tz, readingComfort: comfort, enabledSkills: [...new Set(skills)], onboardedAt: now.toISOString() });
+    // Choices made here are a version of the profile's choices; defaults that were skipped past are not, and
+    // give way to whatever the profile already holds when this device opens it.
+    const chosen = choices ? { updatedAt: now.toISOString() } : {};
+    await db.profile.put({ ...base.profile, timezone: tz, readingComfort: comfort, enabledSkills: [...new Set(skills)], onboardedAt: now.toISOString(), ...chosen });
     if (choices) {
-      await db.settings.put({ ...base.settings, ...COMFORT_DEFAULTS[comfort] });
+      await db.settings.put({ ...base.settings, ...COMFORT_DEFAULTS[comfort], ...chosen });
       const minutes = clampMinutes(choices.dailyMinutes);
       await db.plans.put({ ...base.plan, dailyMinutes: minutes, newPerDay: defaultNewPerDay(minutes), effectiveDate: studyDateOf(now, tz) });
     }

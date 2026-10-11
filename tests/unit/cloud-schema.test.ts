@@ -60,7 +60,7 @@ describe('cloud schema: structure', () => {
          from pg_class c join pg_namespace n on n.oid = c.relnamespace
         where n.nspname like 'quran_mastery%' and c.relkind = 'r' order by 1`,
     );
-    expect(rows.map((r) => r.relname)).toEqual(['file_list', 'file_reader', 'link_decisions', 'owner_key', 'plans', 'review_events']);
+    expect(rows.map((r) => r.relname)).toEqual(['file_list', 'file_reader', 'link_decisions', 'owner_key', 'passphrase_keys', 'plans', 'profile_docs', 'review_events']);
     for (const row of rows) expect(row, row.relname).toMatchObject({ relrowsecurity: true, relforcerowsecurity: true });
   });
 
@@ -70,11 +70,11 @@ describe('cloud schema: structure', () => {
          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
         where n.nspname like 'quran_mastery%' order by 1`,
     );
-    expect(rows.map((r) => r.name)).toEqual(['caller_key_hash', 'can_read_files', 'claim', 'files', 'is_owner', 'pull_decisions', 'pull_events', 'pull_plans', 'push_decisions', 'push_events', 'push_plans', 'summary']);
+    expect(rows.map((r) => r.name)).toEqual(['caller_key_hash', 'can_read_files', 'claim', 'files', 'holds_code', 'is_owner', 'profile_state', 'pull_decisions', 'pull_docs', 'pull_events', 'pull_plans', 'push_decisions', 'push_docs', 'push_events', 'push_plans', 'set_passphrase', 'summary']);
     expect(rows.filter((r) => r.definer)).toEqual([]);
   });
 
-  it('grants only reading and adding, and only to the role the app uses', async () => {
+  it('grants only what each table needs, and only to the role the app uses', async () => {
     const rows = await cloud.admin<{ grantee: string; table_name: string; privilege_type: string }>(
       `select grantee, table_name, privilege_type from information_schema.role_table_grants
         where table_schema = 'quran_mastery' and grantee in ('anon', 'authenticated', 'PUBLIC') order by 1, 2, 3`,
@@ -84,7 +84,11 @@ describe('cloud schema: structure', () => {
       'anon file_reader:SELECT',
       'anon link_decisions:INSERT', 'anon link_decisions:SELECT',
       'anon owner_key:INSERT', 'anon owner_key:SELECT',
+      // A passphrase can be replaced, which removes the old key. Nothing in the row can be changed.
+      'anon passphrase_keys:DELETE', 'anon passphrase_keys:INSERT', 'anon passphrase_keys:SELECT',
       'anon plans:INSERT', 'anon plans:SELECT',
+      // Settings and notes are replaced by their newer versions. Nothing is deleted.
+      'anon profile_docs:INSERT', 'anon profile_docs:SELECT', 'anon profile_docs:UPDATE',
       'anon review_events:INSERT', 'anon review_events:SELECT',
     ]);
   });
@@ -96,7 +100,7 @@ describe('cloud schema: structure', () => {
         where n.nspname = 'quran_mastery' and a.privilege_type = 'EXECUTE' and a.grantee <> p.proowner order by 1, 2`,
     );
     expect([...new Set(rows.map((r) => r.grantee))]).toEqual(['anon']);
-    expect(rows.map((r) => r.name)).toEqual(['caller_key_hash', 'can_read_files', 'claim', 'files', 'is_owner', 'pull_decisions', 'pull_events', 'pull_plans', 'push_decisions', 'push_events', 'push_plans', 'summary']);
+    expect(rows.map((r) => r.name)).toEqual(['caller_key_hash', 'can_read_files', 'claim', 'files', 'holds_code', 'is_owner', 'profile_state', 'pull_decisions', 'pull_docs', 'pull_events', 'pull_plans', 'push_decisions', 'push_docs', 'push_events', 'push_plans', 'set_passphrase', 'summary']);
   });
 });
 
@@ -328,5 +332,160 @@ describe('cloud schema: the private files', () => {
     expect(await cloud.asAnon(CODE, 'select * from quran_mastery.file_reader')).toEqual([]);
     expect(await codeOf(cloud.asAnon(READER, 'delete from quran_mastery.file_reader'))).toBe(DENIED);
     expect(JSON.stringify(await cloud.admin('select * from quran_mastery.file_reader'))).not.toContain(READER);
+  });
+});
+
+describe('cloud schema: a passphrase opens the profile', () => {
+  // What a device makes from a passphrase: a key shaped like a sync code. The passphrase itself never reaches the database.
+  const KEY = 'P'.repeat(43);
+  const NEXT_KEY = 'Q'.repeat(43);
+  const READER = 'R'.repeat(43);
+  const stored = () => cloud.admin<{ key_hash: string }>('select key_hash from quran_mastery.passphrase_keys order by 1');
+  const state = (key: string | null) => cloud.call('profile_state', {}, key);
+
+  it('opens nothing before it is set, and says nothing about itself', async () => {
+    expect(await state(KEY)).toEqual({ owner: false, holdsCode: false, passphrase: false });
+    expect(await state(CODE)).toEqual({ owner: true, holdsCode: true, passphrase: false });
+    expect(await cloud.call('pull_events', { after_seq: 0, max_rows: 100 }, KEY)).toEqual([]);
+    expect(await codeOf(cloud.call('push_events', { events: [event(80)] }, KEY))).toBe(DENIED);
+  });
+
+  it('can be set only by a device that has already opened the profile', async () => {
+    expect(await codeOf(cloud.call('set_passphrase', { new_hash: sha256(KEY) }, KEY))).toBe(DENIED);
+    expect(await codeOf(cloud.call('set_passphrase', { new_hash: sha256(OTHER_CODE) }, OTHER_CODE))).toBe(DENIED);
+    expect(await codeOf(cloud.call('set_passphrase', { new_hash: sha256(KEY) }, READER))).toBe(DENIED);
+    expect(await codeOf(cloud.call('set_passphrase', { new_hash: sha256(KEY) }, null))).toBe(DENIED);
+    expect(await codeOf(cloud.asAnon(KEY, 'insert into quran_mastery.passphrase_keys (key_hash) values ($1)', [sha256(KEY)]))).toBe(DENIED);
+    expect(await codeOf(cloud.asAnon(null, 'insert into quran_mastery.passphrase_keys (key_hash) values ($1)', [sha256(KEY)]))).toBe(DENIED);
+    expect(await codeOf(cloud.call('set_passphrase', { new_hash: KEY }, CODE))).toBe(BAD_REQUEST);
+    expect(await codeOf(cloud.call('set_passphrase', { new_hash: null }, CODE))).toBe(BAD_REQUEST);
+    expect(await stored()).toEqual([]);
+  });
+
+  it('is set by the device that holds the sync code, and only a hash of the key is stored', async () => {
+    expect(await cloud.call('set_passphrase', { new_hash: sha256(KEY) }, CODE)).toBe(true);
+    expect(await stored()).toEqual([{ key_hash: sha256(KEY) }]);
+    expect(JSON.stringify(await cloud.admin('select * from quran_mastery.passphrase_keys'))).not.toContain(KEY);
+    // Setting the same one again changes nothing.
+    expect(await cloud.call('set_passphrase', { new_hash: sha256(KEY) }, CODE)).toBe(true);
+    expect(await stored()).toEqual([{ key_hash: sha256(KEY) }]);
+  });
+
+  it('then opens everything the sync code opens: answers, plans, decisions and the files', async () => {
+    expect(await state(KEY)).toEqual({ owner: true, holdsCode: false, passphrase: true });
+    expect(await state(CODE)).toEqual({ owner: true, holdsCode: true, passphrase: true });
+    const mine = (await cloud.call('pull_events', { after_seq: 0, max_rows: 1000 }, CODE)) as unknown[];
+    expect(mine.length).toBeGreaterThan(0);
+    expect(await cloud.call('pull_events', { after_seq: 0, max_rows: 1000 }, KEY)).toEqual(mine);
+    expect(await cloud.call('push_events', { events: [event(81)] }, KEY)).toBe(1);
+    expect(await cloud.call('pull_plans', {}, KEY)).toEqual(await cloud.call('pull_plans', {}, CODE));
+    expect(await cloud.call('pull_decisions', { after_seq: 0, max_rows: 1000 }, KEY)).toEqual(await cloud.call('pull_decisions', { after_seq: 0, max_rows: 1000 }, CODE));
+    expect(await cloud.call('can_read_files', {}, KEY)).toBe(true);
+    expect((await cloud.asAnon<{ name: string }>(KEY, `select name from storage.objects where bucket_id = 'quran-mastery' order by name`)).map((f) => f.name)).toEqual(['v1/manifest.json', 'v1/pdf/workbook']);
+    expect(await cloud.asAnon(KEY, `select name from storage.objects where bucket_id = 'another-app'`)).toEqual([]);
+    // Opening the profile with it is not registering a second sync code.
+    expect(await cloud.call('claim', {}, KEY)).toBe(true);
+    expect(await cloud.admin('select key_hash from quran_mastery.owner_key')).toEqual([{ key_hash: sha256(CODE) }]);
+  });
+
+  it('shows its hash to nobody who could use it to try passphrases', async () => {
+    expect(await cloud.asAnon(null, 'select * from quran_mastery.passphrase_keys')).toEqual([]);
+    expect(await cloud.asAnon(OTHER_CODE, 'select * from quran_mastery.passphrase_keys')).toEqual([]);
+    expect(await cloud.asAnon(READER, 'select * from quran_mastery.passphrase_keys')).toEqual([]);
+    expect(await state(OTHER_CODE)).toEqual({ owner: false, holdsCode: false, passphrase: false });
+    expect(await state(READER)).toEqual({ owner: false, holdsCode: false, passphrase: false });
+    expect(await state(null)).toEqual({ owner: false, holdsCode: false, passphrase: false });
+  });
+
+  it('cannot be removed or changed by anyone else, or changed in place by anyone', async () => {
+    await cloud.asAnon(OTHER_CODE, 'delete from quran_mastery.passphrase_keys');
+    await cloud.asAnon(null, 'delete from quran_mastery.passphrase_keys');
+    await cloud.asAnon(READER, 'delete from quran_mastery.passphrase_keys');
+    expect(await stored()).toEqual([{ key_hash: sha256(KEY) }]);
+    expect(await codeOf(cloud.asAnon(CODE, 'update quran_mastery.passphrase_keys set key_hash = $1', [sha256(OTHER_CODE)]))).toBe(DENIED);
+    expect(await codeOf(cloud.asAnon(KEY, 'update quran_mastery.passphrase_keys set key_hash = $1', [sha256(OTHER_CODE)]))).toBe(DENIED);
+  });
+
+  it('is replaced by a device that came in with it: the new one opens, the old one stops at once, the sync code still works', async () => {
+    expect(await cloud.call('set_passphrase', { new_hash: sha256(NEXT_KEY) }, KEY)).toBe(true);
+    expect(await stored()).toEqual([{ key_hash: sha256(NEXT_KEY) }]);
+    expect(await state(KEY)).toEqual({ owner: false, holdsCode: false, passphrase: false });
+    expect(await cloud.call('pull_events', { after_seq: 0, max_rows: 1000 }, KEY)).toEqual([]);
+    expect(await codeOf(cloud.call('push_events', { events: [event(82)] }, KEY))).toBe(DENIED);
+    expect(await cloud.call('can_read_files', {}, KEY)).toBe(false);
+    expect(await codeOf(cloud.call('set_passphrase', { new_hash: sha256(KEY) }, KEY))).toBe(DENIED);
+    expect(await state(NEXT_KEY)).toEqual({ owner: true, holdsCode: false, passphrase: true });
+    expect(await cloud.call('push_events', { events: [event(82)] }, NEXT_KEY)).toBe(1);
+    expect(await state(CODE)).toEqual({ owner: true, holdsCode: true, passphrase: true });
+  });
+
+  it('leaves the files-only code able to read the files and nothing more', async () => {
+    expect(await cloud.call('can_read_files', {}, READER)).toBe(true);
+    expect(await cloud.call('pull_events', { after_seq: 0, max_rows: 100 }, READER)).toEqual([]);
+    expect(await cloud.call('pull_docs', { after_seq: 0, max_rows: 100 }, READER)).toEqual([]);
+    expect(await codeOf(cloud.call('push_docs', { docs: [] }, READER))).toBe(DENIED);
+  });
+});
+
+describe('cloud schema: the owner’s settings, notes and choices', () => {
+  const KEY = 'Q'.repeat(43); // the passphrase key left registered by the tests above
+  const READER = 'R'.repeat(43);
+  const doc = (id: string, updatedAt: string, body: Record<string, unknown>) => ({ id, updatedAt, body });
+  const pull = (key: string | null, after = 0) => cloud.call('pull_docs', { after_seq: after, max_rows: 1000 }, key) as Promise<{ seq: number | string; id: string; updated_at: string; body: Record<string, unknown> }[]>;
+
+  it('stores one version of each and hands them back in arrival order', async () => {
+    expect(await pull(CODE)).toEqual([]);
+    expect(await cloud.call('push_docs', { docs: [doc('settings', '2026-10-11T10:00:00.000Z', { theme: 'dark' }), doc('note:word-1', '2026-10-11T10:00:01.000Z', { favorite: true })] }, CODE)).toBe(2);
+    const rows = await pull(CODE);
+    expect(rows.map((r) => r.id)).toEqual(['settings', 'note:word-1']);
+    expect(rows[0].body).toEqual({ theme: 'dark' });
+    expect(Number(rows[1].seq)).toBeGreaterThan(Number(rows[0].seq));
+  });
+
+  it('lets a newer version stand and ignores an older or an equal one', async () => {
+    const before = await pull(CODE);
+    expect(await cloud.call('push_docs', { docs: [doc('settings', '2026-10-11T09:00:00.000Z', { theme: 'light' })] }, CODE)).toBe(0);
+    expect(await cloud.call('push_docs', { docs: [doc('settings', '2026-10-11T10:00:00.000Z', { theme: 'light' })] }, CODE)).toBe(0);
+    expect(await pull(CODE)).toEqual(before);
+    expect(await cloud.call('push_docs', { docs: [doc('settings', '2026-10-11T11:00:00.000Z', { theme: 'system' })] }, CODE)).toBe(1);
+    const after = await pull(CODE);
+    expect(after.map((r) => r.id)).toEqual(['note:word-1', 'settings']);
+    expect(after[1].body).toEqual({ theme: 'system' });
+    // A device that had read everything before is handed the replaced row and nothing else.
+    const cursor = Math.max(...before.map((r) => Number(r.seq)));
+    expect((await pull(CODE, cursor)).map((r) => r.id)).toEqual(['settings']);
+    expect(await cloud.admin('select count(*)::int as n from quran_mastery.profile_docs')).toEqual([{ n: 2 }]);
+  });
+
+  it('does not let a clock that runs ahead hold a row', async () => {
+    expect(await cloud.call('push_docs', { docs: [doc('profile', '2099-01-01T00:00:00.000Z', { readingComfort: 'slow' })] }, CODE)).toBe(1);
+    const [row] = await cloud.admin<{ ahead: number }>(`select extract(epoch from (updated_at - now()))::float as ahead from quran_mastery.profile_docs where id = 'profile'`);
+    expect(row.ahead).toBeLessThanOrEqual(61);
+    const soon = new Date(Date.now() + 5 * 60_000).toISOString();
+    expect(await cloud.call('push_docs', { docs: [doc('profile', soon, { readingComfort: 'comfortable' })] }, CODE)).toBe(1);
+  });
+
+  it('is opened by the passphrase key as well as the sync code', async () => {
+    expect((await pull(KEY)).map((r) => r.id).sort()).toEqual(['note:word-1', 'profile', 'settings']);
+    expect(await cloud.call('push_docs', { docs: [doc('note:word-2', '2026-10-11T12:00:00.000Z', { note: 'mine' })] }, KEY)).toBe(1);
+    expect((await pull(CODE)).map((r) => r.id).sort()).toEqual(['note:word-1', 'note:word-2', 'profile', 'settings']);
+  });
+
+  it('shows them to nobody else and takes them from nobody else', async () => {
+    for (const key of [null, OTHER_CODE, READER, 'P'.repeat(43)]) {
+      expect(await pull(key), String(key)).toEqual([]);
+      expect(await codeOf(cloud.call('push_docs', { docs: [doc('settings', '2030-01-01T00:00:00.000Z', { theme: 'dark' })] }, key)), String(key)).toBe(DENIED);
+      expect(await cloud.asAnon(key, 'select * from quran_mastery.profile_docs'), String(key)).toEqual([]);
+      expect(await codeOf(cloud.asAnon(key, `insert into quran_mastery.profile_docs (id, updated_at, body) values ('theirs', now(), '{}')`)), String(key)).toBe(DENIED);
+      await cloud.asAnon(key, `update quran_mastery.profile_docs set body = '{"theme":"theirs"}'`);
+    }
+    expect(await cloud.admin(`select count(*)::int as n from quran_mastery.profile_docs where body ->> 'theme' = 'theirs'`)).toEqual([{ n: 0 }]);
+  });
+
+  it('never deletes a row, even for the owner, and refuses what is not a record or is too much at once', async () => {
+    expect(await codeOf(cloud.asAnon(CODE, 'delete from quran_mastery.profile_docs'))).toBe(DENIED);
+    expect(await codeOf(cloud.call('push_docs', { docs: [doc('settings', '2031-01-01T00:00:00.000Z', [] as unknown as Record<string, unknown>)] }, CODE))).toBe(CHECK_FAILED);
+    expect(await codeOf(cloud.call('push_docs', { docs: Array.from({ length: 501 }, (_, i) => doc(`note:w${i}`, '2026-10-11T12:00:00.000Z', {})) }, CODE))).toBe(BAD_REQUEST);
+    expect(await codeOf(cloud.call('push_docs', { docs: { id: 'settings' } }, CODE))).toBe(BAD_REQUEST);
   });
 });

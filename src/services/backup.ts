@@ -7,6 +7,7 @@ import { sha256Hex } from '@/lib/hash';
 import { getDb, SCHEMA_VERSION, type AppDb } from '@/storage/db';
 import { mappingReviews, restoreMappingReviews } from './translation';
 import { audit } from './logs';
+import { forgetDocsSent } from './profile-docs';
 import { policyOf } from './study';
 
 // Backup, validated restore, snapshots and reset. A restore is checked in a dry
@@ -397,6 +398,9 @@ export async function restoreBackup(inspection: BackupInspection, mode: RestoreM
       // again, so events the restore removed here come back instead of being
       // silently missing.
       await db.meta.delete('sync.cursor');
+      // The same for settings and notes: read the profile's versions again, so a newer one made elsewhere stands.
+      await db.meta.delete('sync.docsCursor');
+      await forgetDocsSent();
       return db.events.count();
     });
     await audit('backup.restore', mode, 'ok', `${events} events after restore; snapshot ${snapshotId}`);
@@ -431,8 +435,9 @@ export async function resetData(opts: ResetOptions, now = new Date()): Promise<{
       await db.meta.delete('lastBackupAt');
       // A reset also unlinks this device from sync. Otherwise the next sync
       // would bring everything straight back from the cloud copy.
-      await db.meta.bulkDelete(['sync.code', 'sync.cursor', 'sync.lastOkAt', 'sync.lastError', 'sync.linkedAt', 'sync.rebuildNeeded', 'sync.decisionsCursor']);
+      await db.meta.bulkDelete(['sync.code', 'sync.cursor', 'sync.lastOkAt', 'sync.lastError', 'sync.linkedAt', 'sync.rebuildNeeded', 'sync.decisionsCursor', 'sync.docsCursor', 'sync.profile', 'sync.via']);
       await db.meta.bulkDelete(await db.meta.where('key').startsWith('mappingSent:').primaryKeys());
+      await forgetDocsSent();
       // The verse translation and the list of the owner's files came with the sync code and go with it.
       // PDFs already in the Library are the Library's own choice, below.
       await db.privateFiles.clear();

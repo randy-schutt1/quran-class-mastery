@@ -11,6 +11,7 @@ import { diffDays, formatDateLong, formatMinutes, formatRelativeDue, studyDateOf
 import { logError } from '@/services/logs';
 import { markMilestonesSeen } from '@/services/plans';
 import { ActiveSessionExistsError, endSession, policyOf } from '@/services/study';
+import { syncStatus } from '@/services/sync';
 import { describeStorageError, getDb } from '@/storage/db';
 import { usePathEvents, useStudyData } from '../data';
 import { ContinuePath } from '../path/StepParts';
@@ -44,6 +45,7 @@ export function TodayScreen() {
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [unseen, setUnseen] = useState<MilestoneRow[]>([]);
   const recent = useLive(() => getDb().events.orderBy('happenedAt').reverse().limit(200).toArray(), []).data;
+  const profile = useLive(() => syncStatus(), []).data;
   const meta = useLive(async () => ({ lastBackupAt: (await getDb().meta.get('lastBackupAt'))?.value as string | undefined, events: await getDb().events.count(), classSessions: await getDb().sessions.where('status').equals('completed').toArray() }), []).data;
 
   const pace = useMemo(() => (recent ? observedSeconds([...recent].reverse()) : null), [recent]);
@@ -314,7 +316,14 @@ export function TodayScreen() {
         ) : null}
       </div>
 
-      {meta && meta.events > 0 && (backupAgeDays === null || backupAgeDays >= 7) ? (
+      {profile?.available ? (
+        // A device with the profile open needs no reminder: what is done here is kept in the owner's database.
+        !profile.on && meta && meta.events > 0 ? (
+          <Notice tone="info" className="mt-3" title="This device is not in your profile" action={<LinkButton href="/settings/#profile">Open your profile</LinkButton>}>
+            What you study here stays on this device, and is not on your other devices. Open your profile and it is added to it.
+          </Notice>
+        ) : null
+      ) : meta && meta.events > 0 && (backupAgeDays === null || backupAgeDays >= 7) ? (
         <Notice tone="info" className="mt-3" title={backupAgeDays === null ? 'You have not made a backup yet' : `Your last backup is ${backupAgeDays} days old`} action={<LinkButton href="/settings/#data">Back up now</LinkButton>}>
           Your progress lives only in this browser. Clearing site data or losing the device would lose it.
         </Notice>

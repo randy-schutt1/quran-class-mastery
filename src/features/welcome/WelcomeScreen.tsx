@@ -7,10 +7,14 @@ import type { ReadingComfort, Skill } from '@/domain/types';
 import { useStudyData } from '@/features/data';
 import { ImportPanel } from '@/features/shared/ImportPanel';
 import { MinutesChooser } from '@/features/shared/MinutesChooser';
+import { PassphraseField } from '@/features/shared/PassphraseField';
+import { explainProfileError, isExpectedProfileError } from '@/features/shared/profileMessages';
 import { deviceTimeZone } from '@/lib/time';
+import { useLive } from '@/lib/use-live';
 import { completeOnboarding, DEFAULT_DAILY_MINUTES } from '@/services/bootstrap';
 import { logError } from '@/services/logs';
-import { describeStorageError } from '@/storage/db';
+import { openProfile, syncStatus } from '@/services/sync';
+import { describeStorageError, getDb } from '@/storage/db';
 
 export function timeZoneOptions(current: string): string[] {
   let zones: string[] = [];
@@ -32,7 +36,27 @@ export function WelcomeScreen() {
   const [timezone, setTimezone] = useState(() => deviceTimeZone());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [phrase, setPhrase] = useState('');
+  const [opening, setOpening] = useState(false);
+  const [openError, setOpenError] = useState<string | null>(null);
+  const profile = useLive(() => syncStatus(), []).data;
   const zones = useMemo(() => timeZoneOptions(timezone), [timezone]);
+
+  // The owner's profile already holds the choices below, the plan and the history: open it and go straight in.
+  const openMine = async () => {
+    setOpening(true);
+    setOpenError(null);
+    try {
+      await openProfile(phrase);
+      // A profile from before set-up choices travelled holds none: carry on with the defaults, which can be changed.
+      if (!(await getDb().profile.get('local'))?.onboardedAt) await completeOnboarding(null);
+      router.replace('/');
+    } catch (err) {
+      if (!isExpectedProfileError(err)) void logError('profile.open', err);
+      setOpenError(explainProfileError(err));
+      setOpening(false);
+    }
+  };
 
   const finish = async (useChoices: boolean) => {
     setBusy(true);
@@ -51,7 +75,28 @@ export function WelcomeScreen() {
   return (
     <div>
       <h1 className="text-[1.9rem] font-bold">Set up your study</h1>
-      <p className="mt-2 text-ink-soft">{data?.pack ? 'Four choices, then you can start.' : 'Four choices and your course file.'} Everything here can be changed later in Plan and Settings, and nothing leaves this device unless you later turn on sync.</p>
+
+      {profile?.available && !profile.on ? (
+        <Panel className="mt-5" aria-labelledby="welcome-profile">
+          <h2 id="welcome-profile" className="font-semibold">Already studying on another device?</h2>
+          <p className="mt-1 text-sm text-ink-soft">Open your profile and your progress, plan, settings and notes are here. There is nothing to set up.</p>
+          <form
+            className="mt-3 space-y-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void openMine();
+            }}
+          >
+            <PassphraseField label="Your passphrase" error={openError} value={phrase} onChange={setPhrase} />
+            <Button type="submit" variant="primary" busy={opening} disabled={!phrase.trim() || busy}>
+              Open my profile
+            </Button>
+          </form>
+          <p className="mt-2 text-sm text-ink-soft">Have the long sync code instead? Finish the set-up below, then paste it in Settings, under Your profile.</p>
+        </Panel>
+      ) : null}
+
+      <p className="mt-5 text-ink-soft">{profile?.available && !profile.on ? 'New here? ' : ''}{data?.pack ? 'Four choices, then you can start.' : 'Four choices and your course file.'} Everything here can be changed later in Plan and Settings, and nothing leaves this device unless you open or start your profile.</p>
 
       <div className="mt-6 space-y-5">
         <Panel>
@@ -116,10 +161,10 @@ export function WelcomeScreen() {
       ) : null}
 
       <div className="mt-6 flex flex-wrap gap-2">
-        <Button variant="primary" busy={busy} onClick={() => void finish(true)}>
+        <Button variant="primary" busy={busy} disabled={opening} onClick={() => void finish(true)}>
           Save and continue
         </Button>
-        <Button variant="quiet" busy={busy} onClick={() => void finish(false)}>
+        <Button variant="quiet" busy={busy} disabled={opening} onClick={() => void finish(false)}>
           Skip and use the defaults
         </Button>
       </div>

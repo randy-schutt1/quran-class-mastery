@@ -107,13 +107,13 @@ npm run files:check                # reads everything back, and confirms nothing
 
 The proposals go up without the words of the word-by-word gloss: only the places it points at. `quran/README.md` and `supabase/README.md` have the terms and the details. Until the translation is on a device, every stage uses exercises that need no translation. `QCM_BUNDLE_TRANSLATION=1 npm run build` builds the text into a copy for this Mac only; never publish that build.
 
-## Sync between devices
+## Your profile
 
-There is no account, email or password. On the first device: Settings → Sync → "Turn on sync on this device" makes a sync code. On each other device: paste it in the same place, once. Answers, study plans and decisions about translation links then stay the same everywhere, and each device rebuilds its schedules from the merged history. The same code brings the verse translation and the course PDFs from private storage. Notes, settings and PDFs added to the Library by hand do not sync. The code is the only key to the cloud copy and to those files, so keep it private. Details, checks and how to reset: [supabase/README.md](supabase/README.md).
+Since 0.9.0 (on the branch `profile` until its database change is applied). There is no account, email or password. A passphrase you choose opens your profile on any device: Settings → Your profile, or the first screen of a device that does not know you yet. Answers, study plans, settings, notes and favourites, milestones and decisions about translation links are then the same everywhere, and each device rebuilds its schedules from the merged history. The same passphrase brings the verse translation and the course PDFs from private storage. What a device already had is added to the profile, never replaced. Answers as typed, corrections made in Owner tools and PDFs added to the Library by hand stay on the device. The passphrase is the only lock on the profile and on those files, and it is stored nowhere as typed, so keep it private and do not lose it. A device that came in with the long sync code of 0.4.0 to 0.8.1 still works, and can set the passphrase. Details, checks and how to reset: [supabase/README.md](supabase/README.md).
 
 ## Privacy
 
-Classification: Personal. No account and no analytics. No network requests after the app shell has loaded, unless you turn on sync; then answers and study plans go to your own database and nowhere else. Access is whoever can use the browser on the device. Owner tools are tools, not a lock.
+Classification: Personal. No account and no analytics. No network requests after the app shell has loaded, unless you open your profile on the device; then answers, study plans, settings and notes go to your own database and nowhere else. Access is whoever can use the browser on the device. Owner tools are tools, not a lock.
 
 ## Docs
 
