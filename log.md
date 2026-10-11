@@ -382,3 +382,13 @@ Not touched: `./out` and the copy on port 3036 (still the 0.5.0 build); the clou
 
 This entry is itself a push to `main`. Whether Vercel builds it, and whether a copy held open on the live site then moves to the new build by itself, is being watched and is recorded in the next entry.
 
+## 2026-10-11 08:15 America/New_York — a newer build reaching a copy held open on the live site: first observation
+
+The push of the entry above was built by Vercel (build `mv3s6965` replaced `mv3rqwi8`). Two copies of the live site had been opened beforehand at phone size, one in WebKit (iPhone 14) and one in Chromium (Pixel 7), each past first launch with the course installed, and each was brought to the front a few seconds after the new build was announced.
+
+- Before the new build: coming to the front loaded nothing again, in both.
+- After it: each loaded itself again once, was not blank, showed Today, and still had its 467 words.
+- Brought to the front a second time: Chromium did nothing more. **WebKit loaded itself again a second time.**
+
+So the new build arrives by itself and nothing is lost, but in WebKit the first load after a deployment did not always bring the new build. Whether that is the host still answering with the old page for a few seconds after a deployment, or something in how WebKit loads the page again, is not known yet. This entry is another push to `main`; four copies are being watched through it, two of them brought to the front a minute after the new build is announced, with what the server sent for each load written down. The result goes in the next entry.
+
