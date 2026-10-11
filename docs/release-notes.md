@@ -2,7 +2,7 @@
 
 ## 0.7.1 — 2026-10-11 — the rest of the plan
 
-Not published. This is on the branch `path/plan-remainder`.
+Published on 2026-10-11, on the owner's answer "Merge and publish" when asked. The hosted copy carries no verse translation and nothing of the word-by-word gloss.
 
 - A phrase, or a word listed with a second form (a plural, an alternative), is now built from word tiles inside the frame your course writes it in, wherever the word bank comes up.
 - After a step check that goes badly (under 60%), you can stop for the day. The next day Meet, Recall and Arabic from meaning are open again for just the words you missed, and then the re-check.

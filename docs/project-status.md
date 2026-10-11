@@ -2,7 +2,7 @@
 
 Last updated: 2026-10-11 (America/New_York).
 
-**Phase:** 0.7.0 is on `main` and published at https://quran-class-mastery.vercel.app since 2026-10-11, at the owner's request ("merge and publish"): the Path is worked in steps of six stages with a check between batches of new words, built from [path-audit-and-spec.md](path-audit-and-spec.md). **Status:** the live site answers as 0.7.0 with the course built in and no verse translation; its files and the browser tests against it were checked (log.md, 2026-10-11). The copy on http://localhost:3036 is still the 0.5.0 build in `./out` and was not touched. The last four details of the plan are built as 0.7.1 on the branch `path/plan-remainder`, checked, and not published (approval queue item 12).
+**Phase:** 0.7.1 is on `main` and published at https://quran-class-mastery.vercel.app since 2026-10-11: the whole plan in [path-audit-and-spec.md](path-audit-and-spec.md) is built and live. 0.7.0 (the Path in steps of six stages) was published earlier the same day on the owner's "merge and publish"; 0.7.1 (the last four plan details) on the owner's answer when asked. **Status:** the live site answers as 0.7.1 with the course built in, no verse translation and no word-by-word gloss; its files and the browser tests against it were checked (log.md, 2026-10-11). The copy on http://localhost:3036 is still the 0.5.0 build in `./out` and was not touched.
 
 ## Milestones
 
@@ -16,7 +16,7 @@ Last updated: 2026-10-11 (America/New_York).
 | M5 Production and offline verification | Done on this Mac | 53 browser tests, 3 configurations |
 | M6 Handoff and activation packet | Done | [morning-report.md](morning-report.md), [approval-queue.md](approval-queue.md) |
 | M7 The Path in steps (0.7.0) | Published 2026-10-11 | [path-audit-and-spec.md](path-audit-and-spec.md), CHANGELOG 0.7.0, checks in `log.md` |
-| M8 The rest of the plan (0.7.1) | Built on `path/plan-remainder`; waiting for the owner | CHANGELOG 0.7.1, checks in `log.md` |
+| M8 The rest of the plan (0.7.1) | Published 2026-10-11 | CHANGELOG 0.7.1, checks in `log.md` |
 
 ## Completed
 
@@ -24,8 +24,8 @@ All P0 (FR01–FR14) and P1 (FR15–FR21) requirements, traced in [requirements-
 
 ## Open
 
-- **0.7.0 is published.** Still for the owner: the ten choices the plan left open, taken as recommended (approval queue item 9); permission for the verse translation (item 10); confirming translation links (item 11).
-- 0.7.0 has not run on a physical phone, across real days, or against the owner's own history (known issues V7, V8). The hosted site has been checked by its file scan and by the browser tests.
+- **0.7.0 and 0.7.1 are published.** Still for the owner: the ten choices the plan left open, taken as recommended (approval queue item 9); permission for the verse translation (item 10); confirming translation links (item 11).
+- 0.7.x has not run on a physical phone, across real days, or against the owner's own history (known issues V7, V8). The hosted site has been checked by its file scan and by the browser tests.
 
 - The Qur'an-wide links and their 32 rules are unreviewed (see [ayah-links.md](ayah-links.md)).
 - Physical iPhone test (needs the device; the https address now exists).

@@ -1,6 +1,6 @@
 # Known issues and verification boundaries
 
-Release 0.7.0, published 2026-10-11. Entries up to L35 date from 0.2.0 to 0.6.1. "Local-ready" and "phone-ready" are separate; only the first is claimed. Severity is the impact on the owner's study if left as is.
+Release 0.7.1, published 2026-10-11 (0.7.0 earlier the same day). Entries up to L35 date from 0.2.0 to 0.6.1. "Local-ready" and "phone-ready" are separate; only the first is claimed. Severity is the impact on the owner's study if left as is.
 
 ## Not verified
 

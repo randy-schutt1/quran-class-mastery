@@ -432,3 +432,23 @@ The goal's check listed four things the plan asked for that the published 0.7.0 
 
 Next: the owner decides whether to merge and publish 0.7.1 (approval queue item 12).
 
+## 2026-10-11 09:00 to 09:25 America/New_York — 0.7.1 merged and published; live checks pass
+
+With 0.7.1 built and checked on its branch, the goal's check still held the plan unfinished, because none of it was on `main`. Publishing is the owner's to approve, so the owner was asked, and answered "Merge and publish".
+
+- The entry in `vercel.json` that kept the host from building the branch was removed and pushed. Vercel built a preview of the branch head (`f9e61ce`) and reported success.
+- [Pull request 6](https://github.com/randy-schutt1/quran-class-mastery/pull/6) was squash-merged as `8969e76`. The tree of `main` is the tree of the branch.
+- Production answered as 0.7.1 (build `mv3u0f1d`) within a few minutes of the merge.
+
+Checked on the live site:
+
+- `health.json` reports 0.7.1. `course/manifest.json`: 467 words, 35 lessons, 232 examples, and no translation. `course/translation-en.json` and `course/translation-candidates.json` answer 404, so neither the translation nor any word-by-word gloss is on the host.
+- `npm run scan:hosted`: 145 files; the course, the links file and the Qur'an text byte for byte the tracked files; clean.
+- `npm run e2e:hosted` (now including `exercises`), desktop Chromium, phone Chromium and phone WebKit: first run 40 passed, 8 skipped, 5 failed. All five failures were in phone WebKit and were the connection dropping on this Mac partway through ("The Internet connection appears to be offline", "The network connection was lost"); in the one of them where a session was already open, the session itself carried on and only the lost requests were reported. Phone WebKit run again on its own: 14 passed, 3 skipped, 0 failed. So every test that can run against the host passes in all three configurations: 45 passed, 8 skipped.
+
+One more unit test went in before the merge: the check an open copy makes before loading itself again (231 unit tests).
+
+Not checked: a physical phone; a person studying in it; the owner's own history. Not touched: `./out` and the copy on port 3036; the cloud database.
+
+This entry is a push to `main`. Four copies of the live site, now running 0.7.1 with its new guard, are held open through the deployment it causes; what they do is in the next entry.
+
