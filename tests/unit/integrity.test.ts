@@ -231,6 +231,8 @@ describe('one right answer, one card per spelling', () => {
     let checked = 0;
     for (const target of usable) {
       const acceptable = acceptedAnswers([...target.meanings, ...sameSpelling(course.vocab, target).flatMap((t) => t.meanings)]);
+      const own = acceptedAnswers(target.meanings);
+      const sharesMeaning = new Set(course.vocab.filter((v) => [...acceptedAnswers(v.meanings)].some((a) => own.has(a))).map((v) => baseLetters(v.arabic)));
       for (const mode of ['meaning', 'arabic'] as const) {
         for (const count of [3, 5]) {
           const options = pickDistractors(course, target, `seed:${target.id}`, mode, count).map((id) => byId.get(id)!);
@@ -239,6 +241,8 @@ describe('one right answer, one card per spelling', () => {
             // Not a meaning the course lists for this spelling, and not written with its letters.
             expect([...acceptedAnswers(o.meanings)].some((a) => acceptable.has(a))).toBe(false);
             expect(baseLetters(o.arabic)).not.toBe(baseLetters(target.arabic));
+            // Shown as Arabic, it must not be written like any entry that carries the target's meaning.
+            if (mode === 'arabic') expect(sharesMeaning.has(baseLetters(o.arabic))).toBe(false);
             checked += 1;
           }
           // And no two choices read the same.

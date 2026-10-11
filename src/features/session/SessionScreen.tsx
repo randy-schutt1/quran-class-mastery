@@ -17,9 +17,14 @@ import { logError } from '@/services/logs';
 import { markMilestonesSeen } from '@/services/plans';
 import { claimSession, closeExamForGrading, endSession, eventsForSession, finalizeExam, gradeExamItem, heartbeat, saveExamAnswer, SessionConflictError, SessionOwnershipError, setExamOverride, submitAnswer } from '@/services/study';
 import { describeStorageError, getDb } from '@/storage/db';
-import { useStudyData, type StudyData } from '../data';
-import { syncMilestones } from '../session-start';
-import { ContextTask, ExamTask, FlashTask, RecognitionTask, TeachTask, TypedTask, WhyThis, type AnswerDraft } from './tasks';
+import { usePathEvents, useStudyData, type StudyData } from '../data';
+import { ContinuePath, StageDots } from '../path/StepParts';
+import { findStep, pathOf, syncMilestones } from '../session-start';
+import { StartFeedback } from '../shared/OpenSessionDialog';
+import { useStart } from '../shared/useStart';
+import { formatOf } from '@/domain/formats';
+import { ContextTask, ExamTask, FlashTask, RecognitionTask, TeachTask, TypedTask, WhyThis, type AnswerDraft, type TaskProps } from './tasks';
+import { ArabicInputTask, ChoiceTask, MatchTask, SelectAllTask, SpotTask, TypedGroupTask } from './tasks2';
 
 const HEARTBEAT_MS = 5_000;
 
@@ -54,6 +59,10 @@ export function SessionScreen() {
       cancelled = true;
     };
   }, [resolved]);
+
+  // A stage started from a finished session's summary becomes the session on screen.
+  const openId = data?.openSession?.id;
+  if (resolved && openId && openId !== sessionId) setSessionId(openId);
 
   const session = useSessionRow(sessionId);
 
@@ -287,19 +296,7 @@ function Runner({ session, data }: { session: SessionRow; data: StudyData }) {
               Study time is paused after {data.settings.idleSeconds} seconds without activity. It resumes when you tap or type.
             </Notice>
           ) : null}
-          {session.exam ? (
-            <ExamTask item={item} vocab={vocab} data={data} busy={busy} onSave={saveExam} onInteract={interact} />
-          ) : item.taskType === 'teach' ? (
-            <TeachTask {...props} />
-          ) : item.taskType === 'recognition' ? (
-            <RecognitionTask {...props} />
-          ) : item.taskType === 'typed' ? (
-            <TypedTask {...props} />
-          ) : item.taskType === 'context' ? (
-            <ContextTask {...props} />
-          ) : (
-            <FlashTask {...props} />
-          )}
+          {session.exam ? <ExamTask item={item} vocab={vocab} data={data} busy={busy} onSave={saveExam} onInteract={interact} /> : <Exercise {...props} />}
           {!session.exam ? <WhyThis item={item} data={data} now={new Date()} /> : null}
         </Panel>
       )}
@@ -332,6 +329,38 @@ function Runner({ session, data }: { session: SessionRow; data: StudyData }) {
       </Dialog>
     </div>
   );
+}
+
+/** The screen for a card, chosen by the exercise it stands for. */
+function Exercise(props: TaskProps) {
+  const { item } = props;
+  const several = (item.group?.length ?? 0) > 1;
+  switch (formatOf(item)) {
+    case 'teach':
+      return <TeachTask {...props} />;
+    case 'mc-meaning':
+      return <RecognitionTask {...props} />;
+    case 'typed-meaning':
+      return several ? <TypedGroupTask {...props} /> : <TypedTask {...props} />;
+    case 'context-typed':
+      return <TypedTask {...props} />;
+    case 'context-meaning':
+      return <ContextTask {...props} />;
+    case 'match':
+      return <MatchTask {...props} />;
+    case 'spot-form':
+      return <SpotTask {...props} />;
+    case 'contrast':
+      return several ? <SelectAllTask {...props} /> : <ChoiceTask {...props} />;
+    case 'mc-arabic':
+    case 'bank-arabic':
+    case 'cloze-ar':
+      return <ChoiceTask {...props} />;
+    case 'typed-arabic':
+      return <ArabicInputTask {...props} />;
+    default:
+      return <FlashTask {...props} />;
+  }
 }
 
 // ---------- Exam results ----------
@@ -395,7 +424,7 @@ function ExamResults({ session, data }: { session: SessionRow; data: StudyData }
                 {grade.answered ? (
                   <>
                     <dt className="text-ink-soft">You</dt>
-                    <dd>{item.taskType === 'recognition' ? (chosen?.meanings.join(' / ') ?? 'No choice') : item.response?.text || 'Left blank'}</dd>
+                    <dd>{item.taskType === 'recognition' ? (chosen ? (formatOf(item) === 'mc-arabic' ? <WordArabic text={chosen.arabic} size="row" /> : chosen.meanings.join(' / ')) : 'No choice') : item.response?.text || 'Left blank'}</dd>
                   </>
                 ) : null}
               </dl>
@@ -590,17 +619,74 @@ function Summary({ session, data }: { session: SessionRow; data: StudyData }) {
         </Panel>
       ) : null}
 
+      <PathNext session={session} data={data} fallback={nextAction} />
+    </div>
+  );
+}
+
+/**
+ * What comes next. After a stage, or a day's session, that is the Path: where
+ * the step now stands, read from the answers, and the button for its next
+ * stage. Otherwise the session's own suggestion.
+ */
+function PathNext({ session, data, fallback }: { session: SessionRow; data: StudyData; fallback: { href: string; label: string; why: string } }) {
+  const pathEvents = usePathEvents();
+  const s = useStart();
+  const onPath = session.kind === 'stage' || session.kind === 'check' || session.kind === 'daily';
+  const path = pathEvents && onPath ? pathOf(data, pathEvents, new Date()) : null;
+  const found = path && session.scope?.unitId ? findStep(data, path, session.scope.unitId) : null;
+  if (!path || (!found && (!path.current || path.hold))) {
+    return (
       <Panel className="mt-3">
         <h2 className="font-semibold">Next</h2>
-        <p className="mt-1 text-sm text-ink-soft">{nextAction.why}</p>
+        <p className="mt-1 text-sm text-ink-soft">{path?.hold ? path.hold.text : fallback.why}</p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <LinkButton href={nextAction.href} variant="primary">
-            {nextAction.label}
+          <LinkButton href={fallback.href} variant="primary">
+            {fallback.label}
           </LinkButton>
           <LinkButton href="/">Back to Today</LinkButton>
         </div>
       </Panel>
-    </div>
+    );
+  }
+  const step = found?.step;
+  const stage = session.scope?.stage;
+  const left = step && stage && stage in step.unmet ? step.unmet[stage as keyof typeof step.unmet] : [];
+  const names = (ids: string[]) => ids.map((id) => data.vocabById.get(id)?.meanings.join(' / ')).filter(Boolean).join('; ');
+  return (
+    <Panel className="mt-3" aria-label="Next on your Path">
+      <StartFeedback s={s} />
+      {step && found ? (
+        <div className="mb-3 border-b border-line pb-3">
+          <h2 className="font-semibold">
+            {found.lesson.title}, step {step.index}
+          </h2>
+          <div className="mt-1.5">
+            <StageDots step={step} />
+          </div>
+          <p className="mt-2 text-sm">
+            {step.ready
+              ? step.carried.length > 0
+                ? `This step goes forward with ${step.carried.length} ${step.carried.length === 1 ? 'word' : 'words'} carried: ${names(step.carried)}. They will open your next sessions.`
+                : 'This step is ready: every word was recalled in the check. That means you can go on today. Whether the words hold is shown by the reviews on later days.'
+              : stage === 's6' || stage === 's6r'
+                ? `${step.check.missed.length} ${step.check.missed.length === 1 ? 'word was' : 'words were'} missed in the check: ${names(step.check.missed)}.`
+                : left.length > 0
+                  ? `${left.length} ${left.length === 1 ? 'word still needs' : 'words still need'} this stage: ${names(left)}. Going on asks only for ${left.length === 1 ? 'it' : 'them'}.`
+                  : 'This stage is done.'}
+          </p>
+        </div>
+      ) : (
+        <h2 className="mb-2 font-semibold">Next on your Path</h2>
+      )}
+      {/* The step shown above is the one this goes on with, unless it has just become ready. */}
+      <ContinuePath data={data} path={path} events={pathEvents ?? []} s={s} bare={!!step && path.current?.step.unitId === step.unitId} />
+      <div className="mt-3">
+        <LinkButton href="/" variant="quiet" className="px-0">
+          Back to Today
+        </LinkButton>
+      </div>
+    </Panel>
   );
 }
 

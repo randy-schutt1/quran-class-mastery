@@ -3,7 +3,7 @@ import { shuffled } from '@/lib/random';
 import { isVocabEligible, usableSegmentIndex } from './content';
 import { meaningsOverlap } from './grading';
 import { isWeak } from './mastery';
-import { contextChoices, quranExampleId, type QuranIndex } from './quran';
+import { ayahByExampleId, contextChoices, exampleFromAyah, quranExampleId, type QuranIndex } from './quran';
 import { isDue } from './scheduler';
 import { cardIdOf, type ExampleRow, type ItemReason, type LessonRow, type PlanRow, type ProfileRow, type ScheduleRow, type SessionItem, type SettingsRow, type Skill, type TaskType, type VocabRow } from './types';
 
@@ -20,6 +20,19 @@ export interface CourseData {
   examples: ExampleRow[];
   /** The whole Qur'an linked to this course, when available. */
   quran?: QuranIndex | null;
+  /** Word-in-ayah links a person has confirmed, as `exampleId|vocabId`. Only these may move a context schedule. */
+  reviewedLinks?: Set<string>;
+}
+
+/**
+ * Has a person confirmed that this word in this ayah is the course entry, in
+ * its listed sense? The course's own example links count once the owner has
+ * approved them. Links made by rule across the Qur'an say only that the word
+ * is a form of the entry, so a meaning question on one of them is practice.
+ */
+export function contextReviewed(course: CourseData, option: ContextOption, vocabId: string): boolean {
+  if (course.reviewedLinks?.has(`${option.exampleId}|${vocabId}`)) return true;
+  return course.examples.find((e) => e.id === option.exampleId)?.segments[option.segmentIndex]?.linkStatus === 'source-checked';
 }
 
 export interface LessonAccess {
@@ -90,7 +103,10 @@ export function pickDistractors(course: CourseData, target: VocabRow, seed: stri
   const lessonPart = new Map(course.lessons.map((l) => [l.id, l.partId]));
   const targetLetters = baseLetters(target.arabic);
   const acceptable = [...target.meanings, ...sameSpelling(course.vocab, target).flatMap((t) => t.meanings)];
-  const usable = course.vocab.filter((v) => v.id !== target.id && isVocabEligible(v) && !meaningsOverlap(v.meanings, acceptable) && baseLetters(v.arabic) !== targetLetters);
+  // When the choices are Arabic, a word written like any entry that carries the target's meaning would be a second right answer.
+  const lettersWithMeaning = new Set(mode === 'arabic' ? course.vocab.filter((v) => !v.retired && meaningsOverlap(v.meanings, target.meanings)).map((v) => baseLetters(v.arabic)) : []);
+  lettersWithMeaning.add(targetLetters);
+  const usable = course.vocab.filter((v) => v.id !== target.id && isVocabEligible(v) && !meaningsOverlap(v.meanings, acceptable) && !lettersWithMeaning.has(baseLetters(v.arabic)));
   const tiers = [
     usable.filter((v) => v.lessonId === target.lessonId),
     usable.filter((v) => v.lessonId !== target.lessonId && lessonPart.get(v.lessonId) === lessonPart.get(target.lessonId)),
@@ -109,14 +125,31 @@ export function pickDistractors(course: CourseData, target: VocabRow, seed: stri
   return chosen.map((c) => c.id);
 }
 
-export function contextExampleFor(course: CourseData, vocabId: string, seed: string): { exampleId: string; segmentIndex: number } | null {
+export interface ContextOption {
+  exampleId: string;
+  segmentIndex: number;
+}
+
+/** Every ayah in which this entry can be asked: the course's own examples, then short ayahs from the rest of the Qur'an. */
+export function contextOptionsFor(course: CourseData, vocabId: string): ContextOption[] {
   const own = course.examples.map((e) => ({ exampleId: e.id, segmentIndex: usableSegmentIndex(e, vocabId), ayah: quranExampleId(e) })).filter((o) => o.segmentIndex >= 0);
-  // The course's own examples, plus short ayahs from the rest of the Qur'an that contain the word.
   const taken = new Set(own.map((o) => o.ayah));
   const wider = course.quran ? contextChoices(course.quran, vocabId).filter((o) => !taken.has(o.exampleId)) : [];
-  const options = [...own.map(({ exampleId, segmentIndex }) => ({ exampleId, segmentIndex })), ...wider.map(({ exampleId, segmentIndex }) => ({ exampleId, segmentIndex }))];
+  return [...own.map(({ exampleId, segmentIndex }) => ({ exampleId, segmentIndex })), ...wider.map(({ exampleId, segmentIndex }) => ({ exampleId, segmentIndex }))];
+}
+
+export function contextExampleFor(course: CourseData, vocabId: string, seed: string): ContextOption | null {
+  const options = contextOptionsFor(course, vocabId);
   if (options.length === 0) return null;
   return shuffled(options, seed)[0];
+}
+
+/** The example behind an id: one of the course's own, or an ayah of the whole Qur'an. */
+export function exampleOf(course: CourseData, exampleId: string): ExampleRow | undefined {
+  const own = course.examples.find((e) => e.id === exampleId);
+  if (own || !course.quran) return own;
+  const ayah = ayahByExampleId(course.quran, exampleId);
+  return ayah ? exampleFromAyah(ayah) : undefined;
 }
 
 const taskForSkill = (skill: Skill): TaskType => (skill === 'recall' ? 'flashcard' : skill === 'produce' ? 'production' : 'context');
@@ -127,10 +160,14 @@ export function makeItem(course: CourseData, v: VocabRow, skill: Skill, reason: 
   keyCounter += 1;
   const item: SessionItem = { key: `${Date.now().toString(36)}${keyCounter.toString(36)}`, cardId: cardIdOf(v.id, skill), vocabId: v.id, skill, taskType: task, reason, state: 'pending' };
   if (task === 'context') {
-    const ex = contextExampleFor(course, v.id, `${seed}:${v.id}`);
+    // A confirmed link is used when there is one; otherwise the card is practice and moves no schedule.
+    const all = contextOptionsFor(course, v.id);
+    const confirmed = all.filter((o) => contextReviewed(course, o, v.id));
+    const ex = shuffled(confirmed.length > 0 ? confirmed : all, `${seed}:${v.id}`)[0];
     if (!ex) return null;
     item.exampleId = ex.exampleId;
     item.segmentIndex = ex.segmentIndex;
+    if (confirmed.length === 0) item.practiceOnly = true;
   }
   if (task === 'recognition') {
     const distractors = pickDistractors(course, v, `${seed}:${v.id}`);
@@ -154,6 +191,12 @@ export interface DailyPlanInput {
   observedSeconds: number | null;
   /** Override for the session length; defaults to the plan's daily minutes. */
   minutes?: number;
+  /**
+   * The next stage of the Path, already built. When this is given, new words
+   * come only through it: the session is today's reviews followed by these
+   * cards. `held` says why the Path is not adding anything, when it is not.
+   */
+  path?: { items: SessionItem[]; held: string | null };
 }
 
 export interface DailyPlan {
@@ -337,7 +380,21 @@ export function buildDailyPlan(input: DailyPlanInput): DailyPlan {
   const introductions: SessionItem[][] = [];
   let newHeldBack: string | null = null;
   const allowance = Math.max(0, plan.newPerDay - input.introducedToday);
-  if (fresh.length === 0) newHeldBack = introducedIds.size >= eligibleVocab.length ? 'Every available word has been introduced.' : 'No unlocked lesson has new words. Open the next lesson on the Path.';
+  let pathItems: SessionItem[] = [];
+  if (input.path) {
+    const cost = input.path.items.reduce((n, i) => n + secondsFor(i, secondsPerReview), 0);
+    const pathWords = new Set(input.path.items.map((i) => i.vocabId));
+    if (input.path.items.length === 0) newHeldBack = input.path.held ?? (introducedIds.size >= eligibleVocab.length ? 'Every available word has been introduced.' : null);
+    else if (backlog > 0) newHeldBack = 'Reviews come first: the Path continues once the due reviews fit in one session.';
+    else if (reviews.length > 0 && spent + cost > budgetSeconds) newHeldBack = 'Reviews used the time today. Your Path step is waiting; start it from the Path, or choose a longer session.';
+    else {
+      // A word being worked on in the step is asked there, not also as a review.
+      for (let i = reviews.length - 1; i >= 0; i -= 1) if (pathWords.has(reviews[i].vocabId)) reviews.splice(i, 1);
+      pathItems = input.path.items;
+      spent += cost;
+      counts.step = pathWords.size;
+    }
+  } else if (fresh.length === 0) newHeldBack = introducedIds.size >= eligibleVocab.length ? 'Every available word has been introduced.' : 'No unlocked lesson has new words. Open the next lesson on the Path.';
   else if (backlog > 0) newHeldBack = 'Reviews come first: new words wait until the due reviews fit in one session.';
   else if (allowance === 0) newHeldBack = `Today's limit of ${plan.newPerDay} new words is reached.`;
   else {
@@ -357,16 +414,18 @@ export function buildDailyPlan(input: DailyPlanInput): DailyPlan {
 
   // 5. Transfer: open one further skill for words already recalled after a delay.
   const transferCap = backlog > 0 ? 0 : 3;
+  const pathVocab = new Set(pathItems.map((i) => i.vocabId));
   let transfer = 0;
   const have = new Set(schedules.map((s) => s.cardId));
   for (const s of live.filter((x) => x.skill === 'recall' && x.stats.delayedCorrect >= 1).sort((a, b) => a.introducedAt.localeCompare(b.introducedAt))) {
     if (transfer >= transferCap || spent + secondsPerReview > budgetSeconds) break;
     const v = vocabById.get(s.vocabId);
-    if (!v || taken(v)) continue;
+    if (!v || taken(v) || pathVocab.has(v.id)) continue;
     const next = (['context', 'produce'] as Skill[]).find((skill) => enabled.has(skill) && !have.has(cardIdOf(v.id, skill)));
     if (!next) continue;
     const item = makeItem(course, v, next, 'transfer', seed);
-    if (!item) continue;
+    // A card that cannot be scheduled would be offered again every day; context on unconfirmed links is met in the Path stages instead.
+    if (!item || item.practiceOnly) continue;
     reviews.push(item);
     claim(v);
     spent += secondsPerReview;
@@ -374,7 +433,7 @@ export function buildDailyPlan(input: DailyPlanInput): DailyPlan {
     transfer += 1;
   }
 
-  const ordered = interleave(shuffledKeepingOverdueFirst(reviews, seed), introductions);
+  const ordered = [...interleave(shuffledKeepingOverdueFirst(reviews, seed), introductions), ...pathItems];
   const nextDue = live.filter((s) => !isDue(s, now)).sort((a, b) => a.due.localeCompare(b.due))[0]?.due ?? null;
   return info(ordered, {
     dueTotal: dueDistinct,
@@ -382,8 +441,8 @@ export function buildDailyPlan(input: DailyPlanInput): DailyPlan {
     backlog,
     backlogSessions: backlog > 0 ? Math.ceil(dueDistinct / perSession) : 0,
     newAvailable: fresh.length,
-    newIncluded: introductions.length,
-    newHeldBack: introductions.length > 0 ? null : newHeldBack,
+    newIncluded: introductions.length + pathItems.filter((i) => i.taskType === 'teach').length,
+    newHeldBack: introductions.length > 0 || pathItems.length > 0 ? null : newHeldBack,
     empty: ordered.length === 0 ? 'nothing-due' : null,
     nextDueAt: nextDue,
   });

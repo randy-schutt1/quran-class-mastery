@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ayahRef, AyahText, WordArabic } from '@/components/arabic';
 import { Button, inputClass, Notice } from '@/components/ui';
+import { formatOf } from '@/domain/formats';
 import { acceptedAnswers, gradeTyped, normalizeAnswer } from '@/domain/grading';
 import { STAGE_HELP, STAGE_LABEL, stageOf } from '@/domain/mastery';
 import { lookAlikes, sameSpelling } from '@/domain/planner';
@@ -22,6 +23,9 @@ export interface AnswerDraft {
   selfRating?: Rating | null;
   response?: string | null;
   manualOverride?: boolean;
+  /** The other words answered on the same card. */
+  also?: { vocabId: string; outcome: Outcome }[];
+  spelling?: 'exact' | 'letters' | 'near' | 'wrong' | null;
 }
 
 export interface TaskProps {
@@ -69,7 +73,7 @@ export function sourceLine(data: StudyData, vocab: VocabRow): ReactNode {
   );
 }
 
-function Answer({ vocab, data, show = 'meaning' }: { vocab: VocabRow; data: StudyData; show?: 'meaning' | 'arabic' | 'both' }) {
+export function Answer({ vocab, data, show = 'meaning' }: { vocab: VocabRow; data: StudyData; show?: 'meaning' | 'arabic' | 'both' }) {
   const twins = sameSpelling(data.vocab, vocab);
   const note = data.annotations.get(vocab.id);
   return (
@@ -121,7 +125,7 @@ function hintsFor(vocab: VocabRow): string[] {
   return [`It is in the list “${vocab.category}”.`, `Starts like this: ${pattern}`];
 }
 
-function HintBar({ vocab, enabled, hints, onHint }: { vocab: VocabRow; enabled: boolean; hints: number; onHint: () => void }) {
+export function HintBar({ vocab, enabled, hints, onHint }: { vocab: VocabRow; enabled: boolean; hints: number; onHint: () => void }) {
   const all = useMemo(() => hintsFor(vocab), [vocab]);
   if (!enabled) return null;
   return (
@@ -146,7 +150,7 @@ function HintBar({ vocab, enabled, hints, onHint }: { vocab: VocabRow; enabled: 
   );
 }
 
-function GradeRow({ assisted, busy, onGrade }: { assisted: boolean; busy: boolean; onGrade: (outcome: Outcome, rating: Rating | null) => void }) {
+export function GradeRow({ assisted, busy, onGrade }: { assisted: boolean; busy: boolean; onGrade: (outcome: Outcome, rating: Rating | null) => void }) {
   if (assisted) {
     return (
       <div className="mt-5 grid grid-cols-2 gap-2">
@@ -181,7 +185,7 @@ function GradeRow({ assisted, busy, onGrade }: { assisted: boolean; busy: boolea
   );
 }
 
-function Prompt({ children, label }: { children: ReactNode; label: string }) {
+export function Prompt({ children, label }: { children: ReactNode; label: string }) {
   return (
     <div className="text-center">
       <p className="text-sm font-medium text-ink-soft">{label}</p>
@@ -325,7 +329,21 @@ export function FlashTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
             </p>
           ) : null}
           <div className="mt-3 text-center">{sourceLine(data, vocab)}</div>
-          <GradeRow assisted={hints > 0} busy={busy} onGrade={(outcome, rating) => onAnswer({ outcome, hintCount: hints, revealed: false, selfRating: rating, response: production ? attempt.trim() || null : null })} />
+          <GradeRow
+            assisted={hints > 0}
+            busy={busy}
+            onGrade={(outcome, rating) =>
+              onAnswer({
+                outcome,
+                hintCount: hints,
+                revealed: false,
+                selfRating: rating,
+                response: production ? attempt.trim() || null : null,
+                // One card stands for every known entry with this spelling; each gets the same answer.
+                also: (item.group ?? []).filter((id) => id !== vocab.id).map((vocabId) => ({ vocabId, outcome })),
+              })
+            }
+          />
         </div>
       )}
     </div>
@@ -577,18 +595,17 @@ export function ExamTask({ item, vocab, data, busy, onSave, onInteract }: { item
     inputRef.current?.focus();
   }, [item.key]);
   if (item.taskType === 'recognition') {
+    const arabic = formatOf(item) === 'mc-arabic';
     return (
       <div>
-        <Prompt label="Choose the meaning">
-          <WordArabic text={vocab.arabic} size="prompt" className="block" />
-        </Prompt>
+        <Prompt label={arabic ? 'Choose the Arabic for' : 'Choose the meaning'}>{arabic ? <span className="text-3xl font-bold">{vocab.meanings.join(' / ')}</span> : <WordArabic text={vocab.arabic} size="prompt" className="block" />}</Prompt>
         <fieldset className="mt-4">
-          <legend className="sr-only">Possible meanings</legend>
-          <div className="grid gap-2">
+          <legend className="sr-only">Possible answers</legend>
+          <div className={arabic ? 'grid grid-cols-2 gap-2' : 'grid gap-2'}>
             {choices.map((c) => (
-              <label key={c.id} className={`flex min-h-12 cursor-pointer items-center rounded-[var(--radius-control)] border px-4 py-2 has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-[var(--focus)] ${picked === c.id ? 'border-emerald bg-emerald-wash font-semibold' : 'border-line bg-surface'}`}>
+              <label key={c.id} className={`flex min-h-12 cursor-pointer items-center rounded-[var(--radius-control)] border px-4 py-2 has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-[var(--focus)] ${arabic ? 'justify-center' : ''} ${picked === c.id ? 'border-emerald bg-emerald-wash font-semibold' : 'border-line bg-surface'}`}>
                 <input type="radio" name="exam-choice" className="sr-only" checked={picked === c.id} onChange={() => { setPicked(c.id); onInteract(); }} />
-                {c.meanings.join(' / ')}
+                {arabic ? <WordArabic text={c.arabic} size="row" /> : c.meanings.join(' / ')}
               </label>
             ))}
           </div>

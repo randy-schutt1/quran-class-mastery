@@ -1,0 +1,343 @@
+import { baseLetters } from '@/lib/arabic';
+import { diffDays, studyDateOf } from '@/lib/time';
+import { isVocabEligible } from './content';
+import { isRecallFormat } from './formats';
+import { meaningsOverlap } from './grading';
+import { PATH } from './path-config';
+import { isDue } from './scheduler';
+import type { EventRow, LessonRow, PlanRow, ProfileRow, ScheduleRow, SettingsRow, StageId, VocabRow } from './types';
+
+// The Path: each lesson is worked through in small steps, and each step in six
+// short stages. Everything here is read off the answer log. Nothing about the
+// Path is stored anywhere else, so it follows the learner to another device
+// with the answers themselves, and survives a rebuild.
+//
+//   Ready    the step's check was passed. That opens the next step.
+//   Holding  a later, separate thing: words recalled after a day or more.
+//
+// Being ready to go on today is never treated as having retained anything.
+
+export const STAGES: StageId[] = ['s1', 's2', 's3', 's4', 's5', 's6'];
+
+export const STAGE_INFO: Record<StageId, { title: string; about: string }> = {
+  s1: { title: 'Meet', about: 'Read each new word, then pick its meaning.' },
+  s2: { title: 'Recall', about: 'Give each meaning from memory, with nothing to choose from.' },
+  s3: { title: 'Arabic from meaning', about: 'See the meaning and find the Arabic.' },
+  s4: { title: 'In the Qur’an', about: 'Find these words inside ayahs.' },
+  s5: { title: 'Mixed practice', about: 'These words together with earlier ones.' },
+  s6: { title: 'Step check', about: 'No hints, and results at the end. Passing opens the next step.' },
+};
+
+export type StageStatus = 'locked' | 'open' | 'done';
+
+export interface StepState {
+  /** `lessonId#n`, or `lessonId#earlier` for words introduced before steps existed. */
+  unitId: string;
+  lessonId: string;
+  index: number;
+  kind: 'step' | 'earlier';
+  /** Usable words of the step, in course order. */
+  words: string[];
+  /** The step has been opened: its words are fixed by the answers that introduced them. */
+  started: boolean;
+  stages: Record<StageId, StageStatus>;
+  /** Words that still have to meet each stage. */
+  unmet: Record<StageId, string[]>;
+  nextStage: StageId | null;
+  ready: boolean;
+  /** Words still missed when the step went forward anyway. They keep coming back. */
+  carried: string[];
+  check: { runs: number; lastRunAt: string | null; missed: string[]; needsRepair: boolean; firstScore: number | null };
+  /** Study date of the latest answer in this step. */
+  lastDate: string | null;
+}
+
+export interface LessonPath {
+  lessonId: string;
+  unlocked: boolean;
+  reason: 'first' | 'earlier-lessons-ready' | 'class' | 'started' | 'locked';
+  eligible: number;
+  quarantined: number;
+  steps: StepState[];
+  ready: boolean;
+  /** The step to work on, when the lesson is open and not finished. */
+  current: StepState | null;
+}
+
+export interface PathHold {
+  kind: 'unconfirmed' | 'reviews' | 'away' | 'daily-limit';
+  text: string;
+}
+
+export interface PathState {
+  lessons: Map<string, LessonPath>;
+  /** Where "continue" goes. */
+  current: { lesson: LessonRow; step: StepState; stage: StageId } | null;
+  /** Why a new step cannot be opened right now. A step already begun is never held. */
+  hold: PathHold | null;
+  /** Introduced words that have not yet been recalled on a later day. */
+  unconfirmed: number;
+  stepsReady: number;
+  stepsTotal: number;
+}
+
+export interface PathInput {
+  lessons: LessonRow[];
+  vocab: VocabRow[];
+  /** Any answers; only those tagged with a step are read. */
+  events: EventRow[];
+  schedules: ScheduleRow[];
+  profile: Pick<ProfileRow, 'unlocks' | 'timezone'>;
+  settings: Pick<SettingsRow, 'batchSize' | 'maxUnconfirmed'>;
+  plan: Pick<PlanRow, 'assignmentLessonIds' | 'newPerDay' | 'dailyMinutes'>;
+  now: Date;
+}
+
+export const unitIdOf = (lessonId: string, index: number): string => `${lessonId}#${index}`;
+const EARLIER = 'earlier';
+
+const spelling = (v: VocabRow): string => v.arabic.normalize('NFC');
+
+/** Two entries a learner could mix up: the same spelling, the same letters, or the same listed meaning. */
+export function confusable(a: VocabRow, b: VocabRow): boolean {
+  return a.id !== b.id && (baseLetters(a.arabic) === baseLetters(b.arabic) || meaningsOverlap(a.meanings, b.meanings));
+}
+
+function chunkEven<T>(items: T[], size: number): T[][] {
+  if (items.length === 0) return [];
+  const count = Math.ceil(items.length / Math.max(1, size));
+  const base = Math.floor(items.length / count);
+  let extra = items.length % count;
+  const out: T[][] = [];
+  let at = 0;
+  for (let c = 0; c < count; c += 1) {
+    const n = base + (extra > 0 ? 1 : 0);
+    extra -= 1;
+    out.push(items.slice(at, at + n));
+    at += n;
+  }
+  return out;
+}
+
+/**
+ * Split a lesson's remaining words into steps, in course order. Steps are as
+ * even as they can be, so there is no stray step of one. Where a step would
+ * hold entries that are easily confused, the lesson is cut into smaller steps.
+ */
+export function planSteps(words: VocabRow[], size: number): VocabRow[][] {
+  const chunks = chunkEven(words, size);
+  const small = Math.min(size, PATH.confusableStepSize);
+  const crowded = chunks.some((c) => c.length > small && c.some((a, i) => c.slice(i + 1).some((b) => confusable(a, b))));
+  return crowded && small < size ? chunkEven(words, small) : chunks;
+}
+
+export function stepSizeFor(settings: Pick<SettingsRow, 'batchSize'>, afterHardStep: boolean): number {
+  const base = Math.max(PATH.minStepSize, Math.min(settings.batchSize, PATH.stepSize));
+  return afterHardStep ? Math.max(PATH.minStepSize, base - 1) : base;
+}
+
+const blankStages = (status: StageStatus): Record<StageId, StageStatus> => ({ s1: status, s2: status, s3: status, s4: status, s5: status, s6: status });
+const blankUnmet = (words: string[]): Record<StageId, string[]> => ({ s1: [...words], s2: [...words], s3: [...words], s4: [...words], s5: [...words], s6: [...words] });
+
+const RECOGNISED = new Set(['mc-meaning', 'match', 'contrast']);
+const PRODUCED = new Set(['bank-arabic', 'typed-arabic', 'say-arabic', 'contrast']);
+
+function evaluate(step: StepState, vocabById: Map<string, VocabRow>, events: EventRow[], tz: string): void {
+  const words = step.words;
+  // Entries of this step spelled alike are one prompt, so what one of them has earned the others have too.
+  const mates = new Map<string, string[]>();
+  for (const w of words) mates.set(w, words.filter((o) => o !== w && vocabById.get(o) && vocabById.get(w) && spelling(vocabById.get(o) as VocabRow) === spelling(vocabById.get(w) as VocabRow)));
+  const which = (test: (e: EventRow) => boolean): Set<string> => {
+    const got = new Set<string>();
+    for (const e of events) if (test(e)) got.add(e.vocabId);
+    for (const w of words) if (!got.has(w) && (mates.get(w) ?? []).some((m) => got.has(m))) got.add(w);
+    return got;
+  };
+  const spaced = (e: EventRow) => e.sinceExposure === null || e.sinceExposure === undefined || e.sinceExposure >= PATH.spacedAfter;
+  const recallAnswer = (e: EventRow) => e.skill === 'recall' && isRecallFormat(e);
+
+  const taught = new Set(events.filter((e) => e.taskType === 'teach').map((e) => e.vocabId));
+  const recognised = which((e) => e.outcome === 'correct' && RECOGNISED.has(e.format ?? ''));
+  const recalled = which((e) => recallAnswer(e) && e.unaided && spaced(e));
+  const produced = which((e) => e.stage === 's3' && e.outcome === 'correct' && PRODUCED.has(e.format ?? ''));
+  const inAyah = which((e) => e.stage === 's4');
+  const mixed = which((e) => e.stage === 's5');
+  const checked = which((e) => (e.stage === 's6' || e.stage === 's6r') && recallAnswer(e) && e.outcome === 'correct');
+
+  step.unmet = {
+    s1: words.filter((w) => !(taught.has(w) && recognised.has(w))),
+    s2: words.filter((w) => !recalled.has(w)),
+    s3: words.filter((w) => !produced.has(w)),
+    s4: words.filter((w) => !inAyah.has(w)),
+    s5: words.filter((w) => !mixed.has(w)),
+    s6: words.filter((w) => !checked.has(w)),
+  };
+
+  // A check run is one sitting of the check, or of a re-check. It counts once every question in it was answered.
+  const runs = new Map<string, { answered: number; size: number; correct: number; at: string; full: boolean }>();
+  for (const e of events) {
+    if (e.stage !== 's6' && e.stage !== 's6r') continue;
+    const id = e.sessionId ?? e.id;
+    const r = runs.get(id) ?? { answered: 0, size: e.runSize ?? Number.POSITIVE_INFINITY, correct: 0, at: e.happenedAt, full: e.stage === 's6' };
+    r.answered += 1;
+    if (e.outcome === 'correct') r.correct += 1;
+    if (e.happenedAt > r.at) r.at = e.happenedAt;
+    runs.set(id, r);
+  }
+  const complete = [...runs.values()].filter((r) => r.answered >= r.size).sort((a, b) => a.at.localeCompare(b.at));
+  const lastRunAt = complete.length ? complete[complete.length - 1].at : null;
+  const firstFull = complete.find((r) => r.full);
+  const missed = complete.length ? step.unmet.s6 : [];
+  const repaired = new Set(events.filter((e) => e.stage === 'repair' && recallAnswer(e) && e.outcome === 'correct' && lastRunAt !== null && e.happenedAt > lastRunAt).map((e) => e.vocabId));
+
+  const passed = step.unmet.s6.length === 0;
+  step.ready = passed || complete.length >= PATH.maxCheckRuns;
+  step.carried = step.ready && !passed ? [...step.unmet.s6] : [];
+  step.check = {
+    runs: complete.length,
+    lastRunAt,
+    missed,
+    needsRepair: !step.ready && missed.length > 0 && missed.some((w) => !repaired.has(w)),
+    firstScore: firstFull ? firstFull.correct / firstFull.answered : null,
+  };
+
+  const done = (s: StageId) => step.unmet[s].length === 0;
+  const st = blankStages('locked');
+  st.s1 = done('s1') ? 'done' : 'open';
+  st.s2 = done('s2') ? 'done' : st.s1 === 'done' ? 'open' : 'locked';
+  st.s3 = done('s3') ? 'done' : st.s2 === 'done' ? 'open' : 'locked';
+  // In the Qur'an and mixed practice can be done in either order.
+  st.s4 = done('s4') ? 'done' : st.s3 === 'done' ? 'open' : 'locked';
+  st.s5 = done('s5') ? 'done' : st.s3 === 'done' ? 'open' : 'locked';
+  st.s6 = step.ready ? 'done' : st.s4 === 'done' && st.s5 === 'done' ? 'open' : 'locked';
+  step.stages = st;
+  step.nextStage = step.ready ? null : (STAGES.find((s) => st[s] === 'open') ?? null);
+  step.lastDate = events.length ? studyDateOf(events[events.length - 1].happenedAt, tz) : null;
+}
+
+/** Was this step hard enough that the next one should be smaller? */
+const wasHard = (s: StepState): boolean => s.kind === 'step' && s.ready && ((s.check.firstScore !== null && s.check.firstScore < PATH.hardStepBelow) || s.carried.length >= PATH.hardStepCarried);
+
+export function buildPath(input: PathInput): PathState {
+  const { lessons, vocab, events, schedules, profile, settings, plan, now } = input;
+  const tz = profile.timezone;
+  const today = studyDateOf(now, tz);
+  const vocabById = new Map(vocab.map((v) => [v.id, v]));
+
+  const byUnit = new Map<string, EventRow[]>();
+  const declared = new Map<string, string[]>();
+  for (const e of [...events].filter((x) => !!x.unitId).sort((a, b) => a.happenedAt.localeCompare(b.happenedAt) || a.id.localeCompare(b.id))) {
+    const id = e.unitId as string;
+    const list = byUnit.get(id);
+    if (list) list.push(e);
+    else byUnit.set(id, [e]);
+    if (e.unitWords && !declared.has(id)) declared.set(id, e.unitWords);
+  }
+
+  const recall = new Map(schedules.filter((s) => s.skill === 'recall').map((s) => [s.vocabId, s]));
+  const jumps = new Set([...profile.unlocks.map((u) => u.lessonId), ...plan.assignmentLessonIds]);
+  const byLesson = new Map<string, VocabRow[]>();
+  for (const v of vocab) if (!v.retired) byLesson.set(v.lessonId, [...(byLesson.get(v.lessonId) ?? []), v]);
+
+  const ordered = [...lessons].sort((a, b) => a.order - b.order);
+  const out = new Map<string, LessonPath>();
+  const allReady: StepState[] = [];
+
+  // First pass: the steps that already exist, so that "the last two steps were hard" is known before any are planned.
+  const startedByLesson = new Map<string, StepState[]>();
+  for (const l of ordered) {
+    const words = (byLesson.get(l.id) ?? []).sort((a, b) => a.order - b.order);
+    const eligible = words.filter(isVocabEligible);
+    const eligibleIds = new Set(eligible.map((v) => v.id));
+    const steps: StepState[] = [];
+    const inStep = new Set<string>();
+    const own = [...declared.entries()].filter(([id]) => id.startsWith(`${l.id}#`)).sort((a, b) => Number(a[0].split('#')[1]) - Number(b[0].split('#')[1]));
+    for (const [unitId, ids] of own) {
+      const stepWords = ids.filter((id) => eligibleIds.has(id) && !inStep.has(id));
+      stepWords.forEach((id) => inStep.add(id));
+      if (stepWords.length === 0) continue;
+      const step: StepState = { unitId, lessonId: l.id, index: Number(unitId.split('#')[1]) || steps.length + 1, kind: 'step', words: stepWords, started: true, stages: blankStages('locked'), unmet: blankUnmet(stepWords), nextStage: 's1', ready: false, carried: [], check: { runs: 0, lastRunAt: null, missed: [], needsRepair: false, firstScore: null }, lastDate: null };
+      evaluate(step, vocabById, byUnit.get(unitId) ?? [], tz);
+      steps.push(step);
+    }
+    // Words introduced before steps existed are never taught again and never lock anything.
+    const earlier = eligible.filter((v) => !inStep.has(v.id) && recall.has(v.id)).map((v) => v.id);
+    if (earlier.length > 0) {
+      steps.unshift({ unitId: `${l.id}#${EARLIER}`, lessonId: l.id, index: 0, kind: 'earlier', words: earlier, started: true, stages: blankStages('done'), unmet: { s1: [], s2: [], s3: [], s4: [], s5: [], s6: [] }, nextStage: null, ready: true, carried: [], check: { runs: 0, lastRunAt: null, missed: [], needsRepair: false, firstScore: null }, lastDate: null });
+    }
+    startedByLesson.set(l.id, steps);
+    allReady.push(...steps.filter((s) => s.kind === 'step' && s.ready));
+  }
+  const lastTwo = allReady.sort((a, b) => (a.check.lastRunAt ?? '').localeCompare(b.check.lastRunAt ?? '')).slice(-2);
+  const size = stepSizeFor(settings, lastTwo.some(wasHard));
+
+  let stepsReady = 0;
+  let stepsTotal = 0;
+  for (const l of ordered) {
+    const words = (byLesson.get(l.id) ?? []).sort((a, b) => a.order - b.order);
+    const eligible = words.filter(isVocabEligible);
+    const steps = startedByLesson.get(l.id) ?? [];
+    const placed = new Set(steps.flatMap((s) => s.words));
+    const rest = eligible.filter((v) => !placed.has(v.id));
+    let n = Math.max(0, ...steps.map((s) => s.index));
+    for (const chunk of planSteps(rest, size)) {
+      n += 1;
+      const ids = chunk.map((v) => v.id);
+      steps.push({ unitId: unitIdOf(l.id, n), lessonId: l.id, index: n, kind: 'step', words: ids, started: false, stages: blankStages('locked'), unmet: blankUnmet(ids), nextStage: 's1', ready: false, carried: [], check: { runs: 0, lastRunAt: null, missed: [], needsRepair: false, firstScore: null }, lastDate: null });
+    }
+    const prereqs = l.prerequisiteIds.filter((id) => out.has(id));
+    const prereqsReady = prereqs.every((id) => out.get(id)?.ready);
+    const started = steps.some((s) => s.started);
+    const reason: LessonPath['reason'] = prereqs.length === 0 ? 'first' : prereqsReady ? 'earlier-lessons-ready' : jumps.has(l.id) ? 'class' : started ? 'started' : 'locked';
+    const unlocked = reason !== 'locked';
+    const ready = steps.every((s) => s.ready);
+    const current = unlocked ? (steps.find((s) => !s.ready) ?? null) : null;
+    // Only the step being worked on is open; a step not yet begun shows its first stage as open.
+    for (const s of steps) {
+      if (s.ready || s.started) continue;
+      s.stages = { ...blankStages('locked'), s1: s === current ? 'open' : 'locked' };
+      s.nextStage = s === current ? 's1' : null;
+    }
+    stepsReady += steps.filter((s) => s.ready).length;
+    stepsTotal += steps.length;
+    out.set(l.id, { lessonId: l.id, unlocked, reason, eligible: eligible.length, quarantined: words.length - eligible.length, steps, ready, current });
+  }
+
+  // Where "continue" goes: the class assignment first, then the course in order.
+  const assignment = new Set(plan.assignmentLessonIds);
+  const open = ordered.filter((l) => out.get(l.id)?.current);
+  const lesson = open.find((l) => assignment.has(l.id)) ?? open[0];
+  const step = lesson ? (out.get(lesson.id)?.current ?? null) : null;
+  const current = lesson && step && step.nextStage ? { lesson, step, stage: step.nextStage } : null;
+
+  // Holds apply only to opening a step that has not been begun, and never to a lesson opened for class.
+  const live = [...recall.values()].filter((s) => {
+    const v = vocabById.get(s.vocabId);
+    return !!v && isVocabEligible(v);
+  });
+  const unconfirmed = live.filter((s) => s.stats.delayedCorrect === 0).length;
+  let hold: PathHold | null = null;
+  if (current && !current.step.started && !jumps.has(current.lesson.id)) {
+    const due = live.filter((s) => isDue(s, now));
+    const perSession = Math.max(1, Math.floor((plan.dailyMinutes * 60) / 12));
+    const lastStudy = live.map((s) => s.stats.lastAttemptDate).filter((d): d is string => !!d).sort().pop() ?? null;
+    const enteredToday = new Set(events.filter((e) => e.taskType === 'teach' && !!e.unitId && e.studyDate === today).map((e) => e.vocabId)).size;
+    if (lastStudy && diffDays(lastStudy, today) >= PATH.comebackAfterDays && due.length > 0) {
+      hold = { kind: 'away', text: `Welcome back. ${due.length} ${due.length === 1 ? 'review is' : 'reviews are'} waiting from before; do those first, then the next step opens.` };
+    } else if (due.length > perSession) {
+      hold = { kind: 'reviews', text: `${due.length} reviews are due, more than fit in one session. New words wait until they do.` };
+    } else if (unconfirmed >= settings.maxUnconfirmed) {
+      hold = { kind: 'unconfirmed', text: `${unconfirmed} words are waiting for their first recall on a later day. Review them as they come due, then the next step opens.` };
+    } else if (enteredToday > 0 && enteredToday + current.step.words.length > plan.newPerDay) {
+      hold = { kind: 'daily-limit', text: `Today's limit of ${plan.newPerDay} new words is reached. The next step opens tomorrow, or raise the limit in your plan.` };
+    }
+  }
+
+  return { lessons: out, current, hold, unconfirmed, stepsReady, stepsTotal };
+}
+
+/** Roughly how long a stage takes, for the button that starts it. */
+export function stageMinutes(stage: StageId, words: number, depth: 'standard' | 'thorough'): number {
+  const perWord: Record<StageId, number> = { s1: 28, s2: depth === 'thorough' ? 34 : 20, s3: 24, s4: 24, s5: depth === 'thorough' ? 30 : 20, s6: 24 };
+  return Math.max(1, Math.round((perWord[stage] * Math.max(1, words)) / 60));
+}

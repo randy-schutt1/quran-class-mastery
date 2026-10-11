@@ -51,7 +51,8 @@ export interface LinksFile {
   ayahs: [number, [number, number, number][]][];
 }
 
-const MARK_ONLY = /^[ۖ-۞۩]+$/;
+/** A token that is only a pause or sajdah sign, not a word. */
+export const MARK_ONLY = /^[ۖ-۞۩]+$/;
 export const QURAN_EXAMPLE_PREFIX = 'quran:';
 
 export function isLinksFile(value: unknown): value is LinksFile {

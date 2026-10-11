@@ -378,27 +378,44 @@ async function planReturn(db: AppDb, session: SessionRow, items: SessionItem[], 
   else if (item.returnKind === 'retry' && !family.some((i) => i.returnKind === 'confirm')) kind = 'confirm';
   if (!kind) return false;
 
-  const base = stripped(rootItem);
-  const back: SessionItem = {
-    ...base,
-    ...(kind === 'step-down' && rootItem.stepDown ? { ...itemShape(rootItem.vocabId, rootItem.stepDown.format), choices: rootItem.stepDown.choices, stepDown: undefined } : {}),
-    key: `${root}r${extras + 1}`,
-    state: 'pending',
-    reason: 'relearn',
-    requeueOf: root,
-    returnKind: kind,
+  // Put a card at least `distance` cards ahead, borrowing review cards when the session is nearly over.
+  const place = async (card: SessionItem, after: number, distance: number): Promise<void> => {
+    const pendingAfter = items.length - (after + 1);
+    if (pendingAfter >= distance) {
+      items.splice(after + 1 + distance, 0, card);
+      return;
+    }
+    const fillersSoFar = items.filter((i) => i.returnKind === 'filler').length;
+    const want = Math.min(distance - pendingAfter, PATH.maxFillers - fillersSoFar);
+    const rootFormat = formatOf(rootItem);
+    const fillerFormat: Format = rootFormat === 'flash-meaning' || rootFormat === 'typed-meaning' ? rootFormat : settings.recallInput === 'self' ? 'flash-meaning' : 'typed-meaning';
+    items.push(...(await pickFillers(db, items, want, fillerFormat, now)), card);
   };
+
+  // The session may already hold a later card for this word in the same form
+  // (a stage asks for each word twice). That card is the return: it is moved
+  // to its distance rather than a second one being added beside it.
+  const planned = items.findIndex((i, n) => n > idx && i.state === 'pending' && !i.requeueOf && i.cardId === rootItem.cardId && formatOf(i) === formatOf(rootItem));
   const distance = kind === 'confirm' ? PATH.confirmDistance : PATH.returnDistance;
-  const pendingAfter = items.length - (idx + 1);
-  if (pendingAfter >= distance) {
-    items.splice(idx + 1 + distance, 0, back);
+  const takePlanned = (as: SessionItem['returnKind']): SessionItem => ({ ...items.splice(planned, 1)[0], requeueOf: root, returnKind: as, reason: 'relearn' });
+
+  if (kind === 'step-down' && rootItem.stepDown) {
+    const down: SessionItem = { ...stripped(rootItem), ...itemShape(rootItem.vocabId, rootItem.stepDown.format), choices: rootItem.stepDown.choices, stepDown: undefined, key: `${root}r${extras + 1}`, state: 'pending', reason: 'relearn', requeueOf: root, returnKind: 'step-down' };
+    if (planned >= 0) {
+      // The easier card first, then the planned one its distance after that.
+      const later = takePlanned('retry');
+      await place(down, idx, distance);
+      await place(later, items.indexOf(down), distance);
+    } else await place(down, idx, distance);
     return true;
   }
-  const fillersSoFar = items.filter((i) => i.returnKind === 'filler').length;
-  const want = Math.min(distance - pendingAfter, PATH.maxFillers - fillersSoFar);
-  const rootFormat = formatOf(rootItem);
-  const fillerFormat: Format = rootFormat === 'flash-meaning' || rootFormat === 'typed-meaning' ? rootFormat : settings.recallInput === 'self' ? 'flash-meaning' : 'typed-meaning';
-  items.push(...(await pickFillers(db, items, want, fillerFormat, now)), back);
+  if (planned >= 0) {
+    await place(takePlanned(kind), idx, distance);
+    return true;
+  }
+  // After a correct step-down the original form is still owed, unless it is already waiting.
+  if (kind === 'retry' && item.returnKind === 'step-down' && items.some((i, n) => n > idx && i.state === 'pending' && i.requeueOf === root)) return false;
+  await place({ ...stripped(rootItem), key: `${root}r${extras + 1}`, state: 'pending', reason: 'relearn', requeueOf: root, returnKind: kind }, idx, distance);
   return true;
 }
 

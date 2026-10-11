@@ -111,6 +111,11 @@ export function useEvents(): EventRow[] | undefined {
   return useLive(() => getDb().events.orderBy('happenedAt').toArray(), []).data;
 }
 
+/** Answers that belong to a Path step. The Path is read from these and nothing else. */
+export function usePathEvents(): EventRow[] | undefined {
+  return useLive(() => getDb().events.filter((e) => !!e.unitId).toArray(), []).data;
+}
+
 export function useSessions(): SessionRow[] | undefined {
   return useLive(() => getDb().sessions.orderBy('startedAt').toArray(), []).data;
 }

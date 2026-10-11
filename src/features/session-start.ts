@@ -1,9 +1,13 @@
 'use client';
 
 import { lessonAccess } from '@/domain/planner';
-import { buildDailyPlan, buildLessonSession, buildQuiz, buildRepair, makeItem, type CourseData, type DailyPlan, type QuizMode } from '@/domain/planner';
+import { buildDailyPlan, buildLessonSession, buildQuiz, buildRepair, makeItem, type CourseData, type DailyPlan, type DailyPlanInput, type QuizMode } from '@/domain/planner';
 import { isVocabEligible } from '@/domain/content';
 import type { SessionItem, SessionRow } from '@/domain/types';
+import { buildPath, STAGE_INFO, type PathState, type StepState } from '@/domain/path';
+import { PATH } from '@/domain/path-config';
+import { buildStage, type StageKind, type StageSession } from '@/domain/stages';
+import type { EventRow, LessonRow } from '@/domain/types';
 import { tabId } from '@/lib/use-live';
 import { studyDateOf } from '@/lib/time';
 import { refreshMilestones } from '@/services/plans';
@@ -12,9 +16,62 @@ import { introducedToday, type StudyData } from './data';
 
 export const courseOf = (data: StudyData): CourseData => ({ lessons: data.lessons, vocab: data.vocab, examples: data.examples, quran: data.quran });
 
-export function dailyPlanFor(data: StudyData, now: Date, observedSeconds: number | null, minutes?: number, salt = ''): DailyPlan {
+/** Where the learner is on the Path, read from the answers given so far. */
+export function pathOf(data: StudyData, events: EventRow[], now: Date): PathState {
+  return buildPath({ lessons: data.lessons, vocab: data.vocab, events, schedules: data.schedules, profile: data.profile, settings: data.settings, plan: data.plan, now });
+}
+
+export const STAGE_LABEL: Record<StageKind, string> = { s1: STAGE_INFO.s1.title, s2: STAGE_INFO.s2.title, s3: STAGE_INFO.s3.title, s4: STAGE_INFO.s4.title, s5: STAGE_INFO.s5.title, s6: STAGE_INFO.s6.title, repair: 'Another look', s6r: 'Re-check' };
+
+export function findStep(data: StudyData, path: PathState, unitId: string): { step: StepState; lesson: LessonRow } | null {
+  for (const lesson of data.lessons) {
+    const step = path.lessons.get(lesson.id)?.steps.find((s) => s.unitId === unitId);
+    if (step) return { step, lesson };
+  }
+  return null;
+}
+
+/** What the check of a step asks for next: the check itself, another look at what was missed, or the re-check. */
+export function checkAction(step: StepState): StageKind {
+  if (step.check.runs === 0) return 's6';
+  return step.check.needsRepair ? 'repair' : 's6r';
+}
+
+/** The cards of one stage of one step. */
+export function stageOf(data: StudyData, path: PathState, events: EventRow[], unitId: string, stage: StageKind, now: Date, seed: string): StageSession | null {
+  const found = findStep(data, path, unitId);
+  if (!found || found.step.kind !== 'step') return null;
+  const steps = data.lessons.flatMap((l) => path.lessons.get(l.id)?.steps ?? []).filter((s) => s.kind === 'step');
+  const at = steps.findIndex((s) => s.unitId === unitId);
+  const recentWords = steps.slice(Math.max(0, at - PATH.recentSteps), at).flatMap((s) => s.words);
+  const known = new Set<string>([...data.recallByVocab.keys(), ...events.filter((e) => e.taskType === 'teach').map((e) => e.vocabId)]);
+  return buildStage({ course: courseOf(data), step: found.step, stage, schedules: data.schedules, unitEvents: events.filter((e) => e.unitId === unitId), recentWords, known, settings: data.settings, now, tz: data.profile.timezone, seed });
+}
+
+export async function startStage(data: StudyData, path: PathState, events: EventRow[], unitId: string, stage: StageKind, replaceOpen = false): Promise<SessionRow> {
+  const found = findStep(data, path, unitId);
+  const built = stageOf(data, path, events, unitId, stage, new Date(), `${unitId}:${stage}:${Date.now()}`);
+  if (!found || !built || built.items.length === 0) throw new Error('There is nothing left to do in this stage.');
+  return begin({ kind: built.kind, title: `${found.lesson.title}: ${STAGE_LABEL[stage]}`, exam: built.exam, items: built.items, budgetMinutes: null, scope: { lessonIds: [found.lesson.id], label: found.lesson.title, unitId, stage: built.stage } }, replaceOpen);
+}
+
+/**
+ * Today's session: the reviews that are due, then the next stage of the Path
+ * if there is time and nothing holds it. A step check is never folded in: it
+ * is taken on its own, with no feedback until the end.
+ */
+export function dailyPlanFor(data: StudyData, now: Date, observedSeconds: number | null, minutes?: number, salt = '', path?: PathState | null, events?: EventRow[]): DailyPlan {
   const today = studyDateOf(now, data.profile.timezone);
+  let stage: DailyPlanInput['path'];
+  if (path && events) {
+    const cur = path.current;
+    if (!cur) stage = { items: [], held: null };
+    else if (path.hold) stage = { items: [], held: path.hold.text };
+    else if (cur.stage === 's6') stage = { items: [], held: 'Your step check is ready. It is taken on its own, from the Path.' };
+    else stage = { items: stageOf(data, path, events, cur.step.unitId, cur.stage, now, `${today}:${cur.step.unitId}:${cur.stage}:${salt}`)?.items ?? [], held: null };
+  }
   return buildDailyPlan({
+    path: stage,
     now,
     seed: `${today}:${data.schedules.length}:${salt}`,
     course: courseOf(data),

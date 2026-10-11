@@ -324,6 +324,8 @@ export interface SessionItem {
   options?: string[];
   /** The words on a matching board, or every right answer of a "choose all" question. */
   group?: string[];
+  /** In a "choose all" question: whether the choices show meanings or Arabic. */
+  ask?: 'meaning' | 'arabic';
   /** The easier form a missed card comes back in first. */
   stepDown?: { format: Format; choices: string[] };
   /** Set when the card is answered: it was wrong, hinted or shown. Decides whether it returns. */
