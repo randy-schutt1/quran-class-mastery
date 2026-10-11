@@ -35,20 +35,40 @@ export function lookAlikes(vocab: VocabRow[], v: VocabRow): VocabRow[] {
   return vocab.filter((o) => o.id !== v.id && !o.retired && baseLetters(o.arabic) === letters);
 }
 
+// A run of Arabic letters and marks. The ornament some entries put between forms (U+06DE) is not part of a word.
+const ENTRY_WORD = /[\u0600-\u06DD\u06DF-\u06FF\u0750-\u077F\u08A0-\u08FF]+/g;
+
+export interface EntryPart {
+  text: string;
+  /** A word of the entry, to be supplied; otherwise what the course writes between its words, which is given. */
+  word: boolean;
+}
+
 /**
- * The parts of an entry the course lists as more than one, in order, when it
- * can be built from tiles: a phrase of plain words, or a word followed by a
- * second form in brackets (a plural, say), which stays one tile, brackets and
- * all. Null for a single word, and for an entry written with alternatives,
- * arrows or gaps, which is chosen whole instead.
+ * An entry the course lists in more than one word, as its words in order and
+ * whatever the course writes between them: a slash between alternatives,
+ * brackets round a second form, an arrow, a gap. Every such entry can be
+ * built from word tiles: the frame is given and the words are put into it.
+ * Null for an entry of one word.
  */
-export function phraseWords(arabic: string): string[] | null {
+export function entryParts(arabic: string): EntryPart[] | null {
   const text = arabic.normalize('NFC').trim();
-  if (/[/{}\u2190\u2192\u06DE]|\.\.\.|\u2026/.test(text)) return null;
-  const parts = text.match(/\([^()]*\)|[^\s()]+|[()]/g) ?? [];
-  // A bracket that does not close around whole words is not something to build from tiles.
-  if (parts.some((p) => p === '(' || p === ')')) return null;
-  return parts.length >= 2 && parts.length <= 6 ? parts : null;
+  const parts: EntryPart[] = [];
+  let at = 0;
+  for (const m of text.matchAll(ENTRY_WORD)) {
+    const between = text.slice(at, m.index).trim();
+    if (between) parts.push({ text: between, word: false });
+    parts.push({ text: m[0], word: true });
+    at = m.index + m[0].length;
+  }
+  const tail = text.slice(at).trim();
+  if (tail) parts.push({ text: tail, word: false });
+  return parts.filter((p) => p.word).length >= 2 ? parts : null;
+}
+
+/** The words of an entry listed in more than one word, in order; null for an entry of one word. */
+export function entryWords(arabic: string): string[] | null {
+  return entryParts(arabic)?.filter((p) => p.word).map((p) => p.text) ?? null;
 }
 
 /** One key per written form: entries that share it cannot be told apart by the Arabic alone. */
@@ -203,22 +223,19 @@ export function cardMaker(input: CardMakerInput) {
     }
     // Nothing plausible to choose between: say it aloud and grade oneself.
     if (wrong.length === 0) return item(v, 'say-arabic', reason, tags);
-    // In the word bank an entry of several words is built from word tiles in order, with a few words that do not belong.
-    const own = format === 'bank-arabic' ? phraseWords(v.arabic) : null;
+    // In the word bank an entry listed in more than one word is built from word tiles, put in order into the frame
+    // the course writes it in, with a couple of words that do not belong.
+    const own = format === 'bank-arabic' ? entryWords(v.arabic) : null;
     if (own) {
-      // Tiles that do not belong: a part of another entry, and of the same kind where the entry has a bracketed form.
-      const bracketed = (w: string) => w.startsWith('(');
       const spare = wrong.flatMap((id) => {
         const other = byId.get(id);
-        return other ? (phraseWords(other.arabic) ?? [other.arabic.normalize('NFC').trim()]) : [];
-      }).filter((w) => !/[/{}.\u2026\s]/.test(w.replace(/^\(|\)$/g, '')) || bracketed(w));
+        return other ? (entryWords(other.arabic) ?? [other.arabic.normalize('NFC').trim()]) : [];
+      });
       const decoys: string[] = [];
-      const take = (want: (w: string) => boolean) => {
-        const pick = spare.find((w) => want(w) && !own.some((o) => sameLetters(o, w)) && !decoys.some((d) => sameLetters(d, w)));
-        if (pick) decoys.push(pick);
-      };
-      take((w) => !bracketed(w));
-      take(own.some(bracketed) ? bracketed : (w) => !bracketed(w));
+      for (const w of spare) {
+        if (decoys.length >= 2) break;
+        if (!own.some((o) => sameLetters(o, w)) && !decoys.some((d) => sameLetters(d, w))) decoys.push(w);
+      }
       return item(v, format, reason, { ...tags, ask: 'arabic', choices: [v.id, ...wrong.slice(0, 2)], options: shuffled([...own, ...decoys], `${seed}:tiles:${v.id}`) });
     }
     return item(v, format, reason, { ...tags, choices: shuffled([v.id, ...wrong], `${seed}:ao:${format}:${v.id}`) });
