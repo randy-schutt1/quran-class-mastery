@@ -1,5 +1,19 @@
 # Release notes
 
+## 0.8.1 — 2026-10-11 — no citation lines; an old Home Screen copy catches up by itself
+
+Published on 2026-10-11 on your "As soon as its checks pass" (the citation lines) and "Yes, publish both now" (the old copy).
+
+**What changes for you**
+
+- **The line under each answer is gone**: the one that read like "Demonstrative pronouns, How to understand 85% of the Qur'an (workbook) PDF page 19 (printed page 7)". It is off every card and off a word's own page. To read a lesson in the workbook, open the lesson and tap "Open this lesson in the workbook".
+- **Why the Home Screen copy looked like a different app.** It was saved to the Home Screen while the app still kept an offline copy of itself (0.5.0). That copy only moved on when "Update now" was tapped, or after it had been closed completely, so it was still 0.5.0 while the browser showed the new exercises.
+- **From this version it moves by itself.** The next time that copy is loaded it comes back as the current version, once, with your progress on it kept. If it still looks old, swipe it closed and open it again; after that every update arrives with nothing to do.
+
+**What this does not do**
+
+- It does not join the two copies' progress. On an iPhone the Home Screen copy and Safari each keep their own storage; they share progress only when both hold your sync code. Opening your profile with a passphrase on any copy is the next piece of work.
+
 ## 0.8.0 — 2026-10-11 — your translation and your PDFs on every device
 
 Published on 2026-10-11, on your "Yes, all of it" (the database change, the files-only test code, the upload) and "Yes, merge if the check passes". The hosted copy carries no verse translation, no PDF and nothing of the word-by-word gloss; they are in your private storage.

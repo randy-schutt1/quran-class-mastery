@@ -54,7 +54,7 @@ export function PathScreen() {
             <p className="text-sm text-ink-soft">Reading in the workbook, not a word list. Your pack has no lesson for it, so it is not counted in any total.</p>
             {slot.sourceRef && page ? (
               <Link href={`/library/?source=${encodeURIComponent(slot.sourceRef.sourceId)}&page=${page}`} className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-emerald-strong underline underline-offset-2">
-                Read it in the Library (PDF page {page}{slot.sourceRef.printedPages[0] ? `, printed page ${slot.sourceRef.printedPages[0]}` : ''})
+                Read it in the Library
               </Link>
             ) : null}
           </div>

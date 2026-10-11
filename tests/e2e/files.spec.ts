@@ -102,7 +102,7 @@ test('a device with no sync code is told what brings its course PDFs, asks the s
   await phone.context.close();
 });
 
-test('with sync on the course PDFs arrive by themselves, the large one waits to be asked for, a source link opens the workbook at its page, and a second device gets the same', async ({ browser, browserName, baseURL, request }, info) => {
+test('with sync on the course PDFs arrive by themselves, the large one waits to be asked for, a lesson opens the workbook at its page, and a second device gets the same', async ({ browser, browserName, baseURL, request }, info) => {
   test.setTimeout(120_000);
   // The WebKit that these tests drive cannot draw a PDF: its page dies on any PDF in a frame, on any site (Safari
   // itself has a PDF viewer). So there the link is followed as far as its address, and the frame is not opened.
@@ -143,10 +143,13 @@ test('with sync on the course PDFs arrive by themselves, the large one waits to 
   expect((await rows<{ name: string; sha256: string; size: number }>(mac.page, 'libraryFiles')).find((f) => f.name === large.name)).toMatchObject({ sha256: large.sha256, size: large.bytes });
   await expect(offered.getByText('In library')).toBeVisible();
 
-  // A word's source link opens the workbook at its PDF page.
-  const first = (await rows<{ id: string; courseOrder: number; sourceRef: { pdfPage: number } }>(mac.page, 'vocab')).sort((a, b) => a.courseOrder - b.courseOrder)[0];
+  // A lesson opens the workbook at its first page. A word's own page cites no page.
+  const first = (await rows<{ id: string; lessonId: string; courseOrder: number; sourceRef: { pdfPage: number } }>(mac.page, 'vocab')).sort((a, b) => a.courseOrder - b.courseOrder)[0];
   await mac.page.goto(`/word/?id=${first.id}`);
-  const link = mac.page.getByRole('link', { name: new RegExp(`PDF page ${first.sourceRef.pdfPage}`) });
+  await expect(mac.page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(mac.page.getByText(/PDF page/)).toHaveCount(0);
+  await mac.page.goto(`/lesson/?id=${first.lessonId}`);
+  const link = mac.page.getByRole('link', { name: 'Open this lesson in the workbook' });
   await expect(link).toHaveAttribute('href', new RegExp(`/library/\\?source=synthetic-source&page=${first.sourceRef.pdfPage}`));
   if (drawsPdfs) {
     await link.click();

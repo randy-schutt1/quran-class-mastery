@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.1 — 2026-10-11
+
+Two things from the owner on 2026-10-11: a line on the cards that was not wanted, and a copy on the phone's Home Screen that had not moved to the new exercises.
+
+- **The source citation line is gone from study cards and from a word's own page.** It named the lesson, the workbook, the PDF page and the printed page under every answer. A lesson's page keeps one link, worded as what it does: "Open this lesson in the workbook". The Path's reading section keeps "Read it in the Library", without the page numbers. Owner tools and the Library still name pages, where the page is the point.
+- **A copy installed under 0.5.0 or earlier moves to the current version by itself.** The owner's Home Screen copy was still 0.5.0 a day and four versions later. The worker that retires the old offline shell had waited, as an update did in 0.5.0, for a tap on "Update now" or for every open copy to be closed, and an app on a Home Screen is rarely closed. It now takes control the first time the old copy is loaded, and the old copy then loads itself again from the server, once. The course, the answers and the library files are not touched. A browser in which the earlier worker is still waiting gets this one as its update the same way.
+- `scripts/check-updates.mjs` checks that move with nothing tapped, with a real build of 0.5.0 and two of this version: loaded again on Today, loaded again in a session (the same card is on screen afterwards), loaded again with the earlier worker waiting, and closed and opened again. 37 of 37 in WebKit and in Chromium.
+- Tests: the browser tests that followed a word's citation to the workbook now follow the lesson's link, and check that a word's page names no page.
+
 ## 0.8.0 — 2026-10-11
 
 The owner's own files on every device. The verse translation and the course PDFs were on the Mac only; they now reach any device that has the sync code, from private storage, and stay out of Git and out of the hosted app. Published 2026-10-11: the migration is applied and the files are uploaded, each at the owner's yes (`supabase/README.md` has the state and the checks).

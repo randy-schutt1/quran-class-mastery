@@ -1,7 +1,6 @@
 'use client';
 
 import { Lightbulb } from 'lucide-react';
-import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AyahSource, AyahText, WordArabic } from '@/components/arabic';
 import { Button, inputClass, Notice } from '@/components/ui';
@@ -68,26 +67,6 @@ const REASON_TEXT: Record<ItemReason, string> = {
   filler: 'Added so that the card you missed has other cards in front of it before it returns.',
 };
 
-export function sourceLine(data: StudyData, vocab: VocabRow): ReactNode {
-  const lesson = data.lessonById.get(vocab.lessonId);
-  const src = data.pack?.sources.find((s) => s.id === vocab.sourceRef.sourceId);
-  const page = vocab.sourceRef.pdfPage;
-  return (
-    <p className="text-sm text-ink-soft">
-      {lesson ? <Link className="underline underline-offset-2" href={`/lesson/?id=${encodeURIComponent(lesson.id)}`}>{lesson.title}</Link> : null}
-      {page ? (
-        <>
-          {lesson ? ', ' : ''}
-          <Link className="underline underline-offset-2" href={`/library/?source=${encodeURIComponent(vocab.sourceRef.sourceId)}&page=${page}`}>
-            {src?.title ?? 'source'} PDF page {page}
-            {vocab.sourceRef.printedPage ? ` (printed page ${vocab.sourceRef.printedPage})` : ''}
-          </Link>
-        </>
-      ) : null}
-    </p>
-  );
-}
-
 export function Answer({ vocab, data, show = 'meaning' }: { vocab: VocabRow; data: StudyData; show?: 'meaning' | 'arabic' | 'both' }) {
   const twins = sameSpelling(data.vocab, vocab);
   const note = data.annotations.get(vocab.id);
@@ -102,7 +81,6 @@ export function Answer({ vocab, data, show = 'meaning' }: { vocab: VocabRow; dat
         </p>
       ) : null}
       {note?.mnemonic ? <p className="mt-2 text-sm">Your reminder: {note.mnemonic}</p> : null}
-      <div className="mt-2">{sourceLine(data, vocab)}</div>
     </div>
   );
 }
@@ -265,7 +243,6 @@ export function TeachTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
         <WordArabic text={vocab.arabic} size="prompt" className="block" />
       </Prompt>
       <p className="mt-4 text-center text-2xl font-semibold">{vocab.meanings.join(' / ')}</p>
-      <div className="mt-2 text-center">{sourceLine(data, vocab)}</div>
       {sameSpelling(data.vocab, vocab).length > 0 ? (
         <p className="mt-3 text-center text-sm">Same spelling elsewhere in your course: {sameSpelling(data.vocab, vocab).map((t) => t.meanings.join(' / ')).join('; ')}</p>
       ) : null}
@@ -371,7 +348,6 @@ export function FlashTask({ item, vocab, data, busy, onAnswer, onInteract, shown
               You typed: <span lang="ar" dir="rtl" className="arabic arabic-row">{attempt}</span>
             </p>
           ) : null}
-          <div className="mt-3 text-center">{sourceLine(data, vocab)}</div>
           <GradeRow
             assisted={hints > 0}
             easy={easyOffered(item, data, shownEarlier)}
@@ -637,7 +613,6 @@ export function RecognitionTask({ item, vocab, data, busy, onAnswer, onInteract 
               </span>
             ) : null}
           </Notice>
-          <div className="mt-2 text-center">{sourceLine(data, vocab)}</div>
           <Button className="mt-4 w-full" variant="primary" busy={busy} onClick={() => onAnswer({ outcome: correct ? 'correct' : 'incorrect', hintCount: 0, revealed: false, response: picked })}>
             Continue
           </Button>

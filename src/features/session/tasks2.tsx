@@ -12,7 +12,7 @@ import type { ExampleRow, Outcome, SessionItem, VocabRow } from '@/domain/types'
 import { compareWritten, decoyLetters, lettersOf, sameLetters, type Spelling } from '@/lib/arabic-match';
 import { hashString, shuffled } from '@/lib/random';
 import type { StudyData } from '../data';
-import { Answer, Prompt, sourceLine, type TaskProps } from './tasks';
+import { Answer, Prompt, type TaskProps } from './tasks';
 
 // The exercises added with the Path stages. Each one says what it is asking
 // for, checks the answer itself, and afterwards shows the word and, for an
@@ -301,7 +301,6 @@ export function SelectAllTask({ item, vocab, data, busy, onAnswer, onInteract }:
       ) : (
         <div aria-live="polite">
           <Verdict right={exact}>{exact ? 'You found every one.' : 'All the right ones are marked.'}</Verdict>
-          <div className="mt-2 text-center">{sourceLine(data, vocab)}</div>
           <Button
             className="mt-4 w-full"
             variant="primary"
@@ -577,7 +576,6 @@ export function TypedGroupTask({ item, vocab, data, busy, onAnswer, onInteract }
               ))}
             </ul>
           </Notice>
-          <div className="mt-2 text-center">{sourceLine(data, vocab)}</div>
           {result && !allRight ? (
             <Button className="mt-3" busy={busy} onClick={() => commit(true)}>
               My answers meant the same

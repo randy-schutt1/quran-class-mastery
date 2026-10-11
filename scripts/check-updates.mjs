@@ -3,10 +3,12 @@
 // one another under an open copy of the app.
 //
 //  1. A browser that holds the offline shell of 0.5.0, with a course and some
-//     answers, moves to this version. The shell and its service worker must
-//     go, the course and every answer must stay, and the page must never come
-//     up blank. It moves the way an update did then: on "Update now", or once
-//     the app has been closed and opened again.
+//     answers, moves to this version by itself the first time it is loaded
+//     again, with nothing tapped. The shell and its service worker must go,
+//     the course and every answer must stay, and the page must never come up
+//     blank. Also from a browser in which the retiring worker of 0.6.0 to
+//     0.8.0 is already waiting for a tap on "Update now", as it was on the
+//     owner's phone.
 //  2. A newer build of this version, published while the app is open, arrives
 //     by itself when the app comes to the front.
 //
@@ -33,8 +35,25 @@ for (const dir of [oldDir, firstDir, secondDir]) {
 }
 const APP = 'http://localhost:3058';
 
+// The retiring worker as 0.6.0 to 0.8.0 published it. It waited for "Update now" or for every copy to be closed.
+const EARLIER_WORKER = `self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+});
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((k) => k.startsWith('qcm-shell-')).map((k) => caches.delete(k)));
+      await self.registration.unregister();
+    })(),
+  );
+});
+`;
+
 // ---- the server: a static export, the way the host serves it
 let published = oldDir;
+/** When set, what the server sends as /sw.js instead of the published build's own. */
+let worker = null;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 const isFile = (path) => existsSync(path) && statSync(path).isFile();
 const server = createServer((request, response) => {
@@ -48,7 +67,7 @@ const server = createServer((request, response) => {
   }
   const headers = { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': status === 200 && path.startsWith('/_next/static/') ? 'public, max-age=31536000, immutable' : 'no-cache' };
   response.writeHead(status, headers);
-  response.end(request.method === 'HEAD' ? undefined : readFileSync(file));
+  response.end(request.method === 'HEAD' ? undefined : path === '/sw.js' && worker !== null ? worker : readFileSync(file));
 });
 await new Promise((ready) => server.listen(3058, '127.0.0.1', ready));
 
@@ -62,6 +81,7 @@ const browser = await (engine === 'chromium' ? chromium : webkit).launch();
 /** A phone that has 0.5.0 installed, with the built-in course and one card answered. */
 async function device(label) {
   published = oldDir;
+  worker = null;
   const context = await browser.newContext({ ...devices['iPhone 14'], timezoneId: 'America/New_York', locale: 'en-US' });
   const strays = [];
   await context.route((url) => url.origin !== APP, (route) => {
@@ -156,37 +176,51 @@ async function arrived(d, before) {
 }
 
 try {
-  // On Today when the update is found: the old copy offers "Update now".
-  let d = await device('Update now, from Today');
+  // On Today when the app is loaded again: nothing is tapped.
+  let d = await device('Loaded again, on Today');
   await d.page.goto(`${APP}/`);
   let before = await d.data();
+  // A browser looks for a newer worker a moment after each page load. Let that look finish before anything is published.
+  await d.page.waitForTimeout(4_000);
   published = firstDir;
   d.watchLoads();
   await d.toFront();
   await d.page.waitForTimeout(2_500);
   check(`${d.label}: coming to the front changes nothing in 0.5.0, as before`, d.loads() === 0 && (await d.runs(oldDir)));
   await d.page.reload();
-  check(`${d.label}: loaded again, 0.5.0 still shows a whole page and offers the update`, (await d.until(() => d.shows('An app update is ready'))) && (await d.until(d.notBlank)) && (await d.runs(oldDir)));
-  await d.page.getByRole('button', { name: 'Update now' }).click();
   await arrived(d, before);
 
-  // In a session when the update is found: study goes on, then "Update now".
-  d = await device('Update now, from a session');
+  // In a session when the app is loaded again: the same card is on screen afterwards.
+  d = await device('Loaded again, in a session');
   before = await d.data();
   published = firstDir;
   await d.page.reload();
-  check(`${d.label}: the session is still there and the update waits`, (await d.until(() => d.shows('An app update is ready. Finish your session first'))) && (await d.shows(/^Card \d+ of \d+/)) && (await d.runs(oldDir)));
-  await d.page.getByRole('button', { name: 'Update now' }).click();
-  check(`${d.label}: after the update the same session is on screen`, (await d.until(() => d.runs(firstDir))) && (await d.until(() => d.shows(/^Card \d+ of \d+/))));
+  check(`${d.label}: after the move the same session is on screen`, (await d.until(() => d.runs(firstDir))) && (await d.until(() => d.shows(/^Card \d+ of \d+/))));
   await arrived(d, before);
 
-  // "Update now" never tapped: closed and opened again instead.
-  d = await device('Closed and opened again');
+  // The owner's phone on 2026-10-11: the retiring worker of 0.6.0 to 0.8.0 is waiting, and "Update now" was never tapped.
+  d = await device('The earlier worker was waiting');
   await d.page.goto(`${APP}/`);
   before = await d.data();
   published = firstDir;
+  worker = EARLIER_WORKER;
+  await d.page.reload();
+  check(`${d.label}: 0.5.0 still shows a whole page and only offers the update`, (await d.until(() => d.shows('An app update is ready'))) && (await d.until(d.notBlank)) && (await d.runs(oldDir)));
+  await d.page.waitForTimeout(2_500);
+  check(`${d.label}: and it stays on 0.5.0 for as long as nothing is tapped`, (await d.runs(oldDir)) && (await d.kept()) === '1 service workers, 1 shells', await d.kept());
+  worker = null;
+  await d.page.reload();
+  await arrived(d, before);
+
+  // The earlier worker waiting, and the app closed and opened again instead.
+  d = await device('The earlier worker was waiting, then closed and opened again');
+  await d.page.goto(`${APP}/`);
+  before = await d.data();
+  published = firstDir;
+  worker = EARLIER_WORKER;
   await d.page.reload();
   check(`${d.label}: loaded again, 0.5.0 still shows a whole page`, (await d.until(() => d.shows('An app update is ready'))) && (await d.until(d.notBlank)));
+  worker = null;
   await d.page.close();
   d.page = await d.context.newPage();
   d.page.setDefaultTimeout(15_000);
