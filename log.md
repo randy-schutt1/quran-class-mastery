@@ -624,7 +624,7 @@ Owner: "I need to start my own profile so that way whenever I leave and come bac
 
 Next: the owner's yes for the database change and the merge (approval queue item 14). Then the steps in `supabase/README.md`, "Putting the profile in place", the read-back, the merge, `npm run scan:hosted`, `npm run e2e:hosted` and `npm run files:check`.
 
-## 2026-10-11 13:30 to 14:10 America/New_York — the profile's database change applied; 0.9.0 merged and published; live checks pass
+## 2026-10-11 13:00 to 13:55 America/New_York — the profile's database change applied; 0.9.0 merged and published; live checks pass
 
 Asked whether to change the database and publish, the owner first left it without a choice ("No preference"), which is not a yes for a change to the database, so the question was put again by itself: "Yes, apply and publish".
 
