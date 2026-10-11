@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { finishSession, flipCard, meetAndRecall, nextStage, openFlashcards, setUp, shot, smallTargets, type CurrentCard } from './helpers';
+import { collectErrors, currentCard, finishSession, flashLesson, flipCard, meetAndRecall, nextStage, openFlashcards, phoneProblems, rows, setUp, shot, smallTargets, type CurrentCard } from './helpers';
 
 const ROUTES = ['/', '/ayahs/', '/path/', '/lesson/?id=syn-l01', '/practice/', '/words/', '/word/?id=syn-syn-l01-001', '/progress/', '/report/', '/plan/', '/library/', '/settings/', '/admin/'];
 const WIDTHS = [360, 390, 430, 1440];
@@ -151,3 +151,91 @@ test('every exercise of a Path step fits a phone, keeps 44px targets and passes 
   expect(problems).toEqual([]);
 });
 
+
+test('a lesson introduced before steps can be worked in steps: the choice, the lesson laid out, and each of the six stages stand on a phone', async ({ page }, info) => {
+  test.setTimeout(420_000);
+  const errors = collectErrors(page);
+  await setUp(page);
+  await page.setViewportSize({ width: 390, height: 800 });
+  // Lesson 1, all six words, introduced the old way: on a schedule, with no step behind them.
+  await flashLesson(page, 'Part 1: Synthetic lesson 1');
+  type Saved = { vocabId: string; stage?: string | null; unitId?: string | null; scored: boolean };
+  type Row = { cardId: string; due: string; introducedAt: string; revision: number };
+  const schedules = async () => (await rows<Row>(page, 'schedules')).map((r) => [r.cardId, r.due, r.introducedAt, r.revision].join(' ')).sort();
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  // The first card of each kind of exercise in each stage is checked as it stands, before it is answered.
+  const before = async (card: CurrentCard) => {
+    const label = `${card.stage ?? 'none'}-${card.format}`;
+    if (seen.has(label)) return;
+    seen.add(label);
+    problems.push(...(await phoneProblems(page, label)));
+    await shot(page, info.project.name, `in-steps-${label}`);
+  };
+
+  // The choice, beside the placement check, which is still there.
+  await page.goto('/lesson/?id=syn-l01');
+  const steps = page.getByRole('region', { name: 'Steps' });
+  await expect(steps.getByText('Introduced earlier')).toBeVisible();
+  await expect(steps.getByRole('button', { name: 'Take the placement check · 6 words' })).toBeVisible();
+  await expect(steps).toContainText('2 steps of a few words');
+  problems.push(...(await phoneProblems(page, 'the choice')));
+  await shot(page, info.project.name, 'in-steps-0-choice');
+
+  // Looking at the lesson in steps: step 1 of 2 with its six stages, and nothing saved by looking.
+  await steps.getByRole('link', { name: 'Work this lesson in steps' }).click();
+  await expect(steps.getByText('Step 1 of 2')).toBeVisible();
+  await expect(steps.getByText('Step 2 of 2')).toBeVisible();
+  await expect(steps.getByText('Introduced earlier')).toHaveCount(0);
+  await expect(page.getByText('This lesson, laid out in steps')).toBeVisible();
+  for (const title of ['Meet', 'Recall', 'Arabic from meaning', 'In the Qur’an', 'Mixed practice', 'Step check']) await expect(steps.getByText(title, { exact: true })).toBeVisible();
+  problems.push(...(await phoneProblems(page, 'laid out in steps')));
+  await shot(page, info.project.name, 'in-steps-1-laid-out');
+  await page.getByRole('link', { name: 'Back to the placement check' }).click();
+  await expect(steps.getByText('Introduced earlier')).toBeVisible();
+  expect((await rows<Saved>(page, 'events')).every((e) => !e.unitId)).toBe(true);
+  await steps.getByRole('link', { name: 'Work this lesson in steps' }).click();
+  await expect(steps.getByText('Step 1 of 2')).toBeVisible();
+
+  // Meet: the words read again and chosen. No review date moves.
+  const was = await schedules();
+  expect(was.length).toBeGreaterThanOrEqual(6);
+  await steps.getByRole('button', { name: /^Start · / }).click();
+  await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
+  await expect(page.getByText('A word you have met. Read it again')).toBeVisible();
+  await finishSession(page, () => 'Good', before);
+  expect(await schedules()).toEqual(was);
+
+  // From here the lesson is in steps without being asked, and each later stage is started from it.
+  for (const stage of ['s2', 's3', 's4', 's5', 's6']) {
+    await page.goto('/lesson/?id=syn-l01');
+    await expect(steps.getByText('Step 1 of 2')).toBeVisible();
+    await expect(steps.getByText('Introduced earlier')).toHaveCount(0);
+    await expect(steps.getByRole('link', { name: 'Work this lesson in steps' })).toHaveCount(0);
+    problems.push(...(await phoneProblems(page, `lesson before ${stage}`)));
+    await shot(page, info.project.name, `in-steps-2-lesson-before-${stage}`);
+    await steps.getByRole('button', { name: stage === 's6' ? 'Take the step check' : /^Start · / }).first().click();
+    await expect.poll(async () => (await currentCard(page))?.stage ?? null).not.toBeNull();
+    await finishSession(page, () => 'Good', before);
+  }
+
+  // Step 1 is ready and step 2 is the one being worked on. Lesson 2 was never locked.
+  await page.goto('/lesson/?id=syn-l01');
+  await expect(steps.getByText('Working on this')).toBeVisible();
+  await expect(steps.getByText(/^Ready/)).toHaveCount(1);
+  problems.push(...(await phoneProblems(page, 'lesson after step 1')));
+  await shot(page, info.project.name, 'in-steps-3-step-1-ready');
+  await page.goto('/path/');
+  await expect(page.getByText('Placement check offered')).toHaveCount(0);
+  await expect(page.getByText(/Opens when .*Synthetic lesson 1.* is ready/)).toHaveCount(0);
+  problems.push(...(await phoneProblems(page, 'path')));
+
+  // Every stage's answers are in the log under the step, and no word was introduced a second time.
+  const saved = (await rows<Saved>(page, 'events')).filter((e) => e.unitId === 'syn-l01#1');
+  expect([...new Set(saved.map((e) => e.stage))].sort()).toEqual(expect.arrayContaining(['s1', 's2', 's3', 's4', 's5', 's6']));
+  const introduced = (list: string[]) => list.map((x) => x.split(' ').slice(0, 3).filter((_, i) => i !== 1).join(' '));
+  expect(introduced(await schedules()).filter((x) => x.includes('|recall'))).toEqual(introduced(was).filter((x) => x.includes('|recall')));
+  expect([...seen].sort()).toEqual(expect.arrayContaining(['s1-teach', 's1-mc-meaning', 's1-match', 's2-typed-meaning', 's3-mc-arabic', 's3-bank-arabic', 's4-spot-form', 's6-typed-meaning']));
+  expect(problems).toEqual([]);
+  expect(errors).toEqual([]);
+});

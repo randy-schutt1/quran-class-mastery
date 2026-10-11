@@ -647,3 +647,34 @@ Asked whether to change the database and publish, the owner first left it withou
 - A physical phone; the Home Screen copy moving off 0.5.0; a phone's password store offering to keep the passphrase.
 
 **State.** The citation lines are gone (0.8.1), an old installed copy moves over by itself (0.8.1), and the profile is live (0.9.0). Left for the owner: choose a passphrase on a device that has the sync code, then open the profile on each other copy. This entry is a push to `main` with no change to the app.
+
+## 2026-10-11 14:30 to 15:35 America/New_York — a lesson introduced before steps can be worked in steps; on a branch, not merged
+
+The owner: "I started before the massive update. Why didn't the update backfill from the demonstrative pronouns? ... my version shows the old version only for demonstrative pronoun."
+
+**Audit, from the code and a test** (`src/domain/path.ts`, `src/features/session-start.ts`, `tests/unit/path.test.ts` "until it is chosen")
+
+- 0.7.0 did not put words introduced before it into steps on purpose (decision D10): it built one "Introduced earlier" row per lesson, every stage marked done, ready, with one placement check.
+- Such a lesson offered: the placement check (each word once, typed), another look and a re-check for what it missed, the lesson's quizzes, and the words' ordinary reviews. Passing the check changes the row's label to "Confirmed" and lets the lesson count for the "lesson ready" milestone; failing it carries the missed words into later sessions. Neither opens or locks anything.
+- No route reached the six stages for those words: `stageOf` returned nothing for such a row for any stage but the placement check and the look after it. The word bank and "find it in an ayah" could turn up one card at a time in the weekly mix or as review cards inside another step's stages, never as a stage of these words.
+- "Holding" on that row means four in five of its words have been recalled on a later day. It is a label; it holds nothing back.
+
+**Built** (branch `work-earlier-lesson-in-steps`)
+
+- "Work this lesson in steps" under the placement check. It lays the lesson out in steps without saving anything; the first card answered in Step 1 makes it so on every device.
+- The choice is read from the answers: a lesson is worked in steps once a step of it holds a word that was on a schedule before the step's first answer. No new task type, skill, field or table.
+- Steps made only of words met before lock no later lesson and are held by no limit on new words. Schedules are not rewritten; Meet moves none.
+
+**Checks, with their actual results**
+
+- Typecheck and lint clean. Unit tests: 324 passed (316 before). `npm run scan -- --git` clean. Nothing Arabic-related was touched, so the ayah-link check was not run.
+- Five deliberately weakened copies of `path.ts` (the next lesson reading the strict "ready"; holds applied to such a step; the "earlier" row kept; the look-ahead ignored): each makes at least one new test fail. The first try at the holds case failed nothing, so a test was added for it.
+- Browser suite, scratch copy, three configurations: 96 tests, **95 passed, 1 skipped (the keyboard test in WebKit, as before), 0 failed**, 16.3 minutes. The new test passed in desktop Chromium, phone Chromium and phone WebKit; its screens (the choice, the lesson laid out, the reading card, the lesson after step 1) were looked at.
+
+**Not done, not seen**
+
+- Not merged, not published. `./out` and the copy on port 3036 were not touched. The version number is not changed; it is set at the merge.
+- The owner's own lesson and history: not opened. The tests use the synthetic course with answers given the old way.
+- A physical phone.
+
+Next: the owner's yes for the merge.

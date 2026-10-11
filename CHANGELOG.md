@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.0 — 2026-10-11
+
+A lesson introduced before lessons were worked in steps can now be worked in steps. The owner, 2026-10-11: "I started before the massive update. Why didn't the update backfill from the demonstrative pronouns? ... my version shows the old version only for demonstrative pronoun."
+
+- **"Work this lesson in steps"** on a lesson's page, under the placement check, wherever the lesson has an "Introduced earlier" row. It lays the lesson out as a new learner sees it (twelve words: Step 1 of 3, four words each, six stages each). Nothing is saved by looking, and "Back to the placement check" returns.
+- **The first card answered in Step 1 is what makes it so**, on every device: the choice is read from the answers, like the rest of the Path. From then on the lesson has no "Introduced earlier" row and no placement check; its step checks stand in its place. It cannot be undone, because answers are never deleted.
+- **Nothing the words had is lost or reset.** Their answers, review dates, the day each was introduced and their recalls after a gap stay. Meet shows each word again and asks by choosing, which moves no review date. The typed recalls of the later stages are real reviews: at most one a day moves a word's schedule, as everywhere.
+- **Nothing is locked by it.** Later lessons that were open stay open while the lesson is worked, and no limit on new words (words a day, words waiting for a first later-day recall, reviews due) stands in front of a step whose words were all met before. "Continue" and Today go to that lesson until its steps are ready, because it comes first in the course.
+- The reading card says "A word you have met. Read it again" for a word already on a schedule, instead of "New word".
+- A lesson only partly introduced earlier can be worked the same way; a step that holds a word never met is an ordinary step and locks and waits as one.
+- Tests: 9 new unit tests in `tests/unit/path.test.ts` (old-style answers, the choice, each stage, a second device, holds, a placement check already taken); one browser test in `tests/e2e/layout.spec.ts` that stands on the choice, the lesson laid out, the lesson before each stage and the first card of each exercise in each stage, with the fit, finger-size and accessibility checks.
+
 ## 0.9.0 — 2026-10-11
 
 A profile. The owner: "I need to start my own profile so that way whenever I leave and come back then it's saved for me. Can we do that through supabase. That way any update that happens then it'll remember my data", and, asked how to get back into it on a device that does not know them yet, chose a passphrase over an email sign-in and over keeping the long sync code. Published 2026-10-11: the database change was applied at the owner's "Yes, apply and publish" and read back (`supabase/README.md` has the state and the checks).

@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, Lock } from 'lucide-react';
-import { Button, Notice } from '@/components/ui';
+import { Button, LinkButton, Notice } from '@/components/ui';
 import { STAGE_INFO, STAGES, stageMinutes, type PathState, type StepState } from '@/domain/path';
 import { PATH } from '@/domain/path-config';
 import type { StageKind } from '@/domain/stages';
@@ -35,6 +35,8 @@ export function StageDots({ step }: { step: StepState }) {
 
 /** What the button for a stage says and starts. The check stage has three forms. */
 export function stageAction(step: StepState, stage: StageId): { kind: StageKind; label: string; note: string } {
+  // Words already on a schedule: meeting them again shows and asks by choosing only, which moves no review date.
+  if (stage === 's1' && step.again) return { kind: stage, label: STAGE_INFO.s1.title, note: 'Read each word again, then pick its meaning. This does not change when it is next due for review.' };
   if (stage !== 's6') return { kind: stage, label: STAGE_INFO[stage].title, note: STAGE_INFO[stage].about };
   const kind = checkAction(step);
   const n = step.check.missed.length;
@@ -96,7 +98,7 @@ export function ContinuePath({ data, path, events, s, compact = false, bare = fa
         </>
       )}
       <Button className={`${bare ? '' : 'mt-3 '}w-full sm:w-auto`} variant={compact ? 'secondary' : 'primary'} busy={s.busy} onClick={() => s.start((replace) => startStage(data, path, events, cur.step.unitId, action.kind, replace))}>
-        {cur.step.started || cur.stage !== 's1' ? action.label : `Meet ${cur.step.words.length} new ${cur.step.words.length === 1 ? 'word' : 'words'}`}
+        {cur.step.started || cur.stage !== 's1' ? action.label : cur.step.again ? `Go over ${cur.step.words.length} ${cur.step.words.length === 1 ? 'word' : 'words'} you have met` : `Meet ${cur.step.words.length} new ${cur.step.words.length === 1 ? 'word' : 'words'}`}
         {action.kind === 'repair' || action.kind === 's6r' ? '' : ` · about ${stageMinutes(cur.stage, cur.step.words.length, data.settings.pathDepth)} min`}
       </Button>
       {!compact ? <p className="mt-1.5 text-sm text-ink-soft">{action.note}</p> : null}
@@ -141,7 +143,7 @@ export function Placement({ data, path, events, step, s, primary = false }: { da
 }
 
 /** One step of a lesson: its words count, its state, and, for the step being worked on, each stage with its button. */
-export function StepRow({ data, path, events, step, total, current, s }: { data: StudyData; path: PathState; events: EventRow[]; step: StepState; total: number; current: boolean; s: ReturnType<typeof useStart> }) {
+export function StepRow({ data, path, events, step, total, current, s, asSteps = 0 }: { data: StudyData; path: PathState; events: EventRow[]; step: StepState; total: number; current: boolean; s: ReturnType<typeof useStart>; /** How many steps this lesson would have, where working it in steps is on offer. */ asSteps?: number }) {
   const held = current && !step.started && path.hold;
   const today = studyDateOf(new Date(), data.profile.timezone);
   return (
@@ -167,12 +169,25 @@ export function StepRow({ data, path, events, step, total, current, s }: { data:
         {step.needRefresh.length > 0 ? <span className="rounded-full border border-line px-2 py-0.5 text-xs font-semibold text-ink-soft">{step.needRefresh.length} {step.needRefresh.length === 1 ? 'needs' : 'need'} a refresh</span> : null}
       </div>
       {step.kind === 'earlier' ? (
-        <Placement data={data} path={path} events={events} step={step} s={s} />
+        <>
+          <Placement data={data} path={path} events={events} step={step} s={s} />
+          {asSteps > 0 ? (
+            <div className="mt-3 border-t border-line pt-3">
+              <p className="text-sm text-ink-soft">
+                Or go through these words the way a new lesson is worked: {asSteps} {asSteps === 1 ? 'step' : 'steps'} of a few words, each with its six stages and a check at the end. Your review dates and what you have recalled so far are kept, and later lessons stay open.
+              </p>
+              <LinkButton className="mt-2" href={`/lesson/?id=${encodeURIComponent(step.lessonId)}&steps=1`}>
+                Work this lesson in steps
+              </LinkButton>
+            </div>
+          ) : null}
+        </>
       ) : (
         <div className="mt-2">
           <StageDots step={step} />
         </div>
       )}
+      {step.kind === 'step' && step.again && !step.ready && current ? <p className="mt-1.5 text-sm text-ink-soft">Words you had met before this lesson was worked in steps. Nothing waits on this step, and their review dates carry on as they were.</p> : null}
       {step.kind === 'step' && step.carried.length > 0 ? <p className="mt-1.5 text-sm text-ink-soft">Carried forward: {step.carried.map((id) => data.vocabById.get(id)?.meanings.join(' / ')).filter(Boolean).join('; ')}. They open your next sessions until recalled on two separate days.</p> : null}
       {held ? (
         <Notice tone="info" className="mt-3" title="This step is waiting">

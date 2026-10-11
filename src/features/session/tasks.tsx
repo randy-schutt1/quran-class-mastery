@@ -239,7 +239,7 @@ export function TeachTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
   };
   return (
     <div>
-      <Prompt label={repair ? 'Look at this one again. You will be asked to recall it shortly.' : 'New word. Read it, then you will be asked to recall it.'}>
+      <Prompt label={repair ? 'Look at this one again. You will be asked to recall it shortly.' : data.recallByVocab.has(vocab.id) ? 'A word you have met. Read it again, then you will be asked for its meaning.' : 'New word. Read it, then you will be asked to recall it.'}>
         <WordArabic text={vocab.arabic} size="prompt" className="block" />
       </Prompt>
       <p className="mt-4 text-center text-2xl font-semibold">{vocab.meanings.join(' / ')}</p>

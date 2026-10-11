@@ -648,6 +648,195 @@ describe('the Path, read from the answers', () => {
     });
   });
 
+  describe('a lesson introduced before steps, then worked in steps', () => {
+    const flash = (v: VocabRow): SessionItem => ({ key: '', cardId: `${v.id}|recall`, vocabId: v.id, skill: 'recall', taskType: 'flashcard', reason: 'new', state: 'pending' });
+    const shape = (path: PathState, lessonId: string) => path.lessons.get(lessonId)!.steps.map((x) => [x.kind, x.index, x.words.length, x.again, x.ready]);
+    const recallRows = async () => new Map((await db.schedules.toArray()).filter((r) => r.skill === 'recall').map((r) => [r.vocabId, r]));
+    async function looking(now: Date, lessonId: string): Promise<PathState> {
+      const c = await course();
+      const [events, schedules, profile, settings, plans] = await Promise.all([db.events.toArray(), db.schedules.toArray(), db.profile.get('local'), db.settings.get('local'), db.plans.toArray()]);
+      return buildPath({ lessons: c.lessons, vocab: c.vocab, events, schedules, profile: profile!, settings: settings!, plan: plans.sort((a, b) => b.version - a.version)[0], now, workInSteps: [lessonId] });
+    }
+    /** The first lesson answered the old way on two days, so that every word has been recalled after a gap. */
+    async function oldLesson(count = 6): Promise<VocabRow[]> {
+      const words = (await course()).vocab.filter((v) => v.lessonId === 'syn-l01').slice(0, count);
+      await play(words.map(flash), at('2026-10-01'), () => false, 'lesson');
+      await play(words.map(flash), at('2026-10-03'), () => false, 'lesson');
+      return words;
+    }
+
+    it('until it is chosen, the lesson offers the placement check only, and no stage of it can be built', async () => {
+      await oldLesson();
+      const path = await pathAt(at('2026-10-09'));
+      expect(shape(path, 'syn-l01')).toEqual([['earlier', 0, 6, false, true]]);
+      expect(path.lessons.get('syn-l01')?.stepsIfWorked).toBe(2);
+      // The row says "holding" because the words were recalled after a gap. It holds nothing back.
+      expect(path.lessons.get('syn-l01')?.steps[0].holding).toBe(true);
+      expect(path.current?.lesson.id).toBe('syn-l02');
+      expect(stepsOf(path).some((x) => x.lessonId === 'syn-l01')).toBe(false);
+      // A lesson with nothing introduced earlier has nothing to offer.
+      expect(path.lessons.get('syn-l02')?.stepsIfWorked).toBe(0);
+    });
+
+    it('looking at it in steps changes nothing; the first answer of the first step is what makes it so', async () => {
+      await oldLesson();
+      const now = at('2026-10-09');
+      const seen = await looking(now, 'syn-l01');
+      expect(shape(seen, 'syn-l01')).toEqual([['step', 1, 3, true, false], ['step', 2, 3, true, false]]);
+      expect(seen.lessons.get('syn-l01')?.current?.stages).toMatchObject({ s1: 'open', s2: 'locked', s6: 'locked' });
+      // Later lessons stay open, and nothing holds the step: none of its words is new.
+      expect(seen.lessons.get('syn-l02')?.unlocked).toBe(true);
+      expect(seen.current?.step.unitId).toBe('syn-l01#1');
+      expect(seen.hold).toBeNull();
+      // Nothing was written by looking.
+      expect(shape(await pathAt(now), 'syn-l01')).toEqual([['earlier', 0, 6, false, true]]);
+
+      const before = await recallRows();
+      const meet = await build(seen, 'syn-l01#1', 's1', now);
+      expect(meet.items.filter((i) => i.taskType === 'teach').length).toBe(3);
+      expect(meet.items.some((i) => formatOf(i) === 'match')).toBe(true);
+      await play(meet.items, now);
+      // Meeting the words again moves no schedule: every row is exactly as it was.
+      expect(await recallRows()).toEqual(before);
+
+      const after = await pathAt(at('2026-10-09', '13:00:00'));
+      expect(shape(after, 'syn-l01')).toEqual([['step', 1, 3, true, false], ['step', 2, 3, true, false]]);
+      expect(after.lessons.get('syn-l01')?.steps[0].stages).toMatchObject({ s1: 'done', s2: 'open' });
+      expect(after.lessons.get('syn-l01')?.stepsIfWorked).toBe(0);
+      expect(after.placementsWaiting).toEqual([]);
+      expect(after.lessons.get('syn-l02')?.unlocked).toBe(true);
+      expect(after.lessons.get('syn-l01')).toMatchObject({ ready: false, opensNext: true });
+      expect(after.current?.step.unitId).toBe('syn-l01#1');
+      expect(after.current?.stage).toBe('s2');
+    });
+
+    it('each of the six stages is then worked as in a new lesson, and nothing the words had earned is lost', async () => {
+      const words = await oldLesson();
+      const before = await recallRows();
+      const oldEvents = (await db.events.toArray()).map((e) => e.id);
+      let t = at('2026-10-09', '09:00:00').getTime();
+      const formats = new Map<string, Set<string>>();
+      await play((await build(await looking(new Date(t), 'syn-l01'), 'syn-l01#1', 's1', new Date(t))).items, new Date(t));
+      for (const stage of ['s2', 's3', 's4', 's5', 's6'] as const) {
+        t += 10 * 60_000;
+        const path = await pathAt(new Date(t));
+        const step = stepsOf(path).find((x) => x.unitId === 'syn-l01#1')!;
+        expect(step.nextStage).toBe(stage);
+        const built = await build(path, 'syn-l01#1', stage, new Date(t));
+        formats.set(stage, new Set(built.items.filter((i) => i.unitId === 'syn-l01#1' && i.stage === stage).map((i) => formatOf(i))));
+        if (built.exam) await sit(built.items, new Date(t));
+        else await play(built.items, new Date(t));
+      }
+      // The exercises a new learner gets: the word bank, finding the word in an ayah, the gap-fill, the typed check.
+      expect([...formats.get('s3')!]).toEqual(expect.arrayContaining(['mc-arabic', 'bank-arabic']));
+      expect([...formats.get('s4')!]).toEqual(expect.arrayContaining(['spot-form']));
+      expect([...formats.get('s6')!]).toEqual(expect.arrayContaining(['typed-meaning']));
+
+      t += 10 * 60_000;
+      let path = await pathAt(new Date(t));
+      expect(shape(path, 'syn-l01')).toEqual([['step', 1, 3, true, true], ['step', 2, 3, true, false]]);
+      expect(path.current?.step.unitId).toBe('syn-l01#2');
+      // The second step is not held by any limit on new words, however low.
+      await db.plans.toCollection().modify({ newPerDay: 1 });
+      await db.settings.update('local', { maxUnconfirmed: 1 });
+      path = await pathAt(new Date(t));
+      expect(path.hold).toBeNull();
+      await finishStep('syn-l01#2', new Date(t));
+
+      const done = await pathAt(at('2026-10-09', '15:00:00'));
+      expect(shape(done, 'syn-l01')).toEqual([['step', 1, 3, true, true], ['step', 2, 3, true, true]]);
+      expect(done.lessons.get('syn-l01')).toMatchObject({ ready: true, opensNext: true });
+      expect(done.current?.lesson.id).toBe('syn-l02');
+      // The lesson check follows on a later day, as after any lesson worked in steps.
+      expect((await pathAt(at('2026-10-10', '09:00:00'))).lessons.get('syn-l01')?.check.available).toBe(true);
+
+      // Every old answer is still there, and no word lost anything it had: when it was introduced, the days it was
+      // recalled on, its recalls after a gap. All six were recalled correctly today, so each is due later than before.
+      const events = await db.events.toArray();
+      expect(oldEvents.every((id) => events.some((e) => e.id === id))).toBe(true);
+      const now = await recallRows();
+      for (const v of words) {
+        const was = before.get(v.id)!;
+        const is = now.get(v.id)!;
+        expect(is.introducedAt).toBe(was.introducedAt);
+        expect(is.stats.delayedCorrect).toBeGreaterThanOrEqual(was.stats.delayedCorrect);
+        expect(is.stats.successDates).toEqual(expect.arrayContaining(was.stats.successDates));
+        expect(is.stats.attempts).toBeGreaterThan(was.stats.attempts);
+        expect(is.due >= was.due).toBe(true);
+      }
+      // At most one answer a day moved each word's schedule, as everywhere else.
+      for (const v of words) expect(events.filter((e) => e.cardId === `${v.id}|recall` && e.studyDate === '2026-10-09' && e.scored).length).toBeLessThanOrEqual(1);
+    });
+
+    it('is the same on a second device that has only the answers', async () => {
+      await oldLesson();
+      const now = at('2026-10-09', '09:00:00');
+      await play((await build(await looking(now, 'syn-l01'), 'syn-l01#1', 's1', now)).items, now);
+      await play((await build(await pathAt(at('2026-10-09', '09:20:00')), 'syn-l01#1', 's2', at('2026-10-09', '09:20:00'))).items, at('2026-10-09', '09:20:00'));
+      const here = await pathAt(at('2026-10-09', '12:00:00'));
+      const events = await db.events.toArray();
+      ({ db } = await freshDb({ lessons: 3, wordsPerLesson: 6, withExamples: true }));
+      await db.events.bulkAdd(events);
+      await db.schedules.bulkPut([...rebuildSchedules(events, policyOf(testSettings())).values()]);
+      const there = await pathAt(at('2026-10-09', '12:00:00'));
+      expect(JSON.stringify([...there.lessons.values()])).toBe(JSON.stringify([...here.lessons.values()]));
+      expect(shape(there, 'syn-l01')).toEqual([['step', 1, 3, true, false], ['step', 2, 3, true, false]]);
+      expect(there.current?.step.unitId).toBe('syn-l01#1');
+      expect(there.current?.stage).toBe('s3');
+    });
+
+    it('no hold on new words stands in front of such a step: none of its words is new', async () => {
+      // Introduced the old way and never yet recalled on a later day, with the cap on such words already passed.
+      const words = (await course()).vocab.filter((v) => v.lessonId === 'syn-l01');
+      await play(words.map(flash), at('2026-10-08'), () => false, 'lesson');
+      await db.settings.update('local', { maxUnconfirmed: 4 });
+      const now = at('2026-10-09');
+      expect((await pathAt(now)).hold?.kind).toBe('unconfirmed');
+      const seen = await looking(now, 'syn-l01');
+      expect(seen.unconfirmed).toBe(6);
+      expect(seen.current?.step.unitId).toBe('syn-l01#1');
+      expect(seen.hold).toBeNull();
+    });
+
+    it('twelve words introduced earlier become three steps of four', async () => {
+      ({ db } = await freshDb({ lessons: 2, wordsPerLesson: 12, withExamples: true }));
+      await oldLesson(12);
+      const now = at('2026-10-09');
+      expect((await pathAt(now)).lessons.get('syn-l01')?.stepsIfWorked).toBe(3);
+      expect(shape(await looking(now, 'syn-l01'), 'syn-l01').map((x) => x[2])).toEqual([4, 4, 4]);
+    });
+
+    it('a lesson only partly introduced earlier: its new words still wait their turn and still lock the next lesson', async () => {
+      await oldLesson(4);
+      const now = at('2026-10-09');
+      let path = await pathAt(now);
+      expect(shape(path, 'syn-l01')).toEqual([['earlier', 0, 4, false, true], ['step', 1, 2, false, false]]);
+      expect(path.lessons.get('syn-l02')?.unlocked).toBe(false);
+      path = await looking(now, 'syn-l01');
+      expect(shape(path, 'syn-l01')).toEqual([['step', 1, 3, true, false], ['step', 2, 3, false, false]]);
+      expect(path.lessons.get('syn-l01')?.opensNext).toBe(false);
+      expect(path.lessons.get('syn-l02')?.unlocked).toBe(false);
+    });
+
+    it('a placement check already taken does not stand in the way, and its answers are kept', async () => {
+      await oldLesson();
+      const now = at('2026-10-09', '09:00:00');
+      const c = await course();
+      const [schedules, settings] = await Promise.all([db.schedules.toArray(), db.settings.get('local')]);
+      const earlier = (await pathAt(now)).lessons.get('syn-l01')!.steps[0];
+      const check = buildStage({ course: c, step: earlier, stage: 'placement', schedules, unitEvents: [], recentWords: [], known: new Set(schedules.map((x) => x.vocabId)), settings: settings!, now, tz: TZ, seed: 'p' });
+      await sit(check.items, now);
+      const confirmed = await pathAt(at('2026-10-09', '10:00:00'));
+      expect(confirmed.lessons.get('syn-l01')?.steps[0].placement).toBe('confirmed');
+      expect(confirmed.lessons.get('syn-l01')?.stepsIfWorked).toBe(2);
+      const later = at('2026-10-10', '09:00:00');
+      await play((await build(await looking(later, 'syn-l01'), 'syn-l01#1', 's1', later)).items, later);
+      const after = await pathAt(at('2026-10-10', '10:00:00'));
+      expect(shape(after, 'syn-l01')).toEqual([['step', 1, 3, true, false], ['step', 2, 3, true, false]]);
+      expect((await db.events.toArray()).filter((e) => e.stage === 'placement').length).toBe(6);
+    });
+  });
+
   it('holds a new step while too many words wait for their first later-day recall, and never holds a class lesson', async () => {
     const c = await course();
     await db.settings.update('local', { maxUnconfirmed: 4 });
