@@ -142,7 +142,7 @@ test('real course, in a build that carries the translation: a confirmed link is 
   const others = page.getByRole('listitem').filter({ hasText: 'Meaning does not appear' });
   for (let i = 0; i < 8 && (await others.count()) === 0; i += 1) await page.getByRole('button', { name: /^Show \d+ more$/ }).click();
   const other = others.first();
-  await other.getByRole('button', { name: 'Mark the words' }).click();
+  await other.getByRole('button', { name: /^Mark (the|other) words$/ }).click();
   await other.locator('button[aria-pressed]').first().click();
   await expect(other).toContainText('These are not words your course lists for this word.');
   await other.getByRole('button', { name: 'A different wording here' }).click();

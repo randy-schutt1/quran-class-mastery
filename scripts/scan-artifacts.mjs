@@ -33,7 +33,7 @@ const BUNDLED_COURSE = /(^|\/)course\/(pack\.json|manifest\.json|ayah-links\.jso
 const TRACKED_COURSE = /^course\/(pack|link-rules|ayah-links|translation-links)\.json$/;
 // The English verse translation is fetched to quran/translation/ and stays out
 // of Git until permission to republish it is settled (quran/README.md).
-const UNTRACKED_ONLY = /^quran\/translation\/.+\.(json|txt)$/;
+const UNTRACKED_ONLY = /^quran\/(translation\/.+\.(json|txt)|wbw\/.+)$/;
 // Reference copies of the Qur'an text and its grammar (quran/README.md). They
 // are meant to hold ayah text, so the course-text check does not apply to them;
 // forbidden file types and credentials are still checked.

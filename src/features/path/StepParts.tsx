@@ -202,7 +202,10 @@ export function StepRow({ data, path, events, step, total, current, s }: { data:
                       </span>
                     ) : null}
                   </p>
-                  <p className="text-sm text-ink-soft">{st === 'open' ? action.note : STAGE_INFO[stage].about}</p>
+                  <p className="text-sm text-ink-soft">
+                    {st === 'open' && step.reopened && stage !== 's6' ? `Open again after the check, for ${step.unmet[stage].length === 1 ? 'the word' : `the ${step.unmet[stage].length} words`} it missed. ` : ''}
+                    {st === 'open' ? action.note : STAGE_INFO[stage].about}
+                  </p>
                 </div>
                 {st === 'open' ? (
                   <Button variant={next ? 'primary' : 'secondary'} busy={s.busy} onClick={() => s.start((replace) => startStage(data, path, events, step.unitId, action.kind, replace))}>

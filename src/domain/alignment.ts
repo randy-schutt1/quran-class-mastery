@@ -108,6 +108,107 @@ export function findGloss(text: string, meanings: string[]): Span[] {
   return merged;
 }
 
+// ---------- An independent word-by-word gloss, as evidence ----------
+//
+// Where a second source glosses the very word of the ayah, and a word of that
+// gloss stands in the verse, a proposal has something behind it besides the
+// course's own wording; and where the course's meaning does not appear at all,
+// the gloss can point at a place to look. It is evidence for the person
+// reviewing, on the machine where proposals are made. It is never an answer,
+// never shown in an exercise, and decides nothing by itself.
+
+export interface WordGlosses {
+  source: { name: string; sha256: string };
+  /** Keyed by `surah:ayah`: the gloss of each word of the ayah, in order. */
+  byAyah: Map<string, string[]>;
+}
+
+/** How many words the grammar file counts in each ayah, in the order of the text. */
+export function wordsPerAyah(grammar: string): [string, number][] {
+  const count = new Map<string, number>();
+  for (const line of grammar.split('\n')) {
+    const tab = line.indexOf('\t');
+    if (tab <= 0) continue;
+    const [surah, ayah, word] = line.slice(0, tab).split(':');
+    const key = `${surah}:${ayah}`;
+    count.set(key, Math.max(count.get(key) ?? 0, Number(word)));
+  }
+  return [...count.entries()];
+}
+
+/**
+ * The gloss file has one line for each word of the text, in the order of the
+ * grammar file. They are dealt out to the ayahs by that file's word counts;
+ * a file of any other length is refused, since every gloss after the first
+ * difference would sit on the wrong word.
+ */
+export function buildWordGlosses(text: string, perAyah: [string, number][], source: WordGlosses['source']): WordGlosses {
+  const lines = text.split('\n');
+  if (lines[lines.length - 1] === '') lines.pop();
+  const total = perAyah.reduce((n, [, words]) => n + words, 0);
+  if (lines.length !== total) throw new Error(`The word-by-word file has ${lines.length} glosses for ${total} words.`);
+  const byAyah = new Map<string, string[]>();
+  let at = 0;
+  for (const [key, words] of perAyah) {
+    byAyah.set(key, lines.slice(at, at + words));
+    at += words;
+  }
+  return { source, byAyah };
+}
+
+/** The independent gloss of one word of an ayah. Null where the ayah's words do not line up with the grammar file's, so that no gloss is ever read off the wrong word. */
+export function glossAt(glosses: WordGlosses | null | undefined, ayah: QuranAyah, token: number): string | null {
+  const own = glosses?.byAyah.get(`${ayah.surah}:${ayah.ayah}`);
+  if (!own || own.length !== ayah.words || !ayah.isWord[token]) return null;
+  return own[ayah.isWord.slice(0, token).filter(Boolean).length] ?? null;
+}
+
+const LITTLE_WORDS = new Set(['a', 'an', 'the', 'of', 'to', 'and', 'or', 'in', 'on', 'at', 'by', 'for', 'with', 'from', 'be', 'is', 'are', 'was', 'were', 'am', 'will', 'shall', 'has', 'have', 'had', 'do', 'does', 'did', 'it', 'its', 'as', 'so', 'not']);
+
+const PRONOUNS = new Set(['we', 'us', 'our', 'you', 'your', 'he', 'him', 'his', 'she', 'her', 'they', 'them', 'their', 'me', 'my', 'who', 'whom', 'which', 'what']);
+
+/** A plain English word cut back to what its simple inflections share. */
+const stem = (word: string): string => {
+  let base = word;
+  for (const end of ['ing', 'ies', 'ied', 'es', 'ed', 's']) {
+    if (word.length > end.length + 2 && word.endsWith(end)) {
+      base = word.slice(0, -end.length);
+      break;
+    }
+  }
+  // "believe" and "believed", "make" and "making": the final e comes and goes.
+  return base.length > 3 && base.endsWith('e') ? base.slice(0, -1) : base;
+};
+
+/**
+ * The words of a gloss that carry its meaning. What the glossers put in round
+ * brackets was supplied by them, and the little words (a, the, of, is) say
+ * nothing about which word of the verse renders the Arabic.
+ */
+export function contentWords(gloss: string): string[] {
+  const outside = gloss.replace(/\([^)]*\)/g, ' ');
+  const words = [...new Set(foldLatin(outside).split(/[^a-z0-9']+/).filter((w) => w.length > 1 && !LITTLE_WORDS.has(w)))];
+  // "We sent you" is about sending. The pronouns count only when the gloss is nothing else.
+  const telling = words.filter((w) => !PRONOUNS.has(w));
+  return telling.length > 0 ? telling : words;
+}
+
+/** Does any word of these stand, as a whole word, in this part of the verse? */
+function sharesWord(text: string, span: Span, words: string[]): boolean {
+  const stems = new Set(words.map(stem));
+  return foldLatin(text.slice(span.start, span.end)).split(/[^a-z0-9']+/).some((w) => w.length > 1 && stems.has(stem(w)));
+}
+
+/** Every place in the verse, outside square brackets, where one of these words stands as a whole word. */
+export function findWords(text: string, words: string[]): Span[] {
+  if (words.length === 0) return [];
+  const stems = new Set(words.map(stem));
+  const hay = searchable(text);
+  const found: Span[] = [];
+  for (const m of hay.matchAll(/[a-z0-9']+/g)) if (m[0].length > 1 && stems.has(stem(m[0]))) found.push({ start: m.index, end: m.index + m[0].length });
+  return found;
+}
+
 export type CandidateKind = 'unique' | 'ambiguous' | 'divergent';
 
 export interface Candidate {
@@ -122,6 +223,12 @@ export interface Candidate {
   kind: CandidateKind;
   /** Where the course meaning stands in the verse: one place, several, or none. */
   spans: Span[];
+  /** The independent word-by-word gloss of this word, where one was on the machine that made the proposal. Evidence for the reviewer only. */
+  gloss?: string;
+  /** Which of `spans` (by position in the list) share a word with that gloss. */
+  supported?: number[];
+  /** Where a word of that gloss stands in the verse, when the course meaning does not appear there at all. A place to look, no more. */
+  suggested?: Span[];
 }
 
 export const mappingId = (ayah: Pick<QuranAyah, 'surah' | 'ayah'>, token: number, vocabId: string): string => `${ayah.surah}:${ayah.ayah}:${token}:${vocabId}`;
@@ -133,7 +240,7 @@ export const mappingId = (ayah: Pick<QuranAyah, 'surah' | 'ayah'>, token: number
  *   ambiguous  it appears more than once: a person must say which
  *   divergent  it does not appear: the translators chose other words here
  */
-export function candidatesFor(vocab: VocabRow, quran: QuranIndex, translation: TranslationIndex): Candidate[] {
+export function candidatesFor(vocab: VocabRow, quran: QuranIndex, translation: TranslationIndex, glosses?: WordGlosses | null): Candidate[] {
   const out: Candidate[] = [];
   for (const choice of contextChoices(quran, vocab.id)) {
     const [surah, number] = choice.exampleId.slice('quran:'.length).split(':').map(Number);
@@ -142,7 +249,16 @@ export function candidatesFor(vocab: VocabRow, quran: QuranIndex, translation: T
     if (!ayah || !verse) continue;
     const link = mainLinks(ayah)[choice.segmentIndex];
     const spans = findGloss(verse.text, vocab.meanings);
-    out.push({ id: mappingId(ayah, link.token, vocab.id), vocabId: vocab.id, exampleId: choice.exampleId, segmentIndex: choice.segmentIndex, token: link.token, kind: spans.length === 1 ? 'unique' : spans.length > 1 ? 'ambiguous' : 'divergent', spans });
+    const candidate: Candidate = { id: mappingId(ayah, link.token, vocab.id), vocabId: vocab.id, exampleId: choice.exampleId, segmentIndex: choice.segmentIndex, token: link.token, kind: spans.length === 1 ? 'unique' : spans.length > 1 ? 'ambiguous' : 'divergent', spans };
+    const gloss = glossAt(glosses, ayah, link.token);
+    if (gloss) {
+      const words = contentWords(gloss);
+      candidate.gloss = gloss;
+      candidate.supported = spans.map((span, i) => (sharesWord(verse.text, span, words) ? i : -1)).filter((i) => i >= 0);
+      // The course meaning is not in the verse: where a word of the independent gloss is, if it is anywhere.
+      if (spans.length === 0) candidate.suggested = findWords(verse.text, words).slice(0, 3);
+    }
+    out.push(candidate);
   }
   return out;
 }
@@ -155,7 +271,7 @@ export function candidatesFor(vocab: VocabRow, quran: QuranIndex, translation: T
 export interface CandidatesFile {
   format: 'qcm-translation-candidates';
   version: 1;
-  sources: { course: { id: string; version: string; sha256: string }; links: { sha256: string }; translation: { key: string; version: string; sha256: string } };
+  sources: { course: { id: string; version: string; sha256: string }; links: { sha256: string }; translation: { key: string; version: string; sha256: string }; wordByWord?: { name: string; sha256: string } | null };
   counts: Record<'entries' | 'withAyah' | 'candidates' | 'unique' | 'ambiguous' | 'divergent' | 'entriesWithUnique', number>;
   candidates: Candidate[];
 }

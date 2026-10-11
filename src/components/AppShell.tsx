@@ -9,7 +9,7 @@ import { Button, Dialog, IconButton, inputClass, Loading, Notice } from '@/compo
 import { useStudyData, type StudyData } from '@/features/data';
 import { buildSearchIndex, searchRows } from '@/features/search';
 import { useAutoSync } from '@/features/shared/useAutoSync';
-import { dropOfflineShell, newerBuildIsPublished, somethingUnsavedOnScreen, watchTyping } from '@/lib/keep-current';
+import { dropOfflineShell, newerBuildIsPublished, somethingUnsavedOnScreen, watchTyping, newerPageIsServed, PAGE_LOOKS_BEFORE_LOADING_ANYWAY } from '@/lib/keep-current';
 import { bootApp } from '@/services/bootstrap';
 import { probeLocalSeed } from '@/services/content-admin';
 import { autoAddLocalMaterials } from '@/services/library';
@@ -86,14 +86,29 @@ function useLatestBuild(studying: boolean): void {
   }, []);
   useEffect(() => {
     if (!stale || studying) return;
-    const go = () => {
-      if (syncIsRunning() || somethingUnsavedOnScreen()) return false;
+    let done = false;
+    let looking = false;
+    let looks = 0;
+    const go = async () => {
+      if (done || looking || syncIsRunning() || somethingUnsavedOnScreen()) return;
+      // Only once the server is really sending the new page; otherwise the old build would come straight back.
+      // A few looks that still see the old page are enough waiting: after them it loads itself again regardless.
+      looking = true;
+      const served = await newerPageIsServed();
+      looking = false;
+      looks += 1;
+      if (done || (!served && looks < PAGE_LOOKS_BEFORE_LOADING_ANYWAY)) return;
+      // What was true before the look may have changed while it was under way.
+      if (syncIsRunning() || somethingUnsavedOnScreen()) return;
+      done = true;
       window.location.reload();
-      return true;
     };
-    if (go()) return;
-    const timer = window.setInterval(() => go() && window.clearInterval(timer), 2_000);
-    return () => window.clearInterval(timer);
+    void go();
+    const timer = window.setInterval(() => void go(), 2_000);
+    return () => {
+      done = true;
+      window.clearInterval(timer);
+    };
   }, [stale, studying]);
 }
 

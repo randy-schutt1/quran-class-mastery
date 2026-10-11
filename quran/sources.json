@@ -54,6 +54,19 @@
         "differByOneOrTwoWords": 225,
         "sameOutsideBrackets": 5597
       }
+    },
+    {
+      "path": "quran/wbw/word-by-word.txt",
+      "what": "An independent word-by-word English gloss of the text: one line for each word, in the order of the grammar file. Build-time evidence for reviewing proposed translation links; never an answer and never shown in an exercise",
+      "source": "Quranic Arabic Corpus (corpus.quran.com), word-by-word English translation, as published by the corpus's author in github.com/kaisdukes/quranic-corpus-api at commit 17a9062416eccc332111ef3e84f74072d709e187",
+      "url": "https://raw.githubusercontent.com/kaisdukes/quranic-corpus-api/17a9062416eccc332111ef3e84f74072d709e187/src/main/resources/data/translation/word-by-word.txt",
+      "licence": "That repository states no licence. The corpus's website publishes its data under the GNU General Public License with terms of use, and says its word-by-word glosses derive from a word-for-word translation compiled by Shehnaz Shaikh and Kausar Khatri. Permission to republish has not been asked for: the file is kept on this machine only, is not tracked, and is carried only inside the proposals file of a build made here to carry the translation (quran/README.md).",
+      "tracked": false,
+      "retrieved": "2026-10-11",
+      "bytes": 858475,
+      "sha256": "f732efe12ed56c36c2f94525ed28f4b4e9a4290bdf31a2640bc210d6a9e015d5",
+      "ayahs": 6236,
+      "words": 77429
     }
   ]
 }
