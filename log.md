@@ -452,3 +452,14 @@ Not checked: a physical phone; a person studying in it; the owner's own history.
 
 This entry is a push to `main`. Four copies of the live site, now running 0.7.1 with its new guard, are held open through the deployment it causes; what they do is in the next entry.
 
+## 2026-10-11 09:30 America/New_York — the update guard on the live site: once, in all four copies
+
+The push of the entry above was built (build `mv3ulsdu` replaced `mv3u0f1d`). Four copies of the live site running 0.7.1 had been opened beforehand at phone size: WebKit and Chromium, each brought to the front as soon as the new build was announced and, in another copy, a minute later.
+
+- All four loaded themselves again exactly once and did nothing more when brought to the front a second time. Each showed Today afterwards.
+- The page each received was the new one (status 200, the same new ETag).
+
+That is the published guard doing what it was added for, as far as four copies through one deployment can show. With the earlier observations: nine copies watched through three deployments, the new build arriving by itself every time, nothing lost, no blank page; the one double load was in 0.7.0, before the guard.
+
+**State at the end of the goal.** Everything in `docs/path-audit-and-spec.md` is built, on `main`, and published as 0.7.1. Left for the owner, none of it build work: permission for the verse translation and for the word-by-word gloss (approval queue item 10, known issue L53); confirming translation links (item 11); the ten choices taken by default (item 9); a backup before studying; a look on the physical phone. This entry is one more push to `main`, with no change to the app.
+
