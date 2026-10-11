@@ -582,7 +582,7 @@ Owner: "These comments throughout the platform isn't needed. Remove them", quoti
 
 This entry is a push to `main` with no change to the app.
 
-## 2026-10-11 11:45 to 13:15 America/New_York — 0.9.0 built on the branch `profile`: a passphrase opens the owner's profile; not applied, not published
+## 2026-10-11 11:45 to 12:50 America/New_York — 0.9.0 built on the branch `profile`: a passphrase opens the owner's profile; not applied, not published
 
 Owner: "I need to start my own profile so that way whenever I leave and come back then it's saved for me. Can we do that through supabase. That way any update that happens then it'll remember my data". Asked how to get back into it on a device that does not know them yet, with what each choice exposes: "A passphrase I choose (Recommended)", over an email-and-password sign-in and over keeping the long sync code.
 
