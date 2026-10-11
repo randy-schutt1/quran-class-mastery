@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — branch `work-earlier-lesson-in-steps`, 2026-10-11 (not merged, not published; the version number is set at the merge)
+## 0.10.0 — 2026-10-11
 
 A lesson introduced before lessons were worked in steps can now be worked in steps. The owner, 2026-10-11: "I started before the massive update. Why didn't the update backfill from the demonstrative pronouns? ... my version shows the old version only for demonstrative pronoun."
 

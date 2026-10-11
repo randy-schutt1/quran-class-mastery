@@ -111,7 +111,7 @@ Log new issues here with an id, impact, steps, workaround and status. Do not rep
 | L63 | A device shut out by a passphrase change learns of it the next time it syncs, and until it opens the profile again its answers stay on it. | Low | The Profile panel says so and asks for the new passphrase | By design |
 | V9 | Not seen: the passphrase opening the real profile on the owner's devices, a phone's own password store offering to keep it, and whether an iPhone grants the request to keep the site's storage. | — | — | Needs the owner's devices, after the database change |
 
-## Added with "work this lesson in steps" (unreleased)
+## Added with 0.10.0 (a lesson introduced earlier, worked in steps)
 
 | # | Limit | Severity | Workaround | State |
 |---|---|---|---|---|
