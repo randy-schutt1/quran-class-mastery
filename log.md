@@ -405,3 +405,30 @@ A guard for it is being added on the follow-up branch (before loading itself aga
 
 This entry is one more push to `main`, with no change to the app.
 
+## 2026-10-11 08:05 to 08:55 America/New_York — 0.7.1: the last four plan details (branch path/plan-remainder)
+
+The goal's check listed four things the plan asked for that the published 0.7.0 does not do, or does differently. They are built here. Not merged and not published: the owner's "merge and publish" covered 0.7.0. `vercel.json` on this branch tells the host not to build it.
+
+- **A second, independent source for proposed links.** QUL's word-by-word English can only be downloaded by a signed-in account and states no licence, so it was not used. The Quranic Arabic Corpus's own word-by-word English is in its author's public repository; it has exactly 77,429 lines, one for each word the project's grammar file counts, so it deals out to the words of each ayah with no guessing. Fetched at a pinned commit by `npm run wbw:fetch`, untracked. That repository states no licence (recorded in `quran/sources.json` and known issue L53).
+- **Tiles for every multi-part entry:** all 66 usable entries with more than one word.
+- **Stages 1 to 3 reopening** the day after a check under 60%.
+- **Context-first recall at the milestone on every reviewed link**, by either route. The plan's row reads "where reviewed", and the owner's rule is that nothing uncertain is scored in a contextual exercise, so a word with no reviewed link is still met in an ayah first, unscored, and then recalled on its own. Approving the course's example links in Owner tools brings more words under it.
+
+**Found on the way**
+
+- The milestone recall "in the ayah" drew no ayah: the card showed the bare word. Its unit test had checked the card's fields; nothing had put it on screen. Fixed, and looked at in the browser: the ayah with the word marked, the verse with the gap, both credits; a wrong answer was followed by bare typed cards.
+- The load guard described in the entry above is in this branch. The local update test (which changes only `version.json`, so the page still names the running scripts) passes in all three configurations: the copy waits its three looks and then loads itself again once.
+
+**Checks, with their actual results**
+
+- Typecheck and lint clean. Unit tests in the project folder: 226 passed. `node scripts/link-ayahs.mjs --check` passes with the links file unchanged. `npm run scan -- --git` clean.
+- `npm run check` in a clean clone of the branch (no translation, no gloss file): 224 unit tests passed, 2 skipped; build 144 files 5.18 MB; scan clean.
+- Browser suite on the final tree, build without the translation: 77 tests, 73 passed, 4 skipped, 0 failed, 11.3 minutes.
+- Build with the translation and the glossed proposals: `exercises.spec.ts` 9 of 9 in the three configurations, on the final tree.
+- `npm run translation:align` with the gloss: it is on all 4,185 proposals. Where the course meaning was found (2,554), a word of the gloss stands there too in 2,125. Where it was not (1,631), a word of the gloss stands somewhere in the verse in 1,067.
+- By hand at phone size, translation build: the review screen shows each word's gloss and the source's credit; for a proposal where the course meaning is absent it marked the gloss's word in the verse and offered "Same meaning, other words", "A different wording here", "Mark other words" and "Reject".
+
+**Not done:** nothing ran on a physical phone or across real days. The live site is 0.7.0; none of this is on it.
+
+Next: the owner decides whether to merge and publish 0.7.1 (approval queue item 12).
+

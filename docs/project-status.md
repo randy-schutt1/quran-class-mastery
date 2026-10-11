@@ -2,7 +2,7 @@
 
 Last updated: 2026-10-11 (America/New_York).
 
-**Phase:** 0.7.0 is on `main` and published at https://quran-class-mastery.vercel.app since 2026-10-11, at the owner's request ("merge and publish"): the Path is worked in steps of six stages with a check between batches of new words, built from [path-audit-and-spec.md](path-audit-and-spec.md). **Status:** the live site answers as 0.7.0 with the course built in and no verse translation; its files and the browser tests against it were checked (log.md, 2026-10-11). The copy on http://localhost:3036 is still the 0.5.0 build in `./out` and was not touched. Four details of the plan are still being finished on a follow-up branch and are not published.
+**Phase:** 0.7.0 is on `main` and published at https://quran-class-mastery.vercel.app since 2026-10-11, at the owner's request ("merge and publish"): the Path is worked in steps of six stages with a check between batches of new words, built from [path-audit-and-spec.md](path-audit-and-spec.md). **Status:** the live site answers as 0.7.0 with the course built in and no verse translation; its files and the browser tests against it were checked (log.md, 2026-10-11). The copy on http://localhost:3036 is still the 0.5.0 build in `./out` and was not touched. The last four details of the plan are built as 0.7.1 on the branch `path/plan-remainder`, checked, and not published (approval queue item 12).
 
 ## Milestones
 
@@ -15,7 +15,8 @@ Last updated: 2026-10-11 (America/New_York).
 | M4 Find, understand, manage | Done | Words, report, library, owner-tools tests |
 | M5 Production and offline verification | Done on this Mac | 53 browser tests, 3 configurations |
 | M6 Handoff and activation packet | Done | [morning-report.md](morning-report.md), [approval-queue.md](approval-queue.md) |
-| M7 The Path in steps (0.7.0) | Published 2026-10-11; four plan details still in progress on a branch | [path-audit-and-spec.md](path-audit-and-spec.md), CHANGELOG 0.7.0, checks in `log.md` |
+| M7 The Path in steps (0.7.0) | Published 2026-10-11 |
+| M8 The rest of the plan (0.7.1) | Built on `path/plan-remainder`; waiting for the owner | [path-audit-and-spec.md](path-audit-and-spec.md), CHANGELOG 0.7.0, checks in `log.md` |
 
 ## Completed
 
