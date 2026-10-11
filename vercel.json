@@ -4,7 +4,6 @@
   "buildCommand": "npm run build",
   "outputDirectory": "out",
   "trailingSlash": true,
-  "git": { "deploymentEnabled": { "path/units-and-stages": false } },
   "headers": [
     {
       "source": "/(.*)",

@@ -2,7 +2,7 @@
 
 ## 0.7.0 — 2026-10-10
 
-The Path is worked in steps, with thorough practice between each batch of new words. Built from `docs/path-audit-and-spec.md`. On the branch `path/units-and-stages`; not merged and not published.
+The Path is worked in steps, with thorough practice between each batch of new words. Built from `docs/path-audit-and-spec.md`.
 
 - **Steps and stages.** A lesson is split into steps of up to five words (fewer where the words are easily confused). Each step has six short stages: Meet, Recall, Arabic from meaning, In the Qur'an, Mixed practice, Step check. Passing the check opens the next step; a lesson opens when every step of the one before is ready. "Ready" means able to go on today. Holding the words over days is still shown separately.
 - **The Path is read from the answers.** No new table and no cloud change. It follows the answers to another device through sync, and survives a rebuild. Words introduced before steps existed stay as they are and lock nothing.
@@ -43,7 +43,6 @@ The Path is worked in steps, with thorough practice between each batch of new wo
 - **`npm run translation:compare`** counts how the fetched text differs from Tanzil's 2011 copy of Saheeh International, ayah by ayah, and records the counts with the source record. No text is stored. Result: the same words in 82% of ayahs, and in 90% once bracketed additions are set aside.
 - The translation is credited on the sources line (Words in ayahs, Settings) as well as on every card that shows it.
 - Fixed: the area that shows a word being built from tiles had a label and no role, which screen readers may not announce (in the letter tiles since the first cut of 0.7.0). A footnote mark in a verse was a 29 by 24 pixel tap target; it is now 44 by 44 with the line unchanged. Both were found by browser tests added in this round.
-- `vercel.json` keeps the host from building this branch before the owner decides. Remove the entry after merging.
 - Tests: 222 unit tests (was 150), two of which need the translation on the machine and are skipped without it; browser specs rewritten for the new flow, 77 tests in three configurations (was 53), three of which run only against a build that carries the translation.
 
 ## 0.6.1 — 2026-10-10
