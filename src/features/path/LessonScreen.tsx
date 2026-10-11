@@ -19,7 +19,8 @@ import { StartFeedback } from '../shared/OpenSessionDialog';
 import { useStart } from '../shared/useStart';
 
 function Lesson() {
-  const id = useSearchParams().get('id') ?? '';
+  const params = useSearchParams();
+  const id = params.get('id') ?? '';
   const { data } = useStudyData();
   const pathEvents = usePathEvents();
   const now = useNow();
@@ -36,7 +37,11 @@ function Lesson() {
   }
   const tz = data.profile.timezone;
   const policy = policyOf(data.settings);
-  const path = pathOf(data, pathEvents, now);
+  // "Work this lesson in steps" is only looked at here: nothing is kept until the first card of its first step is answered.
+  const asSaved = pathOf(data, pathEvents, now);
+  const offered = asSaved.lessons.get(id)?.stepsIfWorked ?? 0;
+  const looking = params.get('steps') === '1' && offered > 0;
+  const path = looking ? pathOf(data, pathEvents, now, [id]) : asSaved;
   const access = path.lessons.get(id);
   const steps = access?.steps ?? [];
   const realSteps = steps.filter((x) => x.kind === 'step');
@@ -91,6 +96,12 @@ function Lesson() {
       {access?.reason === 'class' ? (
         <Notice tone="info" className="mb-4">
           Opened ahead of order for class. Earlier lessons are still waiting on the Path.
+        </Notice>
+      ) : null}
+
+      {looking ? (
+        <Notice tone="info" className="mb-4" title="This lesson, laid out in steps" action={<LinkButton href={`/lesson/?id=${encodeURIComponent(id)}`}>Back to the placement check</LinkButton>}>
+          Nothing has changed yet. Once you answer the first card of Step 1, this lesson is worked in steps on every device, and its step checks take the place of the placement check. Your review dates and what you have recalled after a gap stay as they are, and later lessons stay open.
         </Notice>
       ) : null}
 
@@ -149,7 +160,7 @@ function Lesson() {
           <p className="text-sm text-ink-soft">A few words at a time. Each step has six short stages, and the last is a check.</p>
           <ol className="mt-1 divide-y divide-line">
             {steps.map((step) => (
-              <StepRow key={step.unitId} data={data} path={path} events={pathEvents} step={step} total={realSteps.length} current={access.current?.unitId === step.unitId} s={s} />
+              <StepRow key={step.unitId} data={data} path={path} events={pathEvents} step={step} total={realSteps.length} current={access.current?.unitId === step.unitId} s={s} asSteps={looking ? 0 : offered} />
             ))}
           </ol>
         </Panel>

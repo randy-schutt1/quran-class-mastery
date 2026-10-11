@@ -21,6 +21,11 @@ import type { EventRow, LessonRow, PlanRow, ProfileRow, ScheduleRow, SettingsRow
 // Words introduced before lessons were worked in steps have no step answers.
 // They are not taught again and they lock nothing. Each lesson that has some
 // offers one placement check, which confirms the ones still held in one go.
+//
+// The learner can instead work such a lesson in steps, like a new one. That
+// choice is not stored: it is read from the first answer of a step that holds
+// words already on a schedule. From then on the lesson has no "earlier" row;
+// every word of it stands in a step. Those steps lock nothing either.
 
 export const STAGES: StageId[] = ['s1', 's2', 's3', 's4', 's5', 's6'];
 
@@ -45,6 +50,12 @@ export interface StepState {
   words: string[];
   /** The step has been opened: its words are fixed by the answers that introduced them. */
   started: boolean;
+  /**
+   * Every word of the step was on a schedule before the step began: a lesson introduced before steps existed, now
+   * worked in steps. Such a step is gone through like any other, but it holds nothing back: the lessons after it
+   * stay open, and no limit on new words applies to it.
+   */
+  again: boolean;
   stages: Record<StageId, StageStatus>;
   /** Words that still have to meet each stage. */
   unmet: Record<StageId, string[]>;
@@ -111,6 +122,10 @@ export interface LessonPath {
   quarantined: number;
   steps: StepState[];
   ready: boolean;
+  /** Later lessons may open: every step is ready, or is made only of words introduced before it began. */
+  opensNext: boolean;
+  /** How many steps the lesson would have if its words introduced before steps were worked in steps; 0 when it has none. */
+  stepsIfWorked: number;
   /** The step to work on, when the lesson is open and not finished. */
   current: StepState | null;
   /** The check across the whole lesson, taken on a later day than its last step. Passing it is "holding". */
@@ -188,6 +203,11 @@ export interface PathInput {
   settings: Pick<SettingsRow, 'batchSize' | 'maxUnconfirmed'> & Partial<Pick<SettingsRow, 'checkPassPct'>>;
   plan: Pick<PlanRow, 'assignmentLessonIds' | 'newPerDay' | 'dailyMinutes'>;
   now: Date;
+  /**
+   * Lessons to lay out in steps although no answer says so yet: the learner is looking at "work this lesson in
+   * steps" before starting it. Nothing is kept of this; the first answer of the first step is what makes it so.
+   */
+  workInSteps?: string[];
 }
 
 export const unitIdOf = (lessonId: string, index: number): string => `${lessonId}#${index}`;
@@ -392,6 +412,7 @@ const wasHard = (s: StepState): boolean => s.kind === 'step' && s.ready && ((s.c
 
 export function buildPath(input: PathInput): PathState {
   const { lessons, vocab, events, schedules, profile, settings, plan, now } = input;
+  const preview = new Set(input.workInSteps ?? []);
   const tz = profile.timezone;
   const today = studyDateOf(now, tz);
   const passShare = (settings.checkPassPct ?? PATH.passShare * 100) / 100;
@@ -409,6 +430,8 @@ export function buildPath(input: PathInput): PathState {
 
   const recall = new Map(schedules.filter((s) => s.skill === 'recall').map((s) => [s.vocabId, s]));
   const stuck = new Set([...recall.values()].filter((s) => needsAnotherApproach(s, { misses: PATH.leechMisses, lapses: PATH.leechLapses })).map((s) => s.vocabId));
+  /** Was this word on a schedule before that moment? */
+  const metBefore = (id: string, at: string): boolean => (recall.get(id)?.introducedAt ?? '\uffff') < at;
   const jumps = new Set([...profile.unlocks.map((u) => u.lessonId), ...plan.assignmentLessonIds]);
   const byLesson = new Map<string, VocabRow[]>();
   for (const v of vocab) if (!v.retired) byLesson.set(v.lessonId, [...(byLesson.get(v.lessonId) ?? []), v]);
@@ -425,21 +448,27 @@ export function buildPath(input: PathInput): PathState {
     const eligibleIds = new Set(eligible.map((v) => v.id));
     const steps: StepState[] = [];
     const inStep = new Set<string>();
+    // The lesson is worked in steps, words introduced earlier included, once a step of it holds such a word.
+    let worked = preview.has(l.id);
     const own = [...declared.entries()].filter(([id]) => id.startsWith(`${l.id}#`)).sort((a, b) => Number(a[0].split('#')[1]) - Number(b[0].split('#')[1]));
     for (const [unitId, ids] of own) {
       const stepWords = ids.filter((id) => eligibleIds.has(id) && !inStep.has(id));
       stepWords.forEach((id) => inStep.add(id));
       if (stepWords.length === 0) continue;
-      const step: StepState = { unitId, lessonId: l.id, index: Number(unitId.split('#')[1]) || steps.length + 1, kind: 'step', words: stepWords, started: true, stages: blankStages('locked'), unmet: blankUnmet(stepWords), stageCarried: noStageCarry(), nextStage: 's1', ready: false, carried: [], check: noCheck(), placement: null, lastDate: null, stageDate: noDates(), reopened: false, holding: false, needRefresh: [] };
+      const began = byUnit.get(unitId)?.[0]?.happenedAt ?? '';
+      const known = stepWords.filter((id) => metBefore(id, began));
+      if (known.length > 0) worked = true;
+      const step: StepState = { unitId, lessonId: l.id, index: Number(unitId.split('#')[1]) || steps.length + 1, kind: 'step', words: stepWords, started: true, again: known.length === stepWords.length, stages: blankStages('locked'), unmet: blankUnmet(stepWords), stageCarried: noStageCarry(), nextStage: 's1', ready: false, carried: [], check: noCheck(), placement: null, lastDate: null, stageDate: noDates(), reopened: false, holding: false, needRefresh: [] };
       evaluate(step, vocabById, byUnit.get(unitId) ?? [], tz, stuck, passShare, today);
       steps.push(step);
     }
     // Words introduced before steps existed are never taught again and never lock anything: `ready` stays true.
     // Whether they are still held is not known until the lesson's placement check has asked them.
+    // Unless the lesson is being worked in steps: then they are planned into steps below, with the rest of it.
     const earlier = eligible.filter((v) => !inStep.has(v.id) && recall.has(v.id)).map((v) => v.id);
-    if (earlier.length > 0) {
+    if (earlier.length > 0 && !worked) {
       const unitId = `${l.id}#${EARLIER}`;
-      const step: StepState = { unitId, lessonId: l.id, index: 0, kind: 'earlier', words: earlier, started: true, stages: blankStages('done'), unmet: { s1: [], s2: [], s3: [], s4: [], s5: [], s6: [] }, stageCarried: noStageCarry(), nextStage: null, ready: true, carried: [], check: noCheck(), placement: 'unknown', lastDate: null, stageDate: noDates(), reopened: false, holding: false, needRefresh: [] };
+      const step: StepState = { unitId, lessonId: l.id, index: 0, kind: 'earlier', words: earlier, started: true, again: false, stages: blankStages('done'), unmet: { s1: [], s2: [], s3: [], s4: [], s5: [], s6: [] }, stageCarried: noStageCarry(), nextStage: null, ready: true, carried: [], check: noCheck(), placement: 'unknown', lastDate: null, stageDate: noDates(), reopened: false, holding: false, needRefresh: [] };
       evaluatePlacement(step, vocabById, byUnit.get(unitId) ?? [], tz, stuck);
       steps.unshift(step);
     }
@@ -461,14 +490,18 @@ export function buildPath(input: PathInput): PathState {
     for (const chunk of planSteps(rest, size)) {
       n += 1;
       const ids = chunk.map((v) => v.id);
-      steps.push({ unitId: unitIdOf(l.id, n), lessonId: l.id, index: n, kind: 'step', words: ids, started: false, stages: blankStages('locked'), unmet: blankUnmet(ids), stageCarried: noStageCarry(), nextStage: 's1', ready: false, carried: [], check: noCheck(), placement: null, lastDate: null, stageDate: noDates(), reopened: false, holding: false, needRefresh: [] });
+      steps.push({ unitId: unitIdOf(l.id, n), lessonId: l.id, index: n, kind: 'step', words: ids, started: false, again: ids.every((id) => recall.has(id)), stages: blankStages('locked'), unmet: blankUnmet(ids), stageCarried: noStageCarry(), nextStage: 's1', ready: false, carried: [], check: noCheck(), placement: null, lastDate: null, stageDate: noDates(), reopened: false, holding: false, needRefresh: [] });
     }
     const prereqs = l.prerequisiteIds.filter((id) => out.has(id));
-    const prereqsReady = prereqs.every((id) => out.get(id)?.ready);
+    const prereqsReady = prereqs.every((id) => out.get(id)?.opensNext);
     const started = steps.some((s) => s.started);
     const reason: LessonPath['reason'] = prereqs.length === 0 ? 'first' : prereqsReady ? 'earlier-lessons-ready' : jumps.has(l.id) ? 'class' : started ? 'started' : 'locked';
     const unlocked = reason !== 'locked';
     const ready = steps.every((s) => s.ready);
+    // Words introduced before their step began never lock anything, whether or not the step is finished.
+    const opensNext = steps.every((s) => s.ready || s.again);
+    const inReal = new Set(steps.filter((s) => s.kind === 'step' && s.started).flatMap((s) => s.words));
+    const stepsIfWorked = steps.some((s) => s.kind === 'earlier') ? steps.filter((s) => s.kind === 'step' && s.started).length + planSteps(eligible.filter((v) => !inReal.has(v.id)), size).length : 0;
     const current = unlocked ? (steps.find((s) => !s.ready) ?? null) : null;
     // Only the step being worked on is open; a step not yet begun shows its first stage as open.
     for (const s of steps) {
@@ -493,7 +526,7 @@ export function buildPath(input: PathInput): PathState {
     const passedCheck = sat.some((r) => r.correct / r.answered >= passShare);
     const readyAt = real.length > 0 && real.every((s) => s.ready) ? (real.map((s) => s.check.lastRunAt ?? '').sort().pop() ?? '') : '';
     const check: LessonCheck = { available: !!readyAt && !passedCheck && studyDateOf(readyAt, tz) < today, passed: passedCheck, lastScore: last ? last.correct / last.answered : null, lastAt: last?.at ?? null };
-    out.set(l.id, { lessonId: l.id, unlocked, reason, eligible: eligible.length, quarantined: words.length - eligible.length, steps, ready, current, check });
+    out.set(l.id, { lessonId: l.id, unlocked, reason, eligible: eligible.length, quarantined: words.length - eligible.length, steps, ready, opensNext, stepsIfWorked, current, check });
   }
   const lessonChecksWaiting = ordered.filter((l) => out.get(l.id)?.check.available).map((l) => l.id);
   const placementsWaiting = ordered.filter((l) => out.get(l.id)?.steps.some((s) => s.kind === 'earlier' && s.placement !== 'confirmed')).map((l) => l.id);
@@ -512,21 +545,23 @@ export function buildPath(input: PathInput): PathState {
   });
   const unconfirmed = live.filter((s) => s.stats.delayedCorrect === 0).length;
   let hold: PathHold | null = null;
-  if (current && !current.step.started && !jumps.has(current.lesson.id)) {
+  if (current && !current.step.started && !current.step.again && !jumps.has(current.lesson.id)) {
     const due = live.filter((s) => isDue(s, now));
     const perSession = Math.max(1, Math.floor((plan.dailyMinutes * 60) / 12));
     const lastStudy = live.map((s) => s.stats.lastAttemptDate).filter((d): d is string => !!d).sort().pop() ?? null;
     // A word is entered on the day it is first met. Met again later (a stage opened again), it is not a new word of that day.
+    // Nor is a word that was on a schedule before it was met in a step: that is a lesson introduced earlier, gone over in steps.
     const firstMet = new Map<string, string>();
-    for (const e of events) if (e.taskType === 'teach' && e.stage === 's1' && (!firstMet.has(e.vocabId) || e.studyDate < (firstMet.get(e.vocabId) as string))) firstMet.set(e.vocabId, e.studyDate);
+    for (const e of events) if (e.taskType === 'teach' && e.stage === 's1' && !metBefore(e.vocabId, e.happenedAt) && (!firstMet.has(e.vocabId) || e.studyDate < (firstMet.get(e.vocabId) as string))) firstMet.set(e.vocabId, e.studyDate);
     const enteredToday = [...firstMet.values()].filter((d) => d === today).length;
+    const newHere = current.step.words.filter((id) => !recall.has(id)).length;
     if (lastStudy && diffDays(lastStudy, today) >= PATH.comebackAfterDays && due.length > 0) {
       hold = { kind: 'away', text: `Welcome back. ${due.length} ${due.length === 1 ? 'review is' : 'reviews are'} waiting from before; do those first, then the next step opens.` };
     } else if (due.length > perSession) {
       hold = { kind: 'reviews', text: `${due.length} reviews are due, more than fit in one session. New words wait until they do.` };
     } else if (unconfirmed >= settings.maxUnconfirmed) {
       hold = { kind: 'unconfirmed', text: `${unconfirmed} words are waiting for their first recall on a later day. Review them as they come due, then the next step opens.` };
-    } else if (enteredToday > 0 && enteredToday + current.step.words.length > plan.newPerDay) {
+    } else if (enteredToday > 0 && enteredToday + newHere > plan.newPerDay) {
       hold = { kind: 'daily-limit', text: `Today's limit of ${plan.newPerDay} new words is reached. The next step opens tomorrow, or raise the limit in your plan.` };
     } else if (!(out.get(current.lesson.id)?.steps.some((s) => s.started) ?? false) && lessonChecksWaiting.length > PATH.maxOpenLessonChecks) {
       hold = { kind: 'lesson-checks', text: `${lessonChecksWaiting.length} lesson checks are waiting. Take one, then the next lesson opens.` };

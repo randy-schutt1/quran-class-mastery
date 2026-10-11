@@ -110,3 +110,12 @@ Log new issues here with an id, impact, steps, workaround and status. Do not rep
 | L62 | A lesson opened ahead on two devices keeps each device's own time and reason for it; only the fact that it is open is shared. | Low | None needed | Accepted |
 | L63 | A device shut out by a passphrase change learns of it the next time it syncs, and until it opens the profile again its answers stay on it. | Low | The Profile panel says so and asks for the new passphrase | By design |
 | V9 | Not seen: the passphrase opening the real profile on the owner's devices, a phone's own password store offering to keep it, and whether an iPhone grants the request to keep the site's storage. | — | — | Needs the owner's devices, after the database change |
+
+## Added with "work this lesson in steps" (unreleased)
+
+| # | Limit | Severity | Workaround | State |
+|---|---|---|---|---|
+| L64 | Working a lesson in steps cannot be undone for that lesson once the first card of its first step is answered: answers are never deleted. The placement check is then no longer offered there. | Low | The step checks ask the same thing, a few words at a time. The lesson's quizzes and reviews are unchanged | By design |
+| L65 | While a stage of such a step is part of Today's session, a review of one of its words that is due is left out of that session, as for any step. In Meet that word is only read and chosen, so its review waits for the Recall stage or the next session. | Low | Start the next stage; its typed recall is the review | Accepted |
+| L66 | Two devices that each start Step 1 of the same lesson before syncing both write the same step with the same words; the Path reads them as one step. Not tried with two real devices. | Low | Sync before starting on the second device | Not verified |
+| V10 | Not seen: the owner's own lesson (twelve words, answered under 0.5.0) laid out in steps on the owner's devices. The tests use the synthetic course with old-style answers; the owner's history was not opened. | — | — | Needs the merge and the owner's device |

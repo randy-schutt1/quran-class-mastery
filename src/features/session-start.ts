@@ -32,8 +32,8 @@ export function bilingualOf(data: StudyData): ((vocab: VocabRow, seed: string, k
 }
 
 /** Where the learner is on the Path, read from the answers given so far. */
-export function pathOf(data: StudyData, events: EventRow[], now: Date): PathState {
-  return buildPath({ lessons: data.lessons, vocab: data.vocab, events, schedules: data.schedules, profile: data.profile, settings: data.settings, plan: data.plan, now });
+export function pathOf(data: StudyData, events: EventRow[], now: Date, workInSteps?: string[]): PathState {
+  return buildPath({ lessons: data.lessons, vocab: data.vocab, events, schedules: data.schedules, profile: data.profile, settings: data.settings, plan: data.plan, now, workInSteps });
 }
 
 export const STAGE_LABEL: Record<StageKind, string> = { s1: STAGE_INFO.s1.title, s2: STAGE_INFO.s2.title, s3: STAGE_INFO.s3.title, s4: STAGE_INFO.s4.title, s5: STAGE_INFO.s5.title, s6: STAGE_INFO.s6.title, repair: 'Another look', s6r: 'Re-check', placement: 'Placement check' };
