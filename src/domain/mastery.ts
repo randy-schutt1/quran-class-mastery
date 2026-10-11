@@ -64,3 +64,13 @@ export function isWeak(row: ScheduleRow): boolean {
   const misses = [...recent].filter((c) => c !== 's').length;
   return row.stats.attempts >= 2 && misses >= 2;
 }
+
+/**
+ * A word that keeps being missed however often it returns. More of the same
+ * drill is not the answer: it is flagged so the learner can look at it another
+ * way, and it no longer holds a Path step back. It is still reviewed.
+ */
+export function needsAnotherApproach(row: ScheduleRow | undefined, limits: { misses: number; lapses: number }): boolean {
+  if (!row) return false;
+  return (row.stats.recent.match(/[fh]/g) ?? []).length >= limits.misses || row.fsrs.lapses >= limits.lapses;
+}

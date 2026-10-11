@@ -114,3 +114,34 @@ Every interactive control in release 0.1.0, what it does, and whether a browser 
 | Check again, Ask the browser to keep this data, Download diagnostics, Clear (error log) | As labelled | features (owner tools); manual |
 
 Controls marked "manual" have no dedicated browser assertion. Their handlers call the same tested services as their neighbours, but that is weaker evidence than a test.
+
+## Added with 0.7.0
+
+| Where | Control | Outcome |
+|---|---|---|
+| Today, Path, lesson, end of a session | The button for the next stage ("Meet 4 new words", "Recall", "Take the step check", "Take another look at N words", "Re-check N words") | Starts that stage of that step as a session. When a new step is held, the button is replaced by the reason |
+| Lesson → Steps | "Start · N min" beside each open stage | Starts that stage. Stages not yet open show "Not yet" and have no button |
+| Lesson → Lesson check | "Take the lesson check" | Starts the check across the lesson. Shown only once every step is ready and a day has passed; otherwise the page says when it opens |
+| Path → part checkpoint | "Take the checkpoint" | Starts a 25-question exam drawn from every lesson of the part |
+| Practice → Weekly mix | "Start the weekly mix" | Starts 20 mixed cards. Disabled, with the reason, until 20 words have been started |
+| Session: choose the Arabic, word bank, gap-fill | Each choice | Locks the card, marks the right one, shows the word and its source; "Continue" saves the answer |
+| Session: "tap every one" | Each choice toggles; "Check" | Marks every right one, picked or missed; "Continue" saves one answer for each entry asked about |
+| Session: matching | A word, then a meaning (or the other way round) | A pair locks; a wrong try flashes and is remembered. "Continue" appears when all are matched and saves one answer per pair |
+| Session: find the word | Any word of the ayah | Locks the card and marks the right word; "Continue" saves |
+| Session: write the Arabic | Letter tiles, "Undo", "Clear", "Check"; or the text box and "Check" | Compares letters only. One letter out offers "Try once more" and is not a miss |
+| Session: typed, several meanings | One box per meaning, "Check", "My answers meant the same" | Each answer may satisfy one entry in any order; saves one answer per entry |
+| Session: verse of the translation | A footnote number | Opens or closes that footnote under the verse |
+| Owner tools → Translation | "Confirm", "Mark other words" / "Mark the words", "Reject", "Undo", occurrence numbers, word buttons, "Confirm these words", "Cancel" | Saves, changes or clears the decision for that link on this device |
+| Owner tools → Translation | "Download decisions" | Downloads the decisions as a file. Disabled when there are none |
+| Owner tools → Translation, after marking words the course does not list | "Same meaning, other words", "A different wording here" | Saves the link with that judgement. The first is used in exercises; the second is only ever shown as a note |
+| Lesson → Steps → Introduced earlier; end of a placement session | "Take the placement check · N words", "Take another look at N words", "Re-check N words" | Starts the check (typed, no hints, results at the end), the look at what it missed, or the re-check of those words. Absent once every word is confirmed |
+| End of a placement session | "Back to the lesson", "Back to Today" | Go there |
+| Today → Worth doing soon; Path | "Placement check: <lesson>" link; "Placement check offered" mark | The link opens the lesson. The mark is a label, not a control |
+| Session: notice the wording | "Continue"; a footnote number | Saves the card as shown, with nothing scored; the footnote opens under the verse |
+| Session: word bank, an entry listed in parts | Each tile, "Undo", "Clear", "Check", "Continue" | Builds the entry from its parts in order; "Check" marks it right or wrong and shows the entry; "Continue" saves the answer |
+| Session: typed or self-graded card for a word already recalled on a later day | "I am stuck" | Shows the hint button. Absent for a word still being learned (the hint is one tap away) and for a word at its milestone (no hints) |
+| Session: self-graded card | "Missed it", "Hard", "Good", and "Easy" from the day after a word is introduced | "Easy" is not drawn on the introduction day or right after the answer was shown |
+| Session: English to Arabic, written | Letter tiles or the text box, "Undo", "Clear", "Check", "Try once more", "I don't know, show me", "Continue" | As "write the Arabic", against the word as it stands in the ayah; the word as listed is accepted too |
+| Settings → Study | "Pass mark for checks" (70%, 80%, 90%) | Saved at once; applies the next time a check is read |
+| Settings → Study | "How you give a meaning", "How you give the Arabic", "Practice in each Path step", "Words waiting for a later-day recall" | Saved at once; apply to the next session built |
+

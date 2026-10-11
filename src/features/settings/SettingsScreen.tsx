@@ -88,15 +88,66 @@ export function SettingsScreen() {
         <Panel aria-labelledby="s-study">
           <h2 id="s-study" className="mb-1 text-lg font-semibold">Study</h2>
           <div className="divide-y divide-line">
-            <Toggle label="Recognise words inside ayahs" hint="Adds a context card for words you have recalled after a gap, where a usable example exists." checked={data.profile.enabledSkills.includes('context')} onChange={(on) => toggleSkill('context', on)} />
+            <Toggle label="Recognise words inside ayahs" hint="Adds a scheduled context card for words you have recalled after a gap, where a link you have confirmed exists. Finding words in ayahs is part of every Path step either way." checked={data.profile.enabledSkills.includes('context')} onChange={(on) => toggleSkill('context', on)} />
             <Toggle label="Produce the Arabic from the meaning" hint="Adds a harder, self-graded card for words you have recalled after a gap." checked={data.profile.enabledSkills.includes('produce')} onChange={(on) => toggleSkill('produce', on)} />
             <Toggle label="Offer hints" hint="An answer given after a hint is saved as assisted and never as unaided recall. Exams never show hints." checked={st.hintsEnabled} onChange={(hintsEnabled) => set({ hintsEnabled })} />
           </div>
           <p className="py-2 text-sm text-ink-soft">Recalling the meaning of an Arabic word is always on.</p>
+          <div className="mt-1 grid gap-4 border-t border-line pt-3 sm:grid-cols-2">
+            <Segmented
+              legend="How you give a meaning"
+              value={st.recallInput}
+              onChange={(recallInput) => set({ recallInput })}
+              columns={1}
+              options={[
+                { value: 'typed', label: 'Type it', hint: 'The app checks your answer. You can still correct the check.' },
+                { value: 'self', label: 'Turn the card and grade yourself', hint: 'No typing. Step checks are always typed.' },
+              ]}
+            />
+            <Segmented
+              legend="How you give the Arabic"
+              value={st.arabicInput}
+              onChange={(arabicInput) => set({ arabicInput })}
+              columns={1}
+              options={[
+                { value: 'select', label: 'Choose it', hint: 'Pick the word from several.' },
+                { value: 'tiles', label: 'Choose it, then build it from letters', hint: 'Adds a card that spells the word from letter tiles. No keyboard and no vowel marks needed.' },
+                { value: 'keyboard', label: 'Choose it, then type it', hint: 'Adds a typed card. Needs an Arabic keyboard. Letters are checked; vowel marks are never required.' },
+              ]}
+            />
+            <Segmented
+              legend="Practice in each Path step"
+              value={st.pathDepth}
+              onChange={(pathDepth) => set({ pathDepth })}
+              columns={1}
+              options={[
+                { value: 'thorough', label: 'Thorough', hint: 'Each word recalled twice before the check, and a longer mixed stage.' },
+                { value: 'standard', label: 'Standard', hint: 'Each word recalled once, and a shorter mixed stage.' },
+              ]}
+            />
+            <Field label="Words waiting for a later-day recall" hint="A new Path step waits while this many words have been introduced but not yet recalled on a later day.">
+              {({ id, describedBy }) => (
+                <select id={id} aria-describedby={describedBy} className={inputClass} value={st.maxUnconfirmed} onChange={(e) => set({ maxUnconfirmed: Number(e.target.value) })}>
+                  {[10, 15, 20, 30, 50].map((n) => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+              )}
+            </Field>
+            <Field label="Pass mark for checks" hint="The share of a step check or a lesson check that must be right. A step check also needs every word of the step typed correctly, whatever this is set to.">
+              {({ id, describedBy }) => (
+                <select id={id} aria-describedby={describedBy} className={inputClass} value={st.checkPassPct} onChange={(e) => set({ checkPassPct: Number(e.target.value) })}>
+                  {[70, 80, 90].map((n) => (
+                    <option key={n} value={n}>{n}%</option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          </div>
           <div className="mt-2 grid gap-4 sm:grid-cols-2">
             <Segmented legend="Reading comfort" value={data.profile.readingComfort} onChange={(readingComfort) => setProfile({ readingComfort })} columns={1} options={[{ value: 'new', label: 'New to the script', hint: 'Adds a multiple-choice step before first recall.' }, { value: 'slow', label: 'Read slowly' }, { value: 'comfortable', label: 'Read comfortably' }]} />
             <div className="space-y-4">
-              <Field label="New words per lesson step" hint="How many words a lesson introduces at once (3 to 7).">
+              <Field label="New words per Path step" hint="How many words a step introduces. Steps never hold more than five, and fewer when the words are easily confused.">
                 {({ id, describedBy }) => (
                   <select id={id} aria-describedby={describedBy} className={inputClass} value={st.batchSize} onChange={(e) => set({ batchSize: Number(e.target.value) })}>
                     {[3, 4, 5, 6, 7].map((n) => (

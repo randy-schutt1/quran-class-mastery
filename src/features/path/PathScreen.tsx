@@ -3,14 +3,14 @@
 import { BookOpen, Check, Lock } from 'lucide-react';
 import Link from 'next/link';
 import { Bar, Button, EmptyState, LinkButton, Loading, PageTitle, Panel } from '@/components/ui';
-import { lessonAccess } from '@/domain/planner';
 import { lessonProgress } from '@/domain/reports';
 import type { OutlineSlot } from '@/domain/types';
 import { useNow } from '@/lib/use-live';
 import { formatDateShort, studyDateOf } from '@/lib/time';
 import { policyOf } from '@/services/study';
 import { useEvents, useSessions, useStudyData } from '../data';
-import { courseOf, startQuiz } from '../session-start';
+import { pathOf, startPartCheck } from '../session-start';
+import { ContinuePath, StageDots, stepSummary } from './StepParts';
 import { StartFeedback } from '../shared/OpenSessionDialog';
 import { useStart } from '../shared/useStart';
 
@@ -35,9 +35,11 @@ export function PathScreen() {
   }
   const tz = data.profile.timezone;
   const policy = policyOf(data.settings);
-  const access = lessonAccess(courseOf(data), data.schedules, data.profile);
+  const pathEvents = (events ?? []).filter((e) => !!e.unitId);
+  const path = pathOf(data, pathEvents, now);
+  const access = path.lessons;
   const progress = new Map(data.lessons.map((l) => [l.id, lessonProgress(l, data.vocab, data.recallByVocab, now, tz, policy)]));
-  const firstOpen = data.lessons.find((l) => access.get(l.id)?.unlocked && !access.get(l.id)?.covered && (access.get(l.id)?.eligible ?? 0) > 0)?.id;
+  const firstOpen = path.current?.lesson.id;
 
   const slotRow = (slot: OutlineSlot, partLessons: string[]) => {
     if (slot.kind === 'reference' || !slot.lessonId) {
@@ -64,7 +66,8 @@ export function PathScreen() {
     const p = progress.get(slot.lessonId);
     if (!lesson || !a || !p) return null;
     const prereq = lesson.prerequisiteIds.map((id) => data.lessonById.get(id)?.title).filter(Boolean)[0];
-    const state = !a.unlocked ? 'locked' : a.covered ? 'covered' : p.introduced > 0 ? 'started' : 'open';
+    const stepsHere = a.steps.filter((x) => x.kind === 'step');
+    const state = !a.unlocked ? 'locked' : a.ready && a.steps.length > 0 ? 'covered' : a.steps.some((x) => x.started) ? 'started' : 'open';
     return (
       <li key={slot.slotId} className="relative">
         <Link href={`/lesson/?id=${encodeURIComponent(lesson.id)}`} aria-current={lesson.id === firstOpen ? 'step' : undefined} className="flex gap-3 rounded-[var(--radius-control)] py-2.5 hover:bg-surface-2">
@@ -75,19 +78,29 @@ export function PathScreen() {
             <span className="flex flex-wrap items-baseline gap-x-2">
               <span className="font-semibold">{lesson.title}</span>
               {lesson.id === firstOpen ? <span className="rounded-full bg-emerald px-2 py-0.5 text-xs font-semibold text-on-emerald">You are here</span> : null}
-              {a.reason === 'class-jump' ? <span className="rounded-full border border-gold px-2 py-0.5 text-xs font-semibold">Opened for class</span> : null}
+              {a.reason === 'class' ? <span className="rounded-full border border-gold px-2 py-0.5 text-xs font-semibold">Opened for class</span> : null}
               {p.due > 0 ? <span className="rounded-full border border-emerald px-2 py-0.5 text-xs font-semibold text-emerald-strong">{p.due} due</span> : null}
+              {a.check.passed ? <span className="rounded-full border border-gold bg-gold-wash px-2 py-0.5 text-xs font-semibold">Holding</span> : a.check.available ? <span className="rounded-full border border-gold px-2 py-0.5 text-xs font-semibold">Lesson check ready</span> : null}
+              {a.steps.some((x) => x.kind === 'earlier' && x.placement !== 'confirmed') ? <span className="rounded-full border border-line px-2 py-0.5 text-xs font-semibold text-ink-soft">Placement check offered</span> : null}
             </span>
             <span className="block text-sm text-ink-soft">
               {state === 'locked'
-                ? `Opens when “${prereq}” is covered. ${p.eligible} words.`
-                : `${p.introduced} of ${p.eligible} introduced, ${p.delayedTested} recalled after a gap, ${p.maintaining} at the retention milestone.`}
+                ? `Opens when “${prereq}” is ready. ${p.eligible} words.`
+                : `${stepsHere.length > 0 ? `${stepsHere.filter((x) => x.ready).length} of ${stepsHere.length} ${stepsHere.length === 1 ? 'step' : 'steps'} ready. ` : ''}${p.introduced} of ${p.eligible} introduced, ${p.delayedTested} recalled after a gap, ${p.maintaining} at the retention milestone.`}
               {p.quarantined > 0 ? ` ${p.quarantined} held back for review.` : ''}
               {p.refresh > 0 ? ` ${p.refresh} need a refresh.` : ''}
             </span>
             {state !== 'locked' && p.eligible > 0 ? (
               <span className="mt-1.5 block max-w-xs">
                 <Bar value={p.introduced} max={p.eligible} label={`${p.introduced} of ${p.eligible} words introduced`} />
+              </span>
+            ) : null}
+            {a.current && lesson.id === firstOpen ? (
+              <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                <StageDots step={a.current} />
+                <span className="text-ink-soft">
+                  Step {a.current.index}: {stepSummary(a.current)}
+                </span>
               </span>
             ) : null}
           </span>
@@ -98,8 +111,14 @@ export function PathScreen() {
 
   return (
     <div>
-      <PageTitle title="Path" lead="Lessons in the order of your course. Covering a lesson means every word has been introduced; holding them over time is shown separately." />
+      <PageTitle title="Path" lead="Lessons in the order of your course, worked a few words at a time. A step is ready when its check is passed; holding the words over days is shown separately." />
       <StartFeedback s={s} />
+      {events ? (
+        <Panel className="mb-6 border-emerald/40" aria-label="Continue">
+          <h2 className="mb-2 font-semibold">Continue</h2>
+          <ContinuePath data={data} path={path} events={pathEvents} s={s} />
+        </Panel>
+      ) : null}
       <div className="space-y-6">
         {data.pack.outline.map((part) => {
           const lessonIds = part.slots.map((x) => x.lessonId).filter((x): x is string => !!x);
@@ -111,6 +130,8 @@ export function PathScreen() {
           const held = rows.reduce((n, r) => n + r.quarantined, 0);
           const lastCheck = (sessions ?? []).filter((x) => x.kind === 'exam' && x.status === 'completed' && x.scope?.partId === part.id).sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''))[0];
           const checkEvents = lastCheck ? (events ?? []).filter((e) => e.sessionId === lastCheck.id) : [];
+          const checkRight = checkEvents.filter((e) => e.outcome === 'correct').length;
+          const checkPassed = checkEvents.length > 0 && checkRight / checkEvents.length >= data.settings.checkPassPct / 100;
           return (
             <Panel key={part.id} aria-labelledby={`part-${part.id}`}>
               <h2 id={`part-${part.id}`} className="text-xl font-bold">
@@ -138,11 +159,11 @@ export function PathScreen() {
               <div className="mt-3 border-t border-line pt-3">
                 <h3 className="font-semibold">{part.title} checkpoint</h3>
                 <p className="text-sm text-ink-soft">
-                  A mixed exam on words you have started in this part. No hints, and results only at the end.
-                  {lastCheck ? ` Last taken ${formatDateShort(studyDateOf(lastCheck.endedAt ?? lastCheck.updatedAt, tz))}: ${checkEvents.filter((e) => e.outcome === 'correct').length} of ${checkEvents.length} correct.` : ' Not taken yet.'}
+                  A mixed exam on words you have started in this part: some from every lesson, the weak ones and the ones not yet recalled on a later day first. No hints, and results only at the end.
+                  {lastCheck ? ` Last taken ${formatDateShort(studyDateOf(lastCheck.endedAt ?? lastCheck.updatedAt, tz))}: ${checkRight} of ${checkEvents.length} correct${checkPassed ? ', passed' : `, below the ${data.settings.checkPassPct}% mark`}.` : ' Not taken yet.'}
                 </p>
                 {introduced >= CHECKPOINT_MIN_WORDS ? (
-                  <Button className="mt-2" busy={s.busy} onClick={() => s.start((replace) => startQuiz(data, { mode: 'mixed', count: 15, lessonIds, includeNew: false, exam: true, title: `${part.title} checkpoint`, kind: 'exam', partId: part.id }, replace))}>
+                  <Button className="mt-2" busy={s.busy} onClick={() => s.start((replace) => startPartCheck(data, part.id, lessonIds, `${part.title} checkpoint`, replace))}>
                     Take the checkpoint
                   </Button>
                 ) : (

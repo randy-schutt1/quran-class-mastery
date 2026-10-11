@@ -95,29 +95,234 @@ export async function readNewWords(page: Page): Promise<number> {
   return n;
 }
 
-/** Answer flashcards until the session ends. `grade` decides each answer. */
-export async function finishSession(page: Page, grade: (n: number) => 'Good' | 'Missed it' | 'Easy' | 'Hard' = () => 'Good'): Promise<number> {
+interface CardWord {
+  id: string;
+  arabic: string;
+  meanings: string[];
+}
+
+export interface CurrentCard {
+  sessionId: string;
+  status: string;
+  exam: boolean;
+  key: string;
+  format: string;
+  taskType: string;
+  stage: string | null;
+  word: CardWord;
+  group: CardWord[];
+  choices: string[];
+  /** The word as it stands in the example, for "find the word". */
+  segmentText: string | null;
+}
+
+/** The card the open session is on, read from the saved session, with what a right answer needs. */
+export async function currentCard(page: Page): Promise<CurrentCard | null> {
+  return page.evaluate(
+    () =>
+      new Promise<CurrentCard | null>((resolve, reject) => {
+        const open = indexedDB.open('quran-class-mastery');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction(['sessions', 'vocab', 'examples']);
+          const all = <T,>(store: string) => new Promise<T[]>((res) => { const r = tx.objectStore(store).getAll(); r.onsuccess = () => res(r.result as T[]); });
+          void Promise.all([all<Record<string, unknown>>('sessions'), all<CardWord>('vocab'), all<{ id: string; segments: { text: string }[] }>('examples')]).then(([sessions, vocab, examples]) => {
+            db.close();
+            const live = (sessions as { id: string; status: string; exam: boolean; startedAt: string; position: number; items: Record<string, unknown>[] }[]).filter((x) => x.status === 'active' || x.status === 'grading').sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+            const item = live?.status === 'active' ? (live.items[live.position] as { key: string; vocabId: string; taskType: string; format?: string; stage?: string; group?: string[]; choices?: string[]; exampleId?: string; segmentIndex?: number }) : undefined;
+            if (!live || !item) return resolve(live ? ({ sessionId: live.id, status: live.status, exam: live.exam, key: '', format: '', taskType: '', stage: null, word: { id: '', arabic: '', meanings: [] }, group: [], choices: [], segmentText: null }) : null);
+            const byId = new Map(vocab.map((v) => [v.id, v]));
+            const legacy: Record<string, string> = { teach: 'teach', flashcard: 'flash-meaning', typed: 'typed-meaning', recognition: 'mc-meaning', production: 'say-arabic', context: 'context-meaning' };
+            const pick = (id: string): CardWord => { const v = byId.get(id) as CardWord; return { id: v.id, arabic: v.arabic, meanings: v.meanings }; };
+            const example = item.exampleId ? examples.find((e) => e.id === item.exampleId) : undefined;
+            resolve({ sessionId: live.id, status: live.status, exam: live.exam, key: item.key, format: item.format ?? legacy[item.taskType], taskType: item.taskType, stage: item.stage ?? null, word: pick(item.vocabId), group: (item.group ?? []).map(pick), choices: item.choices ?? [], segmentText: example?.segments[item.segmentIndex ?? 0]?.text ?? null });
+          });
+        };
+      }),
+  );
+}
+
+type Grade = 'Good' | 'Missed it' | 'Easy' | 'Hard';
+
+/** Answer the card on screen, rightly or wrongly, whatever kind of exercise it is. */
+export async function answerCard(page: Page, card: CurrentCard, grade: Grade = 'Good'): Promise<void> {
+  const right = grade !== 'Missed it';
+  const main = page.locator('main');
+  const go = async (name: string | RegExp) => main.getByRole('button', { name, exact: typeof name === 'string' }).click();
+  const meaning = (w: CardWord) => w.meanings.join(' / ');
+  const options = main.locator('fieldset button');
+  const wrongIndex = () => card.choices.findIndex((id) => id !== card.word.id && !card.group.some((g) => g.id === id));
+
+  if (card.exam) {
+    if (card.taskType === 'recognition') {
+      await main.locator('fieldset label').nth(right ? card.choices.indexOf(card.word.id) : wrongIndex()).click();
+      await go('Save answer and go on');
+    } else if (right) {
+      await page.locator('#exam-answer').fill(card.word.meanings[0]);
+      await go('Save answer and go on');
+    } else await go('Leave blank');
+    return;
+  }
+  switch (card.format) {
+    case 'teach':
+      await go('I have read it');
+      return;
+    case 'notice':
+      // Shown, with nothing to answer.
+      await go('Continue');
+      return;
+    case 'typed-arabic':
+    case 'cloze-en-ar-typed':
+      // Written Arabic: shown instead of built here, which is saved as shown, never as a miss or a success.
+      await go(/show me$/);
+      await go('Continue');
+      return;
+    case 'bank-arabic':
+      // An entry of several words is built from word tiles in order; a single word is chosen like any other choice.
+      if ((await options.count()) === 0) {
+        const words = right ? card.word.arabic.trim().split(/\s+/) : card.word.arabic.trim().split(/\s+/).reverse();
+        for (const w of words) await main.locator('button:not([disabled])').filter({ hasText: w }).first().click();
+        await go('Check');
+        await go('Continue');
+        return;
+      }
+      await options.nth(right ? card.choices.indexOf(card.word.id) : wrongIndex()).click();
+      await go('Continue');
+      return;
+    case 'mc-meaning':
+      await options.nth(right ? card.choices.indexOf(card.word.id) : wrongIndex()).click();
+      await go('Continue');
+      return;
+    case 'typed-meaning':
+    case 'context-typed':
+      if (card.group.length > 1) {
+        for (const [i, w] of card.group.entries()) await page.locator(`#typed-${i}`).fill(right ? w.meanings[0] : 'zzz');
+      } else await page.locator('#typed-answer').fill(right ? card.word.meanings[0] : 'zzz');
+      await go('Check');
+      await go('Continue');
+      return;
+    case 'flash-meaning':
+    case 'say-arabic':
+      await flipCard(page).click();
+      await go(grade);
+      return;
+    case 'context-meaning':
+      await go('Show answer');
+      await go(grade);
+      return;
+    case 'match':
+      for (const w of card.group) {
+        await main.getByRole('list', { name: 'Arabic words' }).getByRole('button', { name: w.arabic, exact: true }).click();
+        await main.getByRole('list', { name: 'Meanings' }).getByRole('button', { name: meaning(w), exact: true }).click();
+      }
+      await go('Continue');
+      return;
+    case 'spot-form': {
+      const tokens = main.locator('.ayah-token');
+      const n = await tokens.count();
+      let target = -1;
+      for (let i = 0; i < n; i += 1) if ((await tokens.nth(i).textContent()) === card.segmentText) target = i;
+      await tokens.nth(right && target >= 0 ? target : target === 0 ? Math.min(1, n - 1) : 0).click();
+      await go('Continue');
+      return;
+    }
+    case 'contrast':
+      if (card.group.length > 1) {
+        if (right) for (const g of card.group) await options.nth(card.choices.indexOf(g.id)).click();
+        else await options.nth(wrongIndex()).click();
+        await go('Check');
+        await go('Continue');
+        return;
+      }
+    // A look-alike drill with one right answer is a plain choice.
+    // falls through
+    default:
+      await options.nth(right ? card.choices.indexOf(card.word.id) : wrongIndex()).click();
+      await go('Continue');
+  }
+}
+
+/** Wait until the session has moved on from a card (to the next one, or to its end). */
+async function movedOn(page: Page, card: CurrentCard): Promise<void> {
+  await expect.poll(async () => { const now = await currentCard(page); return !now || now.sessionId !== card.sessionId || now.key !== card.key; }, { timeout: 10_000 }).toBe(true);
+}
+
+/**
+ * Answer every card until the session ends, whatever exercises it holds.
+ * `grade` decides each answer after the reading cards: "Missed it" answers
+ * wrongly in any exercise. A check is saved at its results page.
+ * Returns how many cards were answered, not counting reading cards.
+ */
+export async function finishSession(page: Page, grade: (n: number, card: CurrentCard) => Grade = () => 'Good', before?: (card: CurrentCard) => Promise<void>): Promise<number> {
   let answered = 0;
   const done = page.getByRole('heading', { name: /Session complete|You stopped early|Exam saved/ });
-  const visible = (name: string) => page.getByRole('button', { name, exact: true }).isVisible().catch(() => false);
-  // Each step tolerates the card changing underneath it; the loop simply looks again.
-  const tap = (name: string) => page.getByRole('button', { name, exact: true }).click({ timeout: 2_000 }).then(() => true, () => false);
-  for (let i = 0; i < 200; i += 1) {
-    if (await done.isVisible().catch(() => false)) break;
-    if (await visible('I have read it')) await tap('I have read it');
-    else if (await flipCard(page).isVisible().catch(() => false)) {
-      // Turn the card over once, then grade it.
-      const turned = await visible(grade(answered));
-      if (turned || (await flipCard(page).click({ timeout: 2_000 }).then(() => true, () => false))) {
-        if (await tap(grade(answered))) answered += 1;
-      }
-    } else if (await visible('Show answer')) {
-      if ((await tap('Show answer')) && (await tap(grade(answered)))) answered += 1;
-    } else if (await visible('Continue')) await tap('Continue');
-    await page.waitForTimeout(120);
+  for (let i = 0; i < 300; i += 1) {
+    const card = await currentCard(page);
+    if (!card) break;
+    if (card.status === 'grading') {
+      await page.getByRole('button', { name: 'Save results' }).click();
+      break;
+    }
+    await before?.(card);
+    await answerCard(page, card, card.format === 'teach' ? 'Good' : grade(answered, card));
+    if (card.format !== 'teach') answered += 1;
+    await movedOn(page, card);
   }
   await expect(done).toBeVisible();
   return answered;
+}
+
+/** Start whatever the Path offers next from the summary of the session just finished, and finish it. */
+export async function nextStage(page: Page, grade: (n: number, card: CurrentCard) => Grade = () => 'Good', before?: (card: CurrentCard) => Promise<void>): Promise<number> {
+  expect(await currentCard(page)).toBeNull();
+  await page.getByRole('region', { name: 'Next on your Path' }).getByRole('button').first().click();
+  await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
+  return finishSession(page, grade, before);
+}
+
+/** Flashcards on screen straight away: a flashcard practice session over words not yet started. */
+export async function openFlashcards(page: Page): Promise<void> {
+  await page.goto('/practice/');
+  await page.getByRole('group', { name: 'How' }).getByText('Flashcards', { exact: true }).click();
+  await page.getByRole('switch', { name: 'Include words I have not started' }).click();
+  await page.getByRole('button', { name: 'Start practice' }).click();
+  await expect(flipCard(page)).toBeVisible();
+}
+
+/** Introduce every word of one lesson the old way, by flashcard, so that it is on a schedule. */
+export async function flashLesson(page: Page, lessonTitle: string): Promise<void> {
+  await page.goto('/practice/');
+  await page.getByRole('group', { name: 'How' }).getByText('Flashcards', { exact: true }).click();
+  await page.getByLabel('On what').selectOption({ label: lessonTitle });
+  await page.getByRole('switch', { name: 'Include words I have not started' }).click();
+  await page.getByRole('button', { name: 'Start practice' }).click();
+  await finishSession(page);
+}
+
+/**
+ * Today's session (meeting the words of the next step), then the Recall
+ * stage. After it the step's words are on a schedule. Returns how many cards
+ * were answered in the two sessions, not counting reading cards.
+ */
+export async function meetAndRecall(page: Page, grade: (n: number, card: CurrentCard) => Grade = () => 'Good'): Promise<number> {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Start today|Start another session/ }).click();
+  await expect(page).toHaveURL(/\/session\/$/);
+  const met = await finishSession(page);
+  return met + (await nextStage(page, grade));
+}
+
+/**
+ * Take the first step of the first lesson from nothing to ready: today's
+ * session (meeting the words), then each stage in turn, then the check.
+ * Leaves the summary of the check on screen.
+ */
+export async function learnFirstStep(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /Start today/ }).click();
+  await expect(page).toHaveURL(/\/session\/$/);
+  await finishSession(page);
+  for (let stage = 0; stage < 5; stage += 1) await nextStage(page);
 }
 
 export function collectErrors(page: Page): string[] {
@@ -147,4 +352,27 @@ export async function keptInBrowser(page: Page): Promise<{ workers: number; shel
 /** What the phone does when the app is brought back from behind another one. */
 export async function bringToFront(page: Page): Promise<void> {
   await page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange'))).catch(() => undefined);
+}
+
+/** Interactive controls smaller than 44px in the direction a finger needs. Inline text links are exempt. */
+export async function smallTargets(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    const nodes = document.querySelectorAll<HTMLElement>('button, [role="switch"], select, input:not([type="hidden"]), summary, nav a, a[class*="min-h-"]');
+    for (const el of nodes) {
+      const style = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0 || style.visibility === 'hidden' || style.display === 'none') continue;
+      if (el.closest('[hidden], dialog:not([open])')) continue;
+      // Visually hidden native inputs are operated through their 44px label.
+      if (el.classList.contains('sr-only')) continue;
+      let box = r;
+      if (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio' || el.type === 'range')) {
+        const label = el.closest('label');
+        if (label) box = label.getBoundingClientRect();
+      }
+      if (box.height < 43.5 || box.width < 43.5) out.push(`${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''} "${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 40)}" ${Math.round(box.width)}x${Math.round(box.height)}`);
+    }
+    return out;
+  });
 }

@@ -12,6 +12,15 @@ Nothing here blocked the local build. Each item is something only you can decide
 | 7 | ~~Put the course text in the private GitHub repository~~ | Decided 2026-10-10 with item 2 | — | Done. `course/pack.json` is committed. The PDFs are still not in the repository |
 | 6 | ~~Switch sync on for real~~ | Done 2026-10-10 at your request: schema applied, exposed through the API, builds configured, deployed as 0.4.0, checked end to end | — | Live. **Your part:** on the Mac open Settings → Sync → "Turn on sync on this device", copy the code, and paste it in the same place on the phone |
 
+| 8 | **Merge and publish 0.7.0 (the Path in steps)** | Branch `path/units-and-stages`; CHANGELOG, release notes, [path-audit-and-spec.md](path-audit-and-spec.md); checks in `log.md` | The hosted site and the phone get the new Path. Words already introduced stay as they are | Waiting for you. Back up first |
+| 9 | **The ten choices the plan left to you** (its section 10) | Each was taken as the plan recommended and is a setting or a line in `src/domain/path-config.ts` | Nothing; say which to change | Taken by default, not confirmed by you |
+| 10 | **Permission for the verse translation** | `quran/README.md`, second half: the source, its terms, three open questions | With permission settled, a build made with `QCM_BUNDLE_TRANSLATION=1` can be published | Not asked of QuranEnc or the publisher yet. That is a message only you can send. To bring to it: beside Tanzil's 2011 copy of Saheeh International, 82% of ayahs have the same words and 90% do once bracketed additions are set aside (`npm run translation:compare`), so it reads as a later edition of the same translation, not the identical text |
+| 11 | **Confirm translation links, lesson by lesson** | Owner tools → Translation, in a local build that carries the translation. Two per word are enough | Gap-fill exercises in both languages appear for those words | 0 confirmed |
+
+## Item 9: the ten choices, as taken
+
+1. The readiness gate and the slower pace: on. 2. The daily new-word limit applies on the Path. 3. Entries spelled the same are one prompt; order inside a lesson is unchanged. 4. Meaning-in-ayah on unconfirmed links is practice only. 5. Arabic is supplied by choosing. 6. Translation from QuranEnc, pinned, local builds only. 7. Two confirmed links per word, by you. 8. Meaning-to-Arabic is part of every step, by choosing. 9. Typed recall is the default. 10. Everything already reached stays open.
+
 ## Item 2: what was decided
 
 You chose to fix the workbook's course into the app rather than build a separate course pack. So the hosted copy serves the word lists and ayah examples (not the PDFs) to anyone who has the address. The address is unlisted and marked not to be indexed. The workbook is marked personal use, not for distribution; if that ever matters, `npm run build:public` followed by a deploy publishes a copy without the course, and removing the file from the repository's history is a separate job.

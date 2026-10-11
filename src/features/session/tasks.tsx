@@ -3,17 +3,20 @@
 import { Lightbulb } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ayahRef, AyahText, WordArabic } from '@/components/arabic';
+import { AyahSource, AyahText, WordArabic } from '@/components/arabic';
 import { Button, inputClass, Notice } from '@/components/ui';
+import { formatOf } from '@/domain/formats';
 import { acceptedAnswers, gradeTyped, normalizeAnswer } from '@/domain/grading';
 import { STAGE_HELP, STAGE_LABEL, stageOf } from '@/domain/mastery';
 import { lookAlikes, sameSpelling } from '@/domain/planner';
 import { predictedRecall } from '@/domain/scheduler';
 import type { ItemReason, Outcome, Rating, SessionItem, VocabRow } from '@/domain/types';
-import { formatRelativeDue } from '@/lib/time';
+import { formatRelativeDue, studyDateOf } from '@/lib/time';
+import { spanText } from '@/domain/bilingual';
 import { saveAnnotation } from '@/services/plans';
 import { policyOf } from '@/services/study';
 import type { StudyData } from '../data';
+import { VerseText } from './verse';
 
 export interface AnswerDraft {
   outcome: Outcome;
@@ -22,6 +25,9 @@ export interface AnswerDraft {
   selfRating?: Rating | null;
   response?: string | null;
   manualOverride?: boolean;
+  /** The other words answered on the same card. */
+  also?: { vocabId: string; outcome: Outcome }[];
+  spelling?: 'exact' | 'letters' | 'near' | 'wrong' | null;
 }
 
 export interface TaskProps {
@@ -31,6 +37,19 @@ export interface TaskProps {
   busy: boolean;
   onAnswer: (draft: AnswerDraft) => void;
   onInteract: () => void;
+  /** The word's answer was on screen earlier in this session, on a card that showed it. */
+  shownEarlier?: boolean;
+}
+
+/**
+ * "Easy" is not offered on the day a word is introduced, nor right after its
+ * answer was shown: a recall that soon says nothing about whether it will
+ * last. (An "Easy" that reaches the scheduler in those cases is saved as Good.)
+ */
+export function easyOffered(item: SessionItem, data: StudyData, shownEarlier = false): boolean {
+  const row = data.scheduleByCard.get(item.cardId);
+  if (!row || shownEarlier) return false;
+  return studyDateOf(row.introducedAt, data.profile.timezone) !== studyDateOf(new Date(), data.profile.timezone);
 }
 
 const REASON_TEXT: Record<ItemReason, string> = {
@@ -43,6 +62,10 @@ const REASON_TEXT: Record<ItemReason, string> = {
   relearn: 'You missed this a moment ago. It returns once more in this session; this repeat is practice and does not count as delayed recall.',
   extra: 'Optional extra practice. This card was not due yet.',
   quiz: 'Part of the quiz you started.',
+  step: 'One of the words of the step you are working on.',
+  recent: 'Introduced in the last few days and not yet recalled on a later day, so it is mixed in.',
+  older: 'An older word, mixed in so that earlier lessons stay in play.',
+  filler: 'Added so that the card you missed has other cards in front of it before it returns.',
 };
 
 export function sourceLine(data: StudyData, vocab: VocabRow): ReactNode {
@@ -65,7 +88,7 @@ export function sourceLine(data: StudyData, vocab: VocabRow): ReactNode {
   );
 }
 
-function Answer({ vocab, data, show = 'meaning' }: { vocab: VocabRow; data: StudyData; show?: 'meaning' | 'arabic' | 'both' }) {
+export function Answer({ vocab, data, show = 'meaning' }: { vocab: VocabRow; data: StudyData; show?: 'meaning' | 'arabic' | 'both' }) {
   const twins = sameSpelling(data.vocab, vocab);
   const note = data.annotations.get(vocab.id);
   return (
@@ -117,9 +140,33 @@ function hintsFor(vocab: VocabRow): string[] {
   return [`It is in the list “${vocab.category}”.`, `Starts like this: ${pattern}`];
 }
 
-function HintBar({ vocab, enabled, hints, onHint }: { vocab: VocabRow; enabled: boolean; hints: number; onHint: () => void }) {
+export type HintSupport = 'near' | 'far' | 'none';
+
+/**
+ * Hints are support, and support fades. A word still being learned has the
+ * hint one tap away. Once it has been recalled on a later day the hint is a
+ * tap further off, behind "I am stuck". At its retention milestone it is
+ * asked without hints.
+ */
+export function hintSupport(item: SessionItem, data: StudyData): HintSupport {
+  if (!data.settings.hintsEnabled) return 'none';
+  const stage = stageOf(data.scheduleByCard.get(item.cardId), new Date(), data.profile.timezone, policyOf(data.settings));
+  return stage === 'maintaining' ? 'none' : stage === 'strengthening' ? 'far' : 'near';
+}
+
+export function HintBar({ vocab, support, hints, onHint }: { vocab: VocabRow; support: HintSupport; hints: number; onHint: () => void }) {
   const all = useMemo(() => hintsFor(vocab), [vocab]);
-  if (!enabled) return null;
+  const [asked, setAsked] = useState(false);
+  if (support === 'none') return null;
+  if (support === 'far' && !asked && hints === 0) {
+    return (
+      <div className="mt-4">
+        <button type="button" onClick={() => setAsked(true)} className="inline-flex min-h-11 items-center text-sm text-ink-soft underline underline-offset-2">
+          I am stuck
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="mt-4">
       {hints > 0 ? (
@@ -142,7 +189,7 @@ function HintBar({ vocab, enabled, hints, onHint }: { vocab: VocabRow; enabled: 
   );
 }
 
-function GradeRow({ assisted, busy, onGrade }: { assisted: boolean; busy: boolean; onGrade: (outcome: Outcome, rating: Rating | null) => void }) {
+export function GradeRow({ assisted, busy, onGrade, easy = true }: { assisted: boolean; busy: boolean; onGrade: (outcome: Outcome, rating: Rating | null) => void; easy?: boolean }) {
   if (assisted) {
     return (
       <div className="mt-5 grid grid-cols-2 gap-2">
@@ -158,7 +205,7 @@ function GradeRow({ assisted, busy, onGrade }: { assisted: boolean; busy: boolea
   return (
     <fieldset className="mt-5">
       <legend className="mb-2 text-sm font-semibold">How did it go? Be honest: this sets the next review.</legend>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className={`grid gap-2 ${easy ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'}`}>
         <Button busy={busy} variant="danger" onClick={() => onGrade('incorrect', null)}>
           Missed it
         </Button>
@@ -168,16 +215,20 @@ function GradeRow({ assisted, busy, onGrade }: { assisted: boolean; busy: boolea
         <Button busy={busy} variant="primary" onClick={() => onGrade('correct', 'good')}>
           Good
         </Button>
-        <Button busy={busy} onClick={() => onGrade('correct', 'easy')}>
-          Easy
-        </Button>
+        {easy ? (
+          <Button busy={busy} onClick={() => onGrade('correct', 'easy')}>
+            Easy
+          </Button>
+        ) : null}
       </div>
-      <p className="mt-2 text-xs text-ink-soft">Missed it = wrong or blank. Hard = right, with effort. Good = right. Easy = right at once.</p>
+      <p className="mt-2 text-xs text-ink-soft">
+        Missed it = wrong or blank. Hard = right, with effort. Good = right.{easy ? ' Easy = right at once.' : ' “Easy” is offered from the day after a word is introduced.'}
+      </p>
     </fieldset>
   );
 }
 
-function Prompt({ children, label }: { children: ReactNode; label: string }) {
+export function Prompt({ children, label }: { children: ReactNode; label: string }) {
   return (
     <div className="text-center">
       <p className="text-sm font-medium text-ink-soft">{label}</p>
@@ -186,9 +237,15 @@ function Prompt({ children, label }: { children: ReactNode; label: string }) {
   );
 }
 
+/** Same-spelling entries the learner has met. Until all of them have been introduced, nothing asks for "all". */
+export function knownTwins(data: StudyData, vocab: VocabRow): { all: VocabRow[]; allKnown: boolean } {
+  const all = sameSpelling(data.vocab, vocab);
+  return { all, allKnown: all.length > 0 && all.every((t) => data.recallByVocab.has(t.id)) };
+}
+
 function twinNote(data: StudyData, vocab: VocabRow): ReactNode {
-  const n = sameSpelling(data.vocab, vocab).length;
-  return n > 0 ? <p className="mt-2 text-center text-sm text-ink-soft">This spelling has {n + 1} entries in your course. Recall them all.</p> : null;
+  const { all, allKnown } = knownTwins(data, vocab);
+  return allKnown ? <p className="mt-2 text-center text-sm text-ink-soft">This spelling has {all.length + 1} entries in your course. Recall them all.</p> : null;
 }
 
 // ---------- Teach ----------
@@ -246,7 +303,7 @@ export function TeachTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
  * turns it over, and it can be turned back as often as wanted. The answer side
  * is not in the page at all until the first turn. Grading appears after that.
  */
-export function FlashTask({ item, vocab, data, busy, onAnswer, onInteract }: TaskProps) {
+export function FlashTask({ item, vocab, data, busy, onAnswer, onInteract, shownEarlier }: TaskProps) {
   const production = item.taskType === 'production';
   const [side, setSide] = useState<'front' | 'back'>('front');
   const [turned, setTurned] = useState(false);
@@ -271,7 +328,7 @@ export function FlashTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
           <span className="flip-face" aria-hidden={side !== 'front'}>
             <span className="text-sm font-medium text-ink-soft">{production ? 'Say or write the Arabic for' : 'What does this mean?'}</span>
             {production ? meaning : arabic(hide)}
-            {!production && twins.length > 0 ? <span className="text-sm text-ink-soft">This spelling has {twins.length + 1} entries in your course. Recall them all.</span> : null}
+            {!production && knownTwins(data, vocab).allKnown ? <span className="text-sm text-ink-soft">This spelling has {twins.length + 1} entries in your course. Recall them all.</span> : null}
             {production && sameGloss.length > 0 ? <span className="text-sm text-ink-soft">This meaning has {sameGloss.length + 1} entries in your course. Recall them all.</span> : null}
             <span className="mt-2 text-xs text-ink-soft">Answer in your head or aloud, then tap the card to turn it over</span>
           </span>
@@ -306,7 +363,7 @@ export function FlashTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
       ) : null}
 
       {!turned ? (
-        !production ? <HintBar vocab={vocab} enabled={data.settings.hintsEnabled} hints={hints} onHint={() => { setHints((h) => h + 1); onInteract(); }} /> : null
+        !production ? <HintBar vocab={vocab} support={hintSupport(item, data)} hints={hints} onHint={() => { setHints((h) => h + 1); onInteract(); }} /> : null
       ) : (
         <div aria-live="polite">
           {production && attempt.trim() ? (
@@ -315,7 +372,22 @@ export function FlashTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
             </p>
           ) : null}
           <div className="mt-3 text-center">{sourceLine(data, vocab)}</div>
-          <GradeRow assisted={hints > 0} busy={busy} onGrade={(outcome, rating) => onAnswer({ outcome, hintCount: hints, revealed: false, selfRating: rating, response: production ? attempt.trim() || null : null })} />
+          <GradeRow
+            assisted={hints > 0}
+            easy={easyOffered(item, data, shownEarlier)}
+            busy={busy}
+            onGrade={(outcome, rating) =>
+              onAnswer({
+                outcome,
+                hintCount: hints,
+                revealed: false,
+                selfRating: rating,
+                response: production ? attempt.trim() || null : null,
+                // One card stands for every known entry with this spelling; each gets the same answer.
+                also: (item.group ?? []).filter((id) => id !== vocab.id).map((vocabId) => ({ vocabId, outcome })),
+              })
+            }
+          />
         </div>
       )}
     </div>
@@ -324,7 +396,7 @@ export function FlashTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
 
 // ---------- Context: the word inside a checked ayah ----------
 
-export function ContextTask({ item, vocab, data, busy, onAnswer, onInteract }: TaskProps) {
+export function ContextTask({ item, vocab, data, busy, onAnswer, onInteract, shownEarlier }: TaskProps) {
   const [shown, setShown] = useState(false);
   const [gaveUp, setGaveUp] = useState(false);
   const example = item.exampleId ? data.exampleById.get(item.exampleId) : undefined;
@@ -343,7 +415,7 @@ export function ContextTask({ item, vocab, data, busy, onAnswer, onInteract }: T
       <p className="text-center text-sm font-medium text-ink-soft">What does the highlighted word mean in your course list?</p>
       <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
         <AyahText example={example} segmentIndex={item.segmentIndex ?? null} />
-        <p className="mt-2 text-center text-sm text-ink-soft">{ayahRef(example)}</p>
+        <AyahSource example={example} />
       </div>
       {!shown ? (
         <>
@@ -357,13 +429,16 @@ export function ContextTask({ item, vocab, data, busy, onAnswer, onInteract }: T
       ) : (
         <>
           <Answer vocab={vocab} data={data} show="both" />
-          <p className="mt-3 text-center text-xs text-ink-soft">This is the course gloss for the highlighted word. The ayah&rsquo;s wording was checked against a published Uthmani text; this app stores no translation of the ayah and offers none.</p>
+          <p className="mt-3 text-center text-xs text-ink-soft">
+            This is the course gloss for the highlighted word. The ayah&rsquo;s wording was checked against a published Uthmani text; {data.translation ? 'the gloss is your course’s meaning for the word, not a translation of the ayah.' : 'this app stores no translation of the ayah and offers none.'}
+            {item.practiceOnly ? ' Nobody has confirmed that the word carries this meaning in this ayah, so this answer is practice and moves no schedule.' : ''}
+          </p>
           {gaveUp ? (
             <Button className="mt-5 w-full" variant="primary" busy={busy} onClick={() => onAnswer({ outcome: 'revealed', hintCount: 0, revealed: true })}>
               Continue
             </Button>
           ) : (
-            <GradeRow assisted={false} busy={busy} onGrade={(outcome, rating) => onAnswer({ outcome, hintCount: 0, revealed: false, selfRating: rating })} />
+            <GradeRow assisted={false} easy={easyOffered(item, data, shownEarlier)} busy={busy} onGrade={(outcome, rating) => onAnswer({ outcome, hintCount: 0, revealed: false, selfRating: rating })} />
           )}
         </>
       )}
@@ -383,8 +458,11 @@ export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
   const hide = data.settings.diacritics === 'hide-on-prompts';
   const note = data.annotations.get(vocab.id);
   const twins = sameSpelling(data.vocab, vocab);
-  const extra = useMemo(() => [...(note?.acceptedAnswers ?? []), ...twins.flatMap((t) => t.meanings)], [note, twins]);
   const example = item.taskType === 'context' && item.exampleId ? data.exampleById.get(item.exampleId) : undefined;
+  // With a confirmed mapping the verse is shown with its words for this word left out, and those words are a right answer too.
+  const mapping = item.mappingId ? (data.mappings.get(vocab.id)?.find((m) => m.id === item.mappingId) ?? null) : null;
+  const published = mapping && data.translation ? spanText(data.translation, mapping) : '';
+  const extra = useMemo(() => [...(note?.acceptedAnswers ?? []), ...twins.flatMap((t) => t.meanings), ...(published ? [published] : [])], [note, twins, published]);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -411,10 +489,17 @@ export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
   return (
     <div>
       {example ? (
-        <div className="rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
-          <AyahText example={example} segmentIndex={item.segmentIndex ?? null} />
-          <p className="mt-2 text-center text-sm text-ink-soft">{ayahRef(example)}</p>
-        </div>
+        <>
+          <div className="rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
+            <AyahText example={example} segmentIndex={item.segmentIndex ?? null} />
+            <AyahSource example={example} />
+          </div>
+          {mapping && data.translation && item.exampleId ? (
+            <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-3">
+              <VerseText translation={data.translation} exampleId={item.exampleId} span={mapping.english} hide={result === null} />
+            </div>
+          ) : null}
+        </>
       ) : (
         <Prompt label="Type the meaning">
           <WordArabic text={vocab.arabic} size="prompt" hideMarks={hide && result === null} className="block" />
@@ -443,7 +528,7 @@ export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
 
       {result === null ? (
         <>
-          <HintBar vocab={vocab} enabled={data.settings.hintsEnabled && !example} hints={hints} onHint={() => { setHints((h) => h + 1); onInteract(); }} />
+          <HintBar vocab={vocab} support={example ? 'none' : hintSupport(item, data)} hints={hints} onHint={() => { setHints((h) => h + 1); onInteract(); }} />
           <button type="button" className="mt-2 inline-flex min-h-11 items-center text-sm text-ink-soft underline underline-offset-2" onClick={() => { setResult('gave-up'); onInteract(); }}>
             I don&rsquo;t know, show me
           </button>
@@ -454,6 +539,7 @@ export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
         <div aria-live="polite">
           <Notice tone="good" className="mt-4" title={hints > 0 ? 'Correct, with a hint' : 'Correct'}>
             Approved meaning: {vocab.meanings.join(' / ')}
+            {published ? <span className="mt-1 block">A valid meaning. The published translation reads “{published}” here, shown above.</span> : null}
           </Notice>
           <Answer vocab={vocab} data={data} show={example ? 'both' : 'meaning'} />
           {hints === 0 ? (
@@ -544,6 +630,11 @@ export function RecognitionTask({ item, vocab, data, busy, onAnswer, onInteract 
         <div aria-live="polite">
           <Notice tone={correct ? 'good' : 'error'} className="mt-4" title={correct ? 'Correct' : 'Not this one'}>
             {correct ? 'Recognising a word is a first step. Recall without choices comes next and is what the schedule counts.' : `The meaning is: ${vocab.meanings.join(' / ')}`}
+            {!correct && data.vocabById.get(picked) ? (
+              <span className="mt-1 block">
+                &ldquo;{data.vocabById.get(picked)?.meanings.join(' / ')}&rdquo; is a different word in your course: <WordArabic text={data.vocabById.get(picked)?.arabic ?? ''} size="row" />.
+              </span>
+            ) : null}
           </Notice>
           <div className="mt-2 text-center">{sourceLine(data, vocab)}</div>
           <Button className="mt-4 w-full" variant="primary" busy={busy} onClick={() => onAnswer({ outcome: correct ? 'correct' : 'incorrect', hintCount: 0, revealed: false, response: picked })}>
@@ -567,18 +658,17 @@ export function ExamTask({ item, vocab, data, busy, onSave, onInteract }: { item
     inputRef.current?.focus();
   }, [item.key]);
   if (item.taskType === 'recognition') {
+    const arabic = formatOf(item) === 'mc-arabic';
     return (
       <div>
-        <Prompt label="Choose the meaning">
-          <WordArabic text={vocab.arabic} size="prompt" className="block" />
-        </Prompt>
+        <Prompt label={arabic ? 'Choose the Arabic for' : 'Choose the meaning'}>{arabic ? <span className="text-3xl font-bold">{vocab.meanings.join(' / ')}</span> : <WordArabic text={vocab.arabic} size="prompt" className="block" />}</Prompt>
         <fieldset className="mt-4">
-          <legend className="sr-only">Possible meanings</legend>
-          <div className="grid gap-2">
+          <legend className="sr-only">Possible answers</legend>
+          <div className={arabic ? 'grid grid-cols-2 gap-2' : 'grid gap-2'}>
             {choices.map((c) => (
-              <label key={c.id} className={`flex min-h-12 cursor-pointer items-center rounded-[var(--radius-control)] border px-4 py-2 has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-[var(--focus)] ${picked === c.id ? 'border-emerald bg-emerald-wash font-semibold' : 'border-line bg-surface'}`}>
+              <label key={c.id} className={`flex min-h-12 cursor-pointer items-center rounded-[var(--radius-control)] border px-4 py-2 has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-[var(--focus)] ${arabic ? 'justify-center' : ''} ${picked === c.id ? 'border-emerald bg-emerald-wash font-semibold' : 'border-line bg-surface'}`}>
                 <input type="radio" name="exam-choice" className="sr-only" checked={picked === c.id} onChange={() => { setPicked(c.id); onInteract(); }} />
-                {c.meanings.join(' / ')}
+                {arabic ? <WordArabic text={c.arabic} size="row" /> : c.meanings.join(' / ')}
               </label>
             ))}
           </div>
@@ -599,7 +689,7 @@ export function ExamTask({ item, vocab, data, busy, onSave, onInteract }: { item
       {example ? (
         <div className="rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
           <AyahText example={example} segmentIndex={item.segmentIndex ?? null} />
-          <p className="mt-2 text-center text-sm text-ink-soft">{ayahRef(example)}</p>
+          <AyahSource example={example} />
         </div>
       ) : (
         <Prompt label="Type the meaning">

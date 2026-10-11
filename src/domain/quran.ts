@@ -51,7 +51,8 @@ export interface LinksFile {
   ayahs: [number, [number, number, number][]][];
 }
 
-const MARK_ONLY = /^[ۖ-۞۩]+$/;
+/** A token that is only a pause or sajdah sign, not a word. */
+export const MARK_ONLY = /^[ۖ-۞۩]+$/;
 export const QURAN_EXAMPLE_PREFIX = 'quran:';
 
 export function isLinksFile(value: unknown): value is LinksFile {
@@ -105,6 +106,18 @@ export function ayahByExampleId(index: QuranIndex, id: string): QuranAyah | unde
 /** Links that stand for the word itself, in a fixed order, so a position in this list can be stored in a session. */
 export function mainLinks(a: QuranAyah): QuranLink[] {
   return a.links.filter((l) => l.kind !== LINK_KIND.attached);
+}
+
+/**
+ * The course entries written onto a word as attached particles ("and", "in",
+ * "for" and the like), for the word a practice card points at. Empty for one
+ * of the course's own examples, which carry no such links.
+ */
+export function attachedAt(index: QuranIndex | null | undefined, exampleId: string, segmentIndex: number): string[] {
+  const ayah = index ? ayahByExampleId(index, exampleId) : undefined;
+  const main = ayah ? mainLinks(ayah)[segmentIndex] : undefined;
+  if (!ayah || !main) return [];
+  return [...new Set(ayah.links.filter((l) => l.kind === LINK_KIND.attached && l.token === main.token).map((l) => l.vocabId))];
 }
 
 const LINK_NOTE = 'Matched by rule from a word-by-word grammar file. Not reviewed by a person.';

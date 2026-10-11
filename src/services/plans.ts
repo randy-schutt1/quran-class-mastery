@@ -76,6 +76,8 @@ export async function saveSettings(patch: Partial<SettingsRow>): Promise<Setting
     next.batchSize = Math.min(7, Math.max(3, Math.round(next.batchSize)));
     next.masteryMinDays = Math.min(10, Math.max(2, Math.round(next.masteryMinDays)));
     next.masteryMinGapDays = Math.min(60, Math.max(1, Math.round(next.masteryMinGapDays)));
+    next.maxUnconfirmed = Math.min(100, Math.max(5, Math.round(next.maxUnconfirmed)));
+    next.checkPassPct = Math.min(100, Math.max(50, Math.round(next.checkPassPct)));
     await db.settings.put(next);
     return next;
   });
@@ -129,6 +131,8 @@ interface MilestoneFacts {
   introduced: number;
   retentionCards: number;
   coveredLessons: { id: string; title: string }[];
+  /** Lessons whose every step has passed its check. */
+  readyLessons?: { id: string; title: string }[];
   firstDelayedSuccess: boolean;
 }
 
@@ -141,6 +145,7 @@ export async function refreshMilestones(f: MilestoneFacts): Promise<MilestoneRow
   for (const n of [3, 7, 14, 30, 60, 100]) if (streak.best >= n) wanted.push({ id: `streak-${n}`, kind: 'consistency', title: `${n} planned days in a row`, detail: 'Counts planned study days. Scheduled rest days do not break it.' });
   for (const n of [10, 50, 100, 250, 450]) if (f.introduced >= n) wanted.push({ id: `introduced-${n}`, kind: 'coverage', title: `${n} words introduced`, detail: 'Coverage only. Retention is tracked separately.' });
   for (const l of f.coveredLessons) wanted.push({ id: `lesson-${l.id}`, kind: 'coverage', title: `Lesson covered: ${l.title}`, detail: 'Every available word in this lesson has been introduced.' });
+  for (const l of f.readyLessons ?? []) wanted.push({ id: `lesson-ready-${l.id}`, kind: 'coverage', title: `Lesson ready: ${l.title}`, detail: 'Every step of this lesson passed its check. That is being ready to go on; whether the words hold shows on later days.' });
   if (f.firstDelayedSuccess) wanted.push({ id: 'first-delayed', kind: 'retention', title: 'First delayed recall', detail: 'You recalled a word unaided at least a day after last seeing it.' });
   for (const n of [1, 10, 25, 50, 100, 200]) if (f.retentionCards >= n) wanted.push({ id: `retention-${n}`, kind: 'retention', title: n === 1 ? 'First word at the retention milestone' : `${n} words at the retention milestone`, detail: 'Unaided recall on several separate days, the latest after a long gap.' });
   if (wanted.length === 0) return [];

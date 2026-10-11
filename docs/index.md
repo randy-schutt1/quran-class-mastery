@@ -33,3 +33,9 @@ Root log.md is operational history; CHANGELOG.md is version history. Root change
 - [button-audit.md](button-audit.md): every control and its outcome.
 - `forge/`: ready-to-paste Forge Portal entries (not applied).
 - `../supabase/`: prepared, unapplied schema for a later sync feature.
+
+## Added with release 0.7.0
+
+- [path-audit-and-spec.md](path-audit-and-spec.md): the audit of the Path and the plan the steps, stages and translation work were built from.
+- `../src/domain/path-config.ts`: every number the Path runs on, in one place.
+- `../quran/README.md` (second half): the verse translation, its source, and what is not settled about permission.

@@ -2,7 +2,7 @@
 
 Last updated: 2026-10-10 (America/New_York).
 
-**Phase:** 0.6.1: no offline shell — every opening loads from the server and an open copy updates itself (owner's decision, 2026-10-10; the app needs a connection to open); the whole Qur'an linked to the course; sync live. **Status:** published at https://quran-class-mastery.vercel.app from `main`, and running at http://localhost:3036.
+**Phase:** 0.7.0 on the branch `path/units-and-stages`: the Path is worked in steps of six stages with a check between batches of new words, built from [path-audit-and-spec.md](path-audit-and-spec.md) under the owner's goal of 2026-10-10. **Not merged, not published.** **Status:** the published site and the copy on http://localhost:3036 are still 0.6.1 and 0.5.0; neither was touched. 0.7.0 was built and tested in a scratch copy.
 
 ## Milestones
 
@@ -15,12 +15,16 @@ Last updated: 2026-10-10 (America/New_York).
 | M4 Find, understand, manage | Done | Words, report, library, owner-tools tests |
 | M5 Production and offline verification | Done on this Mac | 53 browser tests, 3 configurations |
 | M6 Handoff and activation packet | Done | [morning-report.md](morning-report.md), [approval-queue.md](approval-queue.md) |
+| M7 The Path in steps (0.7.0) | Built on a branch; waiting for the owner | [path-audit-and-spec.md](path-audit-and-spec.md), CHANGELOG 0.7.0, checks in `log.md` |
 
 ## Completed
 
-All P0 (FR01–FR14) and P1 (FR15–FR21) requirements, traced in [requirements-trace.md](requirements-trace.md). Typecheck, lint, 100 unit tests, production build, 53 browser tests, clean-clone build, private-content scans.
+All P0 (FR01–FR14) and P1 (FR15–FR21) requirements, traced in [requirements-trace.md](requirements-trace.md). Typecheck, lint, 100 unit tests, production build, 53 browser tests, clean-clone build, private-content scans (0.1.0 to 0.6.1). For 0.7.0: FR22 to FR29, 222 unit tests and 77 browser tests in three configurations; numbers in `log.md`.
 
 ## Open
+
+- **0.7.0 waits for the owner:** merge and publish; the ten choices the plan left open, taken as recommended (approval queue item 9); permission for the verse translation (item 10); confirming translation links (item 11).
+- 0.7.0 has not run on a phone, on the hosted site, across real days, or against the owner's own history (known issues V7, V8).
 
 - The Qur'an-wide links and their 32 rules are unreviewed (see [ayah-links.md](ayah-links.md)).
 - Physical iPhone test (needs the device; the https address now exists).
@@ -34,10 +38,16 @@ None for local use.
 
 ## Next action
 
-Owner: on the Mac, Settings → Sync → Turn on sync on this device. Then open https://quran-class-mastery.vercel.app in Safari on the iPhone, add it to the Home Screen, paste the code in Settings → Sync, and follow the checklist in [approval-queue.md](approval-queue.md) item 3.
+Owner, in this order:
+
+1. On the Mac, in the copy you study in: Settings → Your data → download a backup.
+2. Try 0.7.0 without touching that copy: `git switch path/units-and-stages`, then build and serve it somewhere else (the log entry for 0.7.0 gives the two commands), or say "merge and publish".
+3. Read [release-notes.md](release-notes.md) for 0.7.0 and the approval queue items 8 to 11.
+
+Still open from before: Settings → Sync → Turn on sync on the Mac, then paste the code on the iPhone; the iPhone checklist in [approval-queue.md](approval-queue.md) item 3.
 
 ## Resume notes for an agent
 
-Read `log.md` (latest entry), this file and `git status`. The app's own data is in the browser, not the repository; do not reset or reseed a real profile. Re-run `npm run check` and `npx playwright test` before changing behaviour. After a deploy run `npm run scan:hosted` and `npm run e2e:hosted`. The schema tests in `tests/unit/cloud-schema.test.ts` must pass before any migration is applied; how to apply one is in `supabase/README.md`.
+Read `log.md` (latest entry), this file and `git status`. The Path is read from the answer log (`src/domain/path.ts`); its numbers are in `src/domain/path-config.ts`. Never build a branch into `./out`: the owner's copy on port 3036 serves it. Build and test in a scratch copy (CLAUDE.md says how). The app's own data is in the browser, not the repository; do not reset or reseed a real profile. Re-run `npm run check` and `npx playwright test` before changing behaviour. After a deploy run `npm run scan:hosted` and `npm run e2e:hosted`. The schema tests in `tests/unit/cloud-schema.test.ts` must pass before any migration is applied; how to apply one is in `supabase/README.md`.
 
 GitHub: https://github.com/randy-schutt1/quran-class-mastery (private). `main` is the working app; merging into it publishes the hosted site. Branch off `main` for new work.

@@ -104,8 +104,9 @@ describe('answer command', () => {
     s = (await submitAnswer(answer(s, { outcome: 'revealed', revealed: true, selfRating: 'good' }))).session;
     await submitAnswer(answer(s, { outcome: 'incorrect', selfRating: 'hard' }));
     const events = (await db.events.toArray()).sort((a, b) => words.indexOf(a.vocabId) - words.indexOf(b.vocabId));
+    // "Easy" on a word's first day is saved as Good: nothing can be easy to keep before a day has passed.
     expect(events.map((e) => [e.outcome, e.rating, e.unaided, e.hintCount, e.revealed])).toEqual([
-      ['correct', 'easy', true, 0, false],
+      ['correct', 'good', true, 0, false],
       ['correct', 'again', false, 1, false],
       ['revealed', 'again', false, 0, true],
       ['incorrect', 'again', false, 0, false],
@@ -126,13 +127,21 @@ describe('answer command', () => {
     expect(requeueIndex).toBe(4);
     for (let i = 0; i < 3; i += 1) s = (await submitAnswer(answer(s))).session;
     expect(s.items[s.position].requeueOf).toBe('i0');
+    const before = await db.schedules.get(`${words[0]}|recall`);
     const again = await submitAnswer(answer(s));
     expect(again.event.repeatInSession).toBe(true);
+    // The repeat is practice: it is saved, and it leaves the schedule where the miss put it.
+    expect(again.event.scored).toBe(false);
+    expect(again.event.practice).toBe(true);
+    expect(again.event.rating).toBeNull();
     const sched = await db.schedules.get(`${words[0]}|recall`);
-    // The immediate repeat trains the card but is not delayed evidence.
-    expect(sched?.stats.attempts).toBe(2);
+    expect(sched).toEqual(before);
+    expect(sched?.stats.attempts).toBe(1);
     expect(sched?.stats.successDates).toEqual([]);
     expect(sched?.stats.delayedCorrect).toBe(0);
+    // Got right on its return, the card is asked once more further on.
+    expect(again.requeued).toBe(true);
+    expect(again.session.items.filter((i) => i.requeueOf === 'i0').map((i) => i.returnKind)).toEqual(['retry', 'confirm']);
   });
 
   it('stops requeueing after two repeats so a session always ends', async () => {

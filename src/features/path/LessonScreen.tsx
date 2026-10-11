@@ -7,24 +7,25 @@ import { WordArabic } from '@/components/arabic';
 import { Bar, Button, EmptyState, LinkButton, Loading, Notice, PageTitle, Panel, StageBadge, StatusBadge } from '@/components/ui';
 import { isVocabEligible } from '@/domain/content';
 import { stageOf } from '@/domain/mastery';
-import { lessonAccess } from '@/domain/planner';
 import { lessonProgress } from '@/domain/reports';
 import { useNow } from '@/lib/use-live';
 import { logError } from '@/services/logs';
 import { unlockLesson } from '@/services/plans';
 import { policyOf } from '@/services/study';
-import { useStudyData } from '../data';
-import { courseOf, startLesson, startQuiz } from '../session-start';
+import { usePathEvents, useStudyData } from '../data';
+import { pathOf, startLesson, startLessonCheck, startQuiz } from '../session-start';
+import { StepRow } from './StepParts';
 import { StartFeedback } from '../shared/OpenSessionDialog';
 import { useStart } from '../shared/useStart';
 
 function Lesson() {
   const id = useSearchParams().get('id') ?? '';
   const { data } = useStudyData();
+  const pathEvents = usePathEvents();
   const now = useNow();
   const s = useStart();
   const [jumpBusy, setJumpBusy] = useState(false);
-  if (!data) return <Loading />;
+  if (!data || !pathEvents) return <Loading />;
   const lesson = data.lessonById.get(id);
   if (!lesson) {
     return (
@@ -35,11 +36,12 @@ function Lesson() {
   }
   const tz = data.profile.timezone;
   const policy = policyOf(data.settings);
-  const access = lessonAccess(courseOf(data), data.schedules, data.profile).get(id);
+  const path = pathOf(data, pathEvents, now);
+  const access = path.lessons.get(id);
+  const steps = access?.steps ?? [];
+  const realSteps = steps.filter((x) => x.kind === 'step');
   const p = lessonProgress(lesson, data.vocab, data.recallByVocab, now, tz, policy);
   const words = data.vocab.filter((v) => v.lessonId === id).sort((a, b) => a.order - b.order);
-  const remaining = p.eligible - p.introduced;
-  const batch = Math.min(remaining, data.settings.batchSize);
   const prereq = lesson.prerequisiteIds.map((x) => data.lessonById.get(x)).filter(Boolean)[0];
   const page = lesson.sourceRef.pdfPages[0];
   const quiz = (mode: 'recognition' | 'typed' | 'mixed', exam: boolean, title: string) => s.start((replace) => startQuiz(data, { mode, count: 12, lessonIds: [id], includeNew: false, exam, title: `${title}: ${lesson.title}` }, replace));
@@ -87,10 +89,10 @@ function Lesson() {
             </Button>
           }
         >
-          You can open it early if your class is here. That is recorded as a jump: it does not mark earlier lessons as covered or learned, and they stay on the Path to come back to.
+          It opens once every step of that lesson is ready. You can open it early if your class is here. That is recorded as a jump: it does not mark earlier lessons as ready or learned, and they stay on the Path to come back to.
         </Notice>
       ) : null}
-      {access?.reason === 'class-jump' ? (
+      {access?.reason === 'class' ? (
         <Notice tone="info" className="mb-4">
           Opened ahead of order for class. Earlier lessons are still waiting on the Path.
         </Notice>
@@ -119,42 +121,62 @@ function Lesson() {
           <Bar value={p.introduced} max={p.eligible} label={`${p.introduced} of ${p.eligible} words introduced`} />
         </div>
         <p className="mt-2 text-sm text-ink-soft">
-          {p.covered ? 'Covered: every available word has been introduced. That is coverage, not retention; the middle numbers show what has held.' : `${remaining} ${remaining === 1 ? 'word' : 'words'} still to introduce.`}
+          {realSteps.length > 0 ? `${realSteps.filter((x) => x.ready).length} of ${realSteps.length} ${realSteps.length === 1 ? 'step' : 'steps'} ready. ` : ''}
+          A step is ready when its check is passed. That says you can go on today; the middle numbers show what has held over days.
           {p.quarantined > 0 ? ` ${p.quarantined} ${p.quarantined === 1 ? 'entry is' : 'entries are'} held back for review and not practised.` : ''}
         </p>
 
-        {access?.unlocked ? (
+        {access?.unlocked && p.introduced > 0 ? (
           <div className="mt-4 flex flex-wrap gap-2">
-            {remaining > 0 ? (
-              <Button variant="primary" busy={s.busy} onClick={() => s.start((replace) => startLesson(data, id, replace))}>
-                Learn the next {batch} {batch === 1 ? 'word' : 'words'}
-              </Button>
-            ) : p.due > 0 ? (
-              <Button variant="primary" busy={s.busy} onClick={() => s.start((replace) => startLesson(data, id, replace))}>
+            {p.due > 0 ? (
+              <Button busy={s.busy} onClick={() => s.start((replace) => startLesson(data, id, replace))}>
                 Review {p.due} due
               </Button>
-            ) : p.introduced > 0 ? (
-              <Button busy={s.busy} onClick={() => s.start((replace) => startLesson(data, id, replace))}>
-                Extra practice (nothing is due)
-              </Button>
             ) : null}
-            {p.introduced > 0 ? (
-              <>
-                <Button busy={s.busy} onClick={() => quiz('typed', false, 'Typed quiz')}>
-                  Typed quiz
-                </Button>
-                <Button busy={s.busy} onClick={() => quiz('recognition', false, 'Multiple choice')}>
-                  Multiple choice
-                </Button>
-                <Button busy={s.busy} onClick={() => quiz('mixed', true, 'Lesson exam')}>
-                  Lesson exam
-                </Button>
-              </>
-            ) : null}
+            <Button busy={s.busy} onClick={() => quiz('typed', false, 'Typed quiz')}>
+              Typed quiz
+            </Button>
+            <Button busy={s.busy} onClick={() => quiz('recognition', false, 'Multiple choice')}>
+              Multiple choice
+            </Button>
+            <Button busy={s.busy} onClick={() => quiz('mixed', true, 'Lesson exam')}>
+              Lesson exam
+            </Button>
           </div>
         ) : null}
         {access?.unlocked && p.introduced === 0 && p.eligible > 0 ? <p className="mt-2 text-sm text-ink-soft">Quizzes open once at least one word of this lesson has been introduced.</p> : null}
       </Panel>
+
+      {access?.unlocked && steps.length > 0 ? (
+        <Panel className="mt-3" aria-label="Steps">
+          <h2 className="font-semibold">Steps</h2>
+          <p className="text-sm text-ink-soft">A few words at a time. Each step has six short stages, and the last is a check.</p>
+          <ol className="mt-1 divide-y divide-line">
+            {steps.map((step) => (
+              <StepRow key={step.unitId} data={data} path={path} events={pathEvents} step={step} total={realSteps.length} current={access.current?.unitId === step.unitId} s={s} />
+            ))}
+          </ol>
+        </Panel>
+      ) : null}
+
+      {access?.unlocked && access.ready && realSteps.length > 0 ? (
+        <Panel className="mt-3" aria-label="Lesson check">
+          <h2 className="font-semibold">Lesson check</h2>
+          <p className="mt-1 text-sm text-ink-soft">
+            Every step of this lesson together, on a later day than the last of them. No hints, results at the end. Passing at {data.settings.checkPassPct}% shows the lesson is holding.
+            {access.check.lastScore !== null ? ` Last taken: ${Math.round(access.check.lastScore * 100)}%${access.check.passed ? ', passed' : ''}.` : ''}
+          </p>
+          {access.check.passed ? (
+            <p className="mt-2 text-sm font-semibold text-emerald-strong">Holding.</p>
+          ) : access.check.available ? (
+            <Button className="mt-3" variant="primary" busy={s.busy} onClick={() => s.start((replace) => startLessonCheck(data, path, id, replace))}>
+              Take the lesson check
+            </Button>
+          ) : (
+            <p className="mt-2 text-sm">It opens the day after the last step became ready.</p>
+          )}
+        </Panel>
+      ) : null}
 
       {categories.map((cat) => (
         <section key={cat} className="mt-5" aria-label={cat}>

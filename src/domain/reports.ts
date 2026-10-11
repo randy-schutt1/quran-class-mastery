@@ -1,9 +1,11 @@
-import { addDays, studyDateOf, weekStartOf, weekdayOf } from '@/lib/time';
+import { addDays, diffDays, studyDateOf, weekStartOf, weekdayOf } from '@/lib/time';
 import { isVocabEligible } from './content';
+import { formatOf, FORMATS, isIntroduction } from './formats';
+import { isScoringTask } from './grading';
 import { emptyStageCounts, isWeak, overdueDays, stageOf, type Stage, type StageCounts } from './mastery';
 import { isDue, type MasteryPolicy } from './scheduler';
 import { computeStreaks, isPlannedDay, summarizeWeek, type StreakSummary, type WeekSummary } from './streaks';
-import type { DayRow, EventRow, LessonRow, PlanRow, ScheduleRow, SessionRow, Skill, VocabRow } from './types';
+import type { DayRow, EventRow, Format, LessonRow, PlanRow, ScheduleRow, SessionRow, Skill, VocabRow } from './types';
 import { totalXp, xpByDate } from './xp';
 
 // Progress reporting. Every figure is a count over recorded events with its
@@ -33,6 +35,115 @@ export function delayedRecall(events: EventRow[], skill: Skill, sinceDate: strin
 export function recognitionAccuracy(events: EventRow[], sinceDate: string | null): Ratio {
   const pool = events.filter((e) => e.taskType === 'recognition' && (!sinceDate || e.studyDate >= sinceDate));
   return ratio(pool.filter((e) => e.outcome === 'correct').length, pool.length);
+}
+
+/** Words introduced by the first stage of a Path step. A word shown again later (another look, a note) is not one of them for that. */
+export function learnedInSteps(events: EventRow[]): Set<string> {
+  return new Set(events.filter((e) => isIntroduction(e) && e.stage === 's1' && !!e.unitId).map((e) => e.vocabId));
+}
+
+/**
+ * The first time each word was asked on a later day than it was introduced:
+ * was it recalled, unaided? Words learned through the Path's steps are counted
+ * apart from words introduced before steps existed, so the two can be compared.
+ * One learner and small numbers: a trend to watch, not a proof.
+ */
+export function firstLaterRecall(events: EventRow[]): { steps: Ratio; earlier: Ratio } {
+  const inSteps = learnedInSteps(events);
+  const first = new Map<string, EventRow>();
+  for (const e of [...events].sort((a, b) => a.happenedAt.localeCompare(b.happenedAt))) {
+    if (e.skill !== 'recall' || !isDelayedEligible(e) || first.has(e.vocabId)) continue;
+    first.set(e.vocabId, e);
+  }
+  const of = (want: boolean) => {
+    const pool = [...first.values()].filter((e) => inSteps.has(e.vocabId) === want);
+    return ratio(pool.filter((e) => e.unaided).length, pool.length);
+  };
+  return { steps: of(true), earlier: of(false) };
+}
+
+/**
+ * First-try accuracy for each kind of exercise. Repeats within a session are
+ * left out. `overridden` counts answers the learner corrected by hand: many of
+ * those mean the exercise is checking the wrong thing.
+ */
+export function byExercise(events: EventRow[]): { format: Format; label: string; r: Ratio; overridden: number }[] {
+  const tally = new Map<Format, { correct: number; attempts: number; overridden: number }>();
+  for (const e of events) {
+    if (e.taskType === 'teach' || e.repeatInSession) continue;
+    const f = formatOf(e);
+    const t = tally.get(f) ?? { correct: 0, attempts: 0, overridden: 0 };
+    t.attempts += 1;
+    if (e.outcome === 'correct') t.correct += 1;
+    if (e.manualOverride) t.overridden += 1;
+    tally.set(f, t);
+  }
+  return [...tally.entries()].map(([format, t]) => ({ format, label: FORMATS[format].label, r: ratio(t.correct, t.attempts), overridden: t.overridden })).sort((a, b) => b.r.attempts - a.r.attempts);
+}
+
+/** Two groups of words side by side: those learned through the Path's steps, and those introduced before steps existed. */
+export interface Compared<T> {
+  steps: T;
+  earlier: T;
+}
+
+export interface Cost {
+  /** Words that got there. */
+  words: number;
+  /** Mean active minutes spent on such a word up to that point; null when there are none. */
+  minutesPerWord: number | null;
+}
+
+/**
+ * What the answer log can say about whether the practice is working. One
+ * learner, so every figure is a trend to watch and carries its own count.
+ *   weekLater   the first time each word was asked seven or more days after it was introduced: recalled, unaided?
+ *   lapses      of the reviews taken a day or more after the one before, how many were missed
+ *   cost        active minutes spent on a word by the time it was first recalled on a later day, and by its milestone
+ */
+export interface LearningMeasures {
+  weekLater: Compared<Ratio>;
+  lapses: Compared<Ratio>;
+  toFirstLaterRecall: Compared<Cost>;
+  toMilestone: Compared<Cost>;
+}
+
+export function learningMeasures(events: EventRow[], schedules: ScheduleRow[]): LearningMeasures {
+  const inSteps = learnedInSteps(events);
+  const sorted = [...events].sort((a, b) => a.happenedAt.localeCompare(b.happenedAt));
+  const introduced = new Map<string, string>();
+  const weekFirst = new Map<string, EventRow>();
+  const laterFirst = new Map<string, EventRow>();
+  const delayed: EventRow[] = [];
+  for (const e of sorted) {
+    if (!introduced.has(e.vocabId)) introduced.set(e.vocabId, e.studyDate);
+    if (e.skill !== 'recall' || !isDelayedEligible(e)) continue;
+    delayed.push(e);
+    if (!laterFirst.has(e.vocabId) && e.unaided) laterFirst.set(e.vocabId, e);
+    if (!weekFirst.has(e.vocabId) && diffDays(introduced.get(e.vocabId) as string, e.studyDate) >= 7) weekFirst.set(e.vocabId, e);
+  }
+  const both = <T,>(of: (want: boolean) => T): Compared<T> => ({ steps: of(true), earlier: of(false) });
+  // Active time on a word up to a moment: every card about it, reading cards included.
+  const spentBy = new Map<string, { at: string; ms: number }[]>();
+  for (const e of sorted) spentBy.set(e.vocabId, [...(spentBy.get(e.vocabId) ?? []), { at: e.happenedAt, ms: e.activeMs }]);
+  const cost = (reached: Map<string, string>) => (want: boolean): Cost => {
+    const words = [...reached.entries()].filter(([id]) => inSteps.has(id) === want);
+    const total = words.reduce((n, [id, at]) => n + (spentBy.get(id) ?? []).filter((x) => x.at <= at).reduce((m, x) => m + x.ms, 0), 0);
+    return { words: words.length, minutesPerWord: words.length ? total / words.length / 60_000 : null };
+  };
+  const milestone = new Map(schedules.filter((r) => r.skill === 'recall' && r.stats.milestoneAt).map((r) => [r.vocabId, r.stats.milestoneAt as string]));
+  return {
+    weekLater: both((want) => {
+      const pool = [...weekFirst.values()].filter((e) => inSteps.has(e.vocabId) === want);
+      return ratio(pool.filter((e) => e.unaided).length, pool.length);
+    }),
+    lapses: both((want) => {
+      const pool = delayed.filter((e) => inSteps.has(e.vocabId) === want);
+      return ratio(pool.filter((e) => e.rating === 'again').length, pool.length);
+    }),
+    toFirstLaterRecall: both(cost(new Map([...laterFirst.entries()].map(([id, e]) => [id, e.happenedAt])))),
+    toMilestone: both(cost(milestone)),
+  };
 }
 
 export interface LessonProgress {
@@ -89,6 +200,11 @@ export interface ProgressReport {
   bySkill: Record<Skill, { delayed: Ratio; cards: number }>;
   recognition: Ratio;
   sameSession: Ratio;
+  /** The first later-day recall of each word, for words learned in steps and for words introduced earlier. */
+  firstLater: { steps: Ratio; earlier: Ratio };
+  byExercise: { format: Format; label: string; r: Ratio; overridden: number }[];
+  /** One-week recall, lapses and time spent per word, for words learned in steps beside words introduced earlier. */
+  learning: LearningMeasures;
   hinted: number;
   milestones: { retention: number; currentlyMaintaining: number };
   streak: StreakSummary;
@@ -159,7 +275,8 @@ export function buildProgressReport(input: ReportInput): ProgressReport {
     .sort((a, b) => b.misses - a.misses || (b.lastAttemptAt ?? '').localeCompare(a.lastAttemptAt ?? ''))
     .slice(0, 20);
 
-  const repeats = events.filter((e) => e.scored && (e.repeatInSession || e.afterTeach));
+  // Recall answers given again in the same session or straight after the word was shown. They are practice whether or not they moved a schedule.
+  const repeats = events.filter((e) => isScoringTask(e.taskType) && (e.repeatInSession || e.afterTeach));
   const xp = totalXp(events, days);
   const weekStart = weekStartOf(today);
   const perDate = xpByDate(events, days);
@@ -185,6 +302,9 @@ export function buildProgressReport(input: ReportInput): ProgressReport {
     bySkill: { recall: skillStats('recall'), produce: skillStats('produce'), context: skillStats('context') },
     recognition: recognitionAccuracy(events, null),
     sameSession: ratio(repeats.filter((e) => e.unaided).length, repeats.length),
+    firstLater: firstLaterRecall(events),
+    byExercise: byExercise(events),
+    learning: learningMeasures(events, input.schedules),
     hinted: events.filter((e) => e.hintCount > 0).length,
     milestones: { retention: live.filter((s) => s.stats.milestoneAt).length, currentlyMaintaining: live.filter((s) => stageOf(s, now, tz, policy) === 'maintaining').length },
     streak: computeStreaks(studyDates, plans, today),

@@ -260,3 +260,105 @@ This entry is itself a push to `main`, so Vercel publishes once more with no cha
 
 The last paragraph above was wrong as far as could be seen: ten minutes after that push, Vercel had made no new deployment. Production is still the build made from the 0.6.1 merge (`1d8aebb`, build `mv2uzret`), which is the code on `main` apart from this log. Why that push was not built is not known; the earlier log-only push the same day was. Nothing needs doing: the next push that Vercel builds publishes `main` as it then is.
 
+## 2026-10-10 19:10 America/New_York — audit of the Path (no code changed)
+
+Owner asked for an audit of the Path's difficulty, variety, repetition and progression, with a plan, and research into a source for the Sahih International translation. Result: `docs/path-audit-and-spec.md`. The running app was walked in a copy served on its own port with an empty browser profile; the owner's copy on 3036 and the cloud copy were not touched. Main finding: a 12-word lesson was marked covered and the next lesson opened after three sessions and about two and a half minutes, with one word missed three times.
+
+## 2026-10-10 19:30 to 21:40 America/New_York — 0.7.0: the Path in steps (branch path/units-and-stages)
+
+Owner's goal: "go until all updates and enhancements finish from the plan". All five phases of the plan were built. Not merged, not published; the published site is still 0.6.1 and `./out` (the copy on 3036) was never rebuilt.
+
+**What was built**, by phase:
+
+- 0, integrity: one schedule-moving answer per card per study day and no "Easy" on day one; one right answer in every choice; one card per spelling; a missed card returns at a distance; honest summary and points; backups and sync keep answers of a kind a copy does not know.
+- 1 and 2, steps and exercises: `domain/path.ts` (the Path read from the answers), `domain/stages.ts`, `domain/cards.ts`, `domain/selection.ts`, `domain/formats.ts`, `domain/path-config.ts`; nine new exercise screens in `features/session/tasks2.tsx`; steps on the Path, lesson and Today screens and at the end of a session.
+- 3, translation: `scripts/fetch-translation.mjs` (run: 6,236 ayahs, QuranEnc `english_saheeh` version 1.1.2, 1.07 MB, kept out of Git), `domain/alignment.ts`, `domain/bilingual.ts`, Owner tools → Translation, `scripts/translation-links.mjs`, the `QCM_BUNDLE_TRANSLATION=1` build switch.
+- 4, across steps: lesson check, larger part checkpoint, weekly mix, reviews by how well a word is held, the "needs another approach" flag, two new measures on Progress.
+
+**Decisions taken without asking**, because the goal said not to stop: the ten the plan left to the owner, each as the plan recommended (approval queue item 9). And: the translation was downloaded to this Mac (the plan named the source and the file) and deliberately left out of Git and of any build not asked to carry it.
+
+**Checks, with their actual results**
+
+- `npm run check` in a clean clone of the branch (no translation, no private folders): typecheck clean, lint clean, 193 unit tests passed and 1 skipped (it measures alignment and needs the translation), build 141 files 5.14 MB, scan clean.
+- Unit tests in the project folder: 194 passed in 13 files (was 150 in 10).
+- `npm run scan -- --git`: clean.
+- Browser suite on the final build, in a scratch copy: 66 passed, 1 skipped (the keyboard-focus test in WebKit, as before), 0 failed, in desktop Chromium, phone Chromium and phone WebKit, 8.1 minutes. That includes the update test in WebKit (a newer build reaches an open copy once and never during a session) and a new test that walks a whole step and checks each exercise for phone fit, 44px targets, accessibility rules and Arabic markup.
+- By hand, in a phone-sized browser on an empty profile: a whole step of the real course, including a wrong choice coming back, a missed typed answer returning as a choice and then typed, a missed word in the check, another look, the re-check, "This step is ready", and the next step opening.
+- By hand, on a profile whose words were introduced the old way under 0.5.0: "Update now" moved it to the new build, the old shell was removed, 65 answers and 22 schedules were intact, the lesson introduced the old way stayed done, and the next lesson opened in steps.
+- By hand, in a build carrying the translation: Owner tools → Translation proposed 60 links for the first lesson (the course meaning appears once in 33, not at all in 27); 33 were confirmed; the next step's ayah stage then showed the ayah whole, the verse with a gap, bracketed words greyed, the footnote mark and the credit. In a build without the translation the same card fell back to a plain typed card.
+- Measured for Part I (`tests/unit/alignment.test.ts`): 90 words, 78 with a short ayah, 759 possible links; the course meaning appears once in 422, more than once in 6, not at all in 331; 61 words have at least one single-hit proposal.
+
+**Found on the way and fixed**
+
+- Building into `./out` would have replaced the owner's served copy with work in progress. Builds and browser tests were moved to a scratch copy. Now in CLAUDE.md.
+- The project's own scan found course Arabic in the audit document and in a test (escapes in a tool call had landed as real letters). Removed; tests now build strings from code points. Now in CLAUDE.md. The earlier commits on this branch still hold the old lines; the pack itself is in the repository, so nothing new was exposed.
+- Four verses of the translation nest one bracket inside another. The verse splitter assumed none; it now keeps a nested bracket inside its outer one, and a test checks that brackets always close.
+- A miss could return right beside the second recall the stage had already planned for the word. The planned card is now moved to its distance and serves as the return.
+- "Next" after a stage in a lesson opened for class went to the first lesson instead. It now goes on with the same step.
+- Typed and self-graded ayah cards did not show the Tanzil credit. They do now.
+
+**Not done, or not as the plan said**
+
+- The Arabic comparison for written answers and the one in `scripts/link-ayahs.mjs` were not merged into one module.
+- Candidate links are proposed in the app when the review screen is open, not written to a file by a script. The tracked file holds only confirmed links.
+- No separate placement check for words introduced earlier; the lesson exam serves.
+- A link whose wording differs from the course meaning can be confirmed by hand and is then used like any other; there is no separate "notice" card for it.
+- Nothing ran on a phone, on the hosted site, across real days, or against the owner's own history.
+
+**To try it without touching the copy you study in**
+
+```bash
+git switch path/units-and-stages
+rsync -a --exclude node_modules --exclude .next --exclude out --exclude .git ./ /tmp/qcm-0.7.0/ && cp -cR node_modules /tmp/qcm-0.7.0/node_modules && (cd /tmp/qcm-0.7.0 && npm run build && node scripts/serve.mjs --port 3140)
+```
+
+Then open http://localhost:3140. It is a separate address, so it starts with an empty profile. `vercel.json` on this branch tells the host not to build it; that entry can go after merging.
+
+Next: the owner decides (approval queue items 8 to 11).
+
+## 2026-10-10 22:15 to 2026-10-11 01:10 America/New_York — 0.7.0, second pass: what the first pass left out of the plan
+
+The first report said the plan was built and then listed four things done differently. The goal's own check ("go until all updates and enhancements finish from the plan") refused that, rightly. Those four were built, and then the plan was read again clause by clause against the code, which turned up more. Still on `path/units-and-stages`; not merged, not published; `./out` and the copy on 3036 untouched.
+
+**The four named gaps**
+
+- **Placement check.** Words introduced before steps were treated as ready. Now their readiness is unknown until the lesson's placement check has asked each once (typed, no hints, results at the end). Recalled words are confirmed in one go; only missed ones are shown again, then re-checked; after three sittings a word still missed is carried. It never locks anything, and a lesson check never waits on those words.
+- **One Arabic comparison.** `src/lib/arabic-forms.mjs` now holds the linker's spelling code (moved unchanged) and the comparison a written answer is held to, which is built on it. `course/ayah-links.json` is byte for byte the same (sha256 17e74805…).
+- **The "notice" card.** A link whose marked words are not the course meaning needs the reviewer to say which it is. "A different wording" is never asked or scored; it is shown as a note at the end of the In the Qur'an stage, saved as a card that was shown.
+- **Proposals by script.** `npm run translation:align` writes them for the whole course by loading the app's own code; a translation build carries the file and the review screen uses it.
+
+**Found by reading the plan again, and built**
+
+Step check passes on the pass mark as well as every word typed (setting: Pass mark for checks). A word missed twice in a stage is carried into the next. Gap-fill in a different ayah, naming the word by its meaning; shorter ayahs first, longer once held; joined-on particles named. Choices harder after a first success, four options to six. Same-word cards four apart. Tiles for entries listed in parts. Feedback: what the picked word is, other words with the meaning, look-alikes side by side, mismatched pairs listed. Reviews by how well a word is held, in full: refresh shown, chosen, recalled; strengthening found or filled in turn; milestone recalled in the ayah where a link is confirmed; hints a tap further off. "Easy" not offered on day one. The look after a hard check goes as far as the Arabic. English to Arabic written when writing is on. Steps show Holding and needs-refresh. Progress → "Is the practice working?". A newer translation version keeps links on unchanged verses. `npm run translation:compare`. The translation credited on the sources line.
+
+**Checks, with their actual results**
+
+- Typecheck and lint: clean.
+- Unit tests in the project folder: 222 passed in 14 files (was 194 in 13).
+- `npm run check` in a clean clone of the branch (no translation, no private folders): typecheck and lint clean, 220 unit tests passed and 2 skipped (they need the translation), build 144 files 5.17 MB, scan clean.
+- `node scripts/link-ayahs.mjs --check`: passes, links file unchanged. `npm run scan -- --git`: clean.
+- Browser suite, final tree, build without the translation, in a scratch copy: 77 tests in three configurations (was 67): 73 passed, 4 skipped, 0 failed, 11.3 minutes. Skipped: the translation exercise test in each configuration (it needs a translation build) and the keyboard-focus test in WebKit, as before.
+- Browser, build made with `QCM_BUNDLE_TRANSLATION=1` and the proposals file: `exercises.spec.ts` 9 of 9 on three runs in a row (desktop Chromium, phone Chromium, phone WebKit): the in-ayah recall and the notice card fit a phone, keep finger-sized controls and pass the accessibility checks; the note is saved as shown and unscored.
+- By hand, phone-sized, same build: the review screen used the script's proposals; marking words the course does not list offered "Same meaning, other words" and "A different wording here"; a link marked the second way showed as a note with both wordings, credits and the Tanzil line, and saved as `teach` / `viewed` / unscored. The translation appears on the sources line.
+- The shared Arabic comparison against the real course and text: all 400 one-word entries accepted as written and without marks; it merges exactly the 26 pairs of entries already known to share their letters and no others; of 13,486 linked words that the strict comparison says are the entry, the written-answer comparison accepts every one, where the fold used before would have refused 19.
+- Proposals for the whole course: 466 entries, 445 with a short ayah, 4,185 proposals; the course meaning appears once in 2,521, more than once in 33, not at all in 1,631; 369 entries have at least one single-hit proposal. Part I matches the figures measured in the app before (759 / 422 / 6 / 331 / 61).
+- Beside Tanzil's 2011 copy of Saheeh International, 6,236 ayahs: same wording 3,176; same words with other punctuation or capitals 1,947; at least one different word 1,113 (one or two words in 225). With everything in square brackets set aside: the same in 5,597 (89.8%).
+
+**Faults found on the way and fixed**
+
+- The built-word area of the letter-tile card had a label and no role. It had been in 0.7.0 since its first cut; no browser test reached that card until this pass.
+- A footnote mark in a verse was a 29 by 24 pixel tap target. Found only on runs where the ayah picked had a footnote.
+- The review screen showed the date of a decision in UTC, a day ahead in the evening.
+- The "learned in steps" group in reports would have taken in any word shown again in another look. It now counts only words introduced by a step's first stage.
+- A word shown again in another look counted toward the day's new-word limit.
+
+**Decisions taken without asking** (decision log, 2026-10-10, last ten rows): how the pass mark applies to a re-check; that "tiles for multi-word entries" covers 41 of the 67 entries with a space in them; that the gap-fill in a different ayah names the word; that a link nobody has judged counts as a different wording; that the notice is saved as a shown card.
+
+**Still not done, and why**
+
+- A second, independent word-by-word source to support proposals (plan 6.6, step 4). The plan names none whose terms were checked and lists it as unresolved. Nothing was fetched for it.
+- Asking QuranEnc and the publisher (plan 6.3). Only the owner can send that. The comparison above is there to bring to it.
+- Nothing ran on a phone, on the hosted site, across real days, or against the owner's own history.
+
+Next: the owner decides (approval queue items 8 to 11).
+

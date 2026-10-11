@@ -222,6 +222,47 @@ dialog::backdrop {
 }
 .ayah-word[aria-pressed="true"] { background: var(--emerald-wash); text-decoration-color: var(--emerald); }
 
+/* Every word of an ayah as something to tap, when the exercise is to find one.
+   The letters are untouched; each word only gains room for a finger. */
+.ayah-token {
+  display: inline-block;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.2em;
+  border-radius: 0.5rem;
+  text-align: center;
+  cursor: pointer;
+}
+.ayah-token:hover:not(:disabled) { background: var(--surface-2); }
+.ayah-token[data-state="right"] { background: var(--emerald-wash); box-shadow: inset 0 0 0 2px var(--emerald); }
+.ayah-token[data-state="wrong"] { background: var(--danger-wash); box-shadow: inset 0 0 0 2px var(--danger); }
+.ayah-token:disabled { cursor: default; }
+
+/* The place of a hidden word in an ayah. Only what is shown changes; the
+   stored text is whole and is shown whole once the card is answered. */
+.ayah-gap {
+  display: inline-block;
+  width: 3.4em;
+  height: 1.1em;
+  margin: 0 0.2em;
+  border-bottom: 3px solid var(--gold);
+  border-radius: 2px;
+  background: var(--gold-wash);
+  vertical-align: baseline;
+}
+
+/* The place of hidden words in a verse of the translation. */
+.verse-gap {
+  display: inline-block;
+  width: 5.5em;
+  height: 1.05em;
+  margin: 0 0.15em;
+  border-bottom: 3px solid var(--gold);
+  border-radius: 2px;
+  background: var(--gold-wash);
+  vertical-align: text-bottom;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.001ms !important;

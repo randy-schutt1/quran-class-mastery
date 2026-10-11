@@ -1,31 +1,17 @@
 // Arabic text helpers. Everything here is for comparison, search and an
 // explicit display option; stored text is never modified.
 
-// Vowel marks, Qur'anic annotation marks, tatweel and direction controls.
-const MARKS = /[ؐ-ًؚ-ٰٟۖ-ۭ࣓-ࣿـ‌-‏‪-‮⁦-⁩]/g;
+// The folds themselves are in arabic-forms.mjs, shared with the script that links the course to the Qur'an text.
+import { baseLetters, foldArabic, stripMarks } from './arabic-forms.mjs';
+
+export { baseLetters, foldArabic, stripMarks };
+
 const ARABIC_CHAR = /[؀-ۿݐ-ݿࢠ-ࣿ]/;
 
 export function hasArabic(text: string): boolean {
   return ARABIC_CHAR.test(text);
 }
 
-export function stripMarks(text: string): string {
-  return text.normalize('NFC').replace(MARKS, '');
-}
-
-/** Folded form used for search: no marks, alef and ya variants unified. */
-export function foldArabic(text: string): string {
-  return stripMarks(text)
-    .replace(/[آأإٱٲٳٵ]/g, 'ا')
-    .replace(/ى/g, 'ي')
-    .replace(/ة/g, 'ه')
-    .replace(/[ؤ]/g, 'و')
-    .replace(/[ئ]/g, 'ي');
-}
-
-export function baseLetters(text: string): string {
-  return foldArabic(text).replace(/[^ء-ي]/g, '');
-}
 
 /** Display option for vocabulary prompts only. Never applied to ayah text. */
 export function withoutVowelMarks(text: string): string {

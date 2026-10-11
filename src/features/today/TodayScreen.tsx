@@ -3,7 +3,6 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Dialog, EmptyState, LinkButton, Loading, Notice, Panel, Ring } from '@/components/ui';
-import { lessonAccess } from '@/domain/planner';
 import { classReadiness, observedSeconds } from '@/domain/reports';
 import { computeStreaks, summarizeWeek } from '@/domain/streaks';
 import type { ItemReason, MilestoneRow } from '@/domain/types';
@@ -13,9 +12,12 @@ import { logError } from '@/services/logs';
 import { markMilestonesSeen } from '@/services/plans';
 import { ActiveSessionExistsError, endSession, policyOf } from '@/services/study';
 import { describeStorageError, getDb } from '@/storage/db';
-import { useStudyData } from '../data';
-import { courseOf, dailyPlanFor, startDaily, startExtra, syncMilestones } from '../session-start';
+import { usePathEvents, useStudyData } from '../data';
+import { ContinuePath } from '../path/StepParts';
+import { dailyPlanFor, pathOf, startDaily, startExtra, syncMilestones, weeklyDue } from '../session-start';
 import { ImportPanel } from '../shared/ImportPanel';
+import { StartFeedback } from '../shared/OpenSessionDialog';
+import { useStart } from '../shared/useStart';
 
 const WEEKDAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const SESSION_MINUTES = [5, 10, 15, 20, 30];
@@ -26,12 +28,15 @@ const REASON_LABEL: Partial<Record<ItemReason, (n: number) => string>> = {
   weak: (n) => `${n} weak ${n === 1 ? 'word' : 'words'} brought back early`,
   class: (n) => `${n} new ${n === 1 ? 'word' : 'words'} from your class assignment`,
   new: (n) => `${n} new ${n === 1 ? 'word' : 'words'}`,
+  step: (n) => `${n} ${n === 1 ? 'word' : 'words'} from your Path step`,
   transfer: (n) => `${n} known ${n === 1 ? 'word' : 'words'} tried in a new way`,
 };
 
 export function TodayScreen() {
   const router = useRouter();
   const { data } = useStudyData();
+  const pathEvents = usePathEvents();
+  const s = useStart();
   const now = useNow();
   const [minutes, setMinutes] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -42,13 +47,14 @@ export function TodayScreen() {
   const meta = useLive(async () => ({ lastBackupAt: (await getDb().meta.get('lastBackupAt'))?.value as string | undefined, events: await getDb().events.count(), classSessions: await getDb().sessions.where('status').equals('completed').toArray() }), []).data;
 
   const pace = useMemo(() => (recent ? observedSeconds([...recent].reverse()) : null), [recent]);
-  const plan = useMemo(() => (data && data.vocab.length > 0 && !data.openSession ? dailyPlanFor(data, now, pace, minutes ?? undefined) : null), [data, now, pace, minutes]);
+  const path = useMemo(() => (data && pathEvents && data.vocab.length > 0 ? pathOf(data, pathEvents, now) : null), [data, pathEvents, now]);
+  const plan = useMemo(() => (data && path && pathEvents && !data.openSession ? dailyPlanFor(data, now, pace, minutes ?? undefined, '', path, pathEvents) : null), [data, path, pathEvents, now, pace, minutes]);
 
   useEffect(() => {
     if (!data) return;
     let cancelled = false;
     (async () => {
-      await syncMilestones(data, new Date());
+      await syncMilestones(data, new Date(), path);
       const rows = await getDb().milestones.toArray();
       if (!cancelled) setUnseen(rows.filter((m) => !m.seenAt).sort((a, b) => a.achievedAt.localeCompare(b.achievedAt)));
     })().catch((err) => void logError('today.milestones', err));
@@ -57,7 +63,7 @@ export function TodayScreen() {
     };
     // Recompute when the amount of study changes, not on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data?.schedules.length, data?.days.length]);
+  }, [data?.schedules.length, data?.days.length, path?.stepsReady]);
 
   if (!data) return <Loading />;
 
@@ -70,8 +76,7 @@ export function TodayScreen() {
   const week = summarizeWeek(dayMap, data.plans, today, today);
   const streak = computeStreaks(data.days.filter((d) => d.attempts > 0).map((d) => d.studyDate), data.plans, today);
   const plannedToday = data.plan.weekdays.includes(new Date(`${today}T12:00:00Z`).getUTCDay());
-  const access = lessonAccess(courseOf(data), data.schedules, data.profile);
-  const currentLesson = data.lessons.find((l) => access.get(l.id)?.unlocked && !access.get(l.id)?.covered && (access.get(l.id)?.eligible ?? 0) > 0);
+  const currentLesson = path?.current?.lesson;
   const readiness = classReadiness(data.plan, data.vocab, data.recallByVocab, meta?.classSessions ?? [], recent ?? [], now, tz, policyOf(data.settings));
   const backupAgeDays = meta?.lastBackupAt ? diffDays(studyDateOf(meta.lastBackupAt, tz), today) : null;
   const open = data.openSession;
@@ -129,6 +134,7 @@ export function TodayScreen() {
           {error}
         </Notice>
       ) : null}
+      <StartFeedback s={s} />
 
       <Panel aria-label="Today's session" className="border-emerald/40">
         <div className="flex items-center gap-4">
@@ -153,7 +159,7 @@ export function TodayScreen() {
               <>
                 <h2 className="text-lg font-semibold">{day?.attempts ? 'Keep going' : 'Ready when you are'}</h2>
                 <p className="text-sm text-ink-soft">
-                  {plan.items.filter((i) => i.taskType !== 'teach' && i.taskType !== 'recognition').length} recall cards, about {Math.max(1, Math.round(info.estimatedMinutes))} min
+                  {plan.items.length} cards, about {Math.max(1, Math.round(info.estimatedMinutes))} min
                   {info.paceBasis === 'observed' ? ' at your pace' : ' (estimate until your pace is known)'}.
                 </p>
               </>
@@ -254,15 +260,43 @@ export function TodayScreen() {
       </Panel>
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        {currentLesson ? (
+        {path && pathEvents && currentLesson && !open ? (
           <Panel aria-label="Current lesson">
-            <h2 className="font-semibold">Where you are</h2>
-            <p className="mt-1 text-sm">
-              {currentLesson.title}: {access.get(currentLesson.id)?.introduced} of {access.get(currentLesson.id)?.eligible} words introduced.
-            </p>
-            <LinkButton href={`/lesson/?id=${encodeURIComponent(currentLesson.id)}`} className="mt-3">
+            <h2 className="mb-2 font-semibold">Where you are</h2>
+            <ContinuePath data={data} path={path} events={pathEvents} s={s} compact={(info?.counts.step ?? 0) > 0} />
+            <LinkButton href={`/lesson/?id=${encodeURIComponent(currentLesson.id)}`} variant="quiet" className="mt-2 px-0">
               Open this lesson
             </LinkButton>
+          </Panel>
+        ) : null}
+        {path && pathEvents && (path.lessonChecksWaiting.length > 0 || path.placementsWaiting.length > 0 || weeklyDue(data, pathEvents).due) ? (
+          <Panel aria-label="Checks waiting">
+            <h2 className="font-semibold">Worth doing soon</h2>
+            <ul className="mt-1 space-y-1 text-sm">
+              {path.lessonChecksWaiting.map((lessonId) => (
+                <li key={lessonId}>
+                  <a className="font-medium text-emerald-strong underline underline-offset-2" href={`/lesson/?id=${encodeURIComponent(lessonId)}`}>
+                    Lesson check: {data.lessonById.get(lessonId)?.title}
+                  </a>
+                </li>
+              ))}
+              {weeklyDue(data, pathEvents).due ? (
+                <li>
+                  <a className="font-medium text-emerald-strong underline underline-offset-2" href="/practice/">
+                    Weekly mix
+                  </a>
+                </li>
+              ) : null}
+              {/* Words introduced before steps: never required, so listed last and only a few at a time. */}
+              {path.placementsWaiting.slice(0, 3).map((lessonId) => (
+                <li key={`placement-${lessonId}`}>
+                  <a className="font-medium text-emerald-strong underline underline-offset-2" href={`/lesson/?id=${encodeURIComponent(lessonId)}`}>
+                    Placement check: {data.lessonById.get(lessonId)?.title}
+                  </a>
+                </li>
+              ))}
+              {path.placementsWaiting.length > 3 ? <li className="text-ink-soft">and {path.placementsWaiting.length - 3} more, on the Path. Nothing waits on them.</li> : null}
+            </ul>
           </Panel>
         ) : null}
         {readiness ? (

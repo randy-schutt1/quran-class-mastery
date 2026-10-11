@@ -28,6 +28,15 @@ next-env.d.ts
 /public/sw.js
 /public/course/
 
+# The English verse translation. Fetched by scripts/fetch-translation.mjs and
+# kept out of Git until the publisher's permission is settled (quran/README.md).
+/quran/translation/*.json
+/quran/translation/*.txt
+/quran/translation/.partial/
+
+# Local launch configuration for the preview pane
+.claude/launch.json
+
 # Supabase CLI link state
 /supabase/.temp/
 /supabase/.branches/

@@ -7,7 +7,8 @@ import { Suspense, useState } from 'react';
 import { ayahRef, AyahText, WordArabic } from '@/components/arabic';
 import { Button, EmptyState, inputClass, LinkButton, Loading, Notice, Panel, StageBadge, StatusBadge } from '@/components/ui';
 import { isVocabEligible, usableSegmentIndex } from '@/domain/content';
-import { STAGE_HELP, stageOf } from '@/domain/mastery';
+import { needsAnotherApproach, STAGE_HELP, stageOf } from '@/domain/mastery';
+import { PATH } from '@/domain/path-config';
 import { lookAlikes, sameSpelling } from '@/domain/planner';
 import { predictedRecall } from '@/domain/scheduler';
 import { cardIdOf, type AnnotationRow, type EventRow, type Skill, type VocabRow } from '@/domain/types';
@@ -110,6 +111,11 @@ function WordDetail({ v, data }: { v: VocabRow; data: StudyData }) {
         {!eligible ? (
           <Notice tone="warn" className="mt-3" title="Held back from practice" action={<LinkButton href={`/admin/?review=${encodeURIComponent(v.id)}`}>Review it in Owner tools</LinkButton>}>
             {v.evidence.find((e) => e.note)?.note ?? 'A check on this entry did not pass, so it is not practised or counted until you decide.'}
+          </Notice>
+        ) : null}
+        {needsAnotherApproach(data.recallByVocab.get(v.id), { misses: PATH.leechMisses, lapses: PATH.leechLapses }) ? (
+          <Notice tone="warn" className="mt-3" title="This word needs another approach">
+            It has been missed again and again, and more of the same drill is unlikely to fix it. Try one of these: write your own reminder below; read it in a few ayahs further down this page; compare it with the entries it resembles; or, if you keep giving a wording that means the same, add it to the accepted answers. It no longer holds a Path step back, and it is still reviewed.
           </Notice>
         ) : null}
         {v.spellingNotes.map((n) => (

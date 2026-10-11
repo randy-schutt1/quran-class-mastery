@@ -1,6 +1,6 @@
 # Known issues and verification boundaries
 
-Release 0.2.0, 2026-10-10. "Local-ready" and "phone-ready" are separate; only the first is claimed. Severity is the impact on the owner's study if left as is.
+Release 0.7.0 (branch `path/units-and-stages`), 2026-10-10. Entries up to L35 date from 0.2.0 to 0.6.1. "Local-ready" and "phone-ready" are separate; only the first is claimed. Severity is the impact on the owner's study if left as is.
 
 ## Not verified
 
@@ -54,7 +54,33 @@ Release 0.2.0, 2026-10-10. "Local-ready" and "phone-ready" are separate; only th
 | L34 | The Qur'an text and the links are about 2 MB and, since 0.6.0, are fetched from the server when a screen first needs them rather than stored with an offline shell. | Low | The browser's ordinary cache may keep them | Accepted |
 | L35 | A course imported by hand gets no Qur'an-wide ayahs; the links were made for the built-in course. | Low | It still has its own examples | By design |
 
+## Added with 0.7.0 (the Path in steps)
+
+| ID | Issue | Severity | Workaround | Status |
+|---|---|---|---|---|
+| V7 | 0.7.0 has not been used on a physical iPhone, on the hosted site, or across real days. Its day-to-day behaviour (warm-up on a later day, lesson checks, the weekly mix, reviews changing form) was exercised with fixed clocks in unit tests and one moved-clock browser test | High for confidence | 222 unit tests; 77 browser tests in three configurations; a full step walked by hand in a phone-sized browser | Use it for a week; report anything odd |
+| V8 | The move of an existing history to the Path was tested only with made-up histories. The owner's own study history was never opened | Medium | Words already introduced are treated as "introduced earlier": never taught again, never locked. Back up before first use of 0.7.0 | Check on first launch that every lesson you had reached is still open |
+| L36 | New words come more slowly: about 13 to 16 minutes of practice per five words, against eight words in about four minutes before | By design | Settings → Practice in each Path step → Standard | Owner's goal; adjustable |
+| L37 | Step size, the pass mark, how many words may wait for a later-day recall, and the other numbers are starting values, not tuned from results | Medium | All are in `src/domain/path-config.ts`; five are in Settings | Tune after a few weeks, from Progress → "First recall on a later day" and "Is the practice working?" |
+| L51 | "Recalled a week on", lapses and time per word compare words learned in steps with words introduced earlier. The two groups differ in more than how they were learned (which lessons, and when), and there is one learner | Medium for reading the numbers | Each figure shows its count and says when it is small | By design: a trend, not a trial |
+| L52 | A recall asked in an ayah at the milestone accepts the translation's wording as well as the course meaning. It is used only for links confirmed as the course meaning or as the same meaning in other words | Low | Mark a link "a different wording" and it is never asked | By design |
+| L38 | Finding a word in an ayah and filling an Arabic gap ask about the written form and the wording of an ayah just read. They are not a test of understanding the ayah | By design | None needed; the cards say what they ask | Accepted |
+| L39 | The verse translation is not in the hosted copy and not in Git. The publisher's permission is not obtained; QuranEnc titles the text "Noor International Center"; whether hiding a word on screen is acceptable is not stated | High for two-language exercises | Local build with `QCM_BUNDLE_TRANSLATION=1`. Everything else works without it | Owner: see the approval queue |
+| L40 | Decisions about translation links stay on the device they were made on (and in its backups). They do not sync | Medium | Owner tools → Translation → Download decisions, then `npm run translation:links -- --apply <file>` builds them into every copy | Open |
+| L41 | The app proposes a link only where the course meaning appears in the verse. For Part I that is 422 of 759 possible links (56%); in 331 the translators used other words, and in 6 the meaning appears more than once. 61 of 90 Part I words have at least one single-hit proposal | Medium | "Mark the words" in the review tool handles the rest by hand | Measured by `tests/unit/alignment.test.ts`; expected |
+| L42 | Words introduced before 0.7.0 do not go through the stages. Each lesson that has some offers one placement check, which confirms the ones still held and shows again only the ones missed. It is optional: nothing waits on it, so a lesson can stay "not checked yet" for good | Low | Take the placement check from the lesson's page when convenient | By design |
+| L48 | A link marked "a different wording" is only ever shown, as a note. Whether a wording is the same meaning or a different one is the reviewer's judgement; the app decides it only when the course's own meaning stands in the marked words | Low | Undo the decision in Owner tools → Translation and decide again | By design |
+| L49 | `npm run translation:align` loads the app's TypeScript directly and needs Node 22.18 or newer. It is only ever run on the Mac that holds the translation | Low | Without the proposals file the review screen works the same proposals out itself | Accepted |
+| L50 | A written Arabic answer that leaves out a small alef the text writes is accepted. In one pair of course entries that makes a word of the text, written that way, read like the other entry | Low | None needed: course entries are compared in the course's spelling, where the two differ | Measured by `tests/unit/arabic-forms.test.ts` |
+| L43 | A device still on 0.6.1 keeps every answer from a device on 0.7.0, but shows the older Path, which opens lessons on coverage. Until the hosted copy is updated, the phone and a local 0.7.0 build will describe the same history differently | Medium while versions differ | Publish 0.7.0, or study on one of them until then | Goes away on publish |
+| L44 | Seventeen groups of entries share a listed meaning (for example two entries glossed the same way) and the course gives no note to tell them apart. The app asks for all of them together rather than guess | Low | A note per entry could be added in Owner tools | Needs someone who knows the Arabic |
+| L45 | The "First study day" milestone can be earned from chosen answers alone, before any recall | Low | None | Open; older than 0.7.0 |
+| L46 | `./start.sh` rebuilds `./out` when sources are newer. Run on this branch, it replaces the copy served on port 3036 with 0.7.0, against the real study history in that browser | Medium | Download a backup first (Settings → Your data) | Owner's step |
+| L47 | The Path reads every step-tagged answer each time a screen opens. Fine for thousands; not measured for tens of thousands | Low | None needed yet | Revisit after a year of use |
+
 ## Fixed during the build
+
+Found in 0.7.0 after its first cut, by browser tests written for exercise screens the first suite never reached, and fixed: the built-word area of the letter-tile card carried a label with no role; a footnote mark in a verse was a 29 by 24 pixel tap target. The lesson is in CLAUDE.md: an exercise screen is not finished until a browser test has stood on it.
 
 Found by the browser tests and fixed before this release: session ownership lost on reload of the same tab; exam corrections not applying at once; "Update now" doing nothing on the visit that installed the shell; route probes failing offline; selects 23px tall in WebKit; PDFs refused by WebKit when stored as Blobs; file inputs exposed twice to assistive technology; a settings section labelled by its whole content; a review dialog losing its confirmation message.
 

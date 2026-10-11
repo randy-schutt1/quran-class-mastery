@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { collectErrors, count, finishSession, flipCard, readNewWords, rows, setUp, shot } from './helpers';
+import { collectErrors, count, finishSession, flipCard, meetAndRecall, openFlashcards, readNewWords, rows, setUp, shot } from './helpers';
 
 test.describe('first launch and study', () => {
   test('first launch needs no account or env, shows no invented progress, and imports a course', async ({ page }, info) => {
@@ -33,13 +33,22 @@ test.describe('first launch and study', () => {
   test('a session saves every answer, keeps outcomes distinct, survives a reload and reports honestly', async ({ page }, info) => {
     const errors = collectErrors(page);
     await setUp(page);
+    // Today starts the Path: the first words are read, then picked out from choices. That is not recall, and moves no schedule.
     await page.getByRole('button', { name: /Start today/ }).click();
     await expect(page).toHaveURL(/\/session\/$/);
     await shot(page, info.project.name, '03-new-word');
     const taught = await readNewWords(page);
-    expect(taught).toBeGreaterThanOrEqual(3);
+    expect(taught).toBeGreaterThanOrEqual(2);
+    await finishSession(page);
+    await expect(page.getByText('New words count as introduced, not as retained')).toBeVisible();
     expect(await count(page, 'schedules')).toBe(0);
+    const met = await rows<{ taskType: string; scored: boolean; unitId: string | null; stage: string | null }>(page, 'events');
+    expect(met.every((e) => !e.scored && e.unitId === 'syn-l01#1' && e.stage === 's1')).toBe(true);
+    await expect(page.getByRole('region', { name: 'Next on your Path' })).toContainText('Recall');
+    const before1 = met.length;
 
+    // Flashcards: turn the card, then say honestly how it went.
+    await openFlashcards(page);
     // Card 1: correct, unaided.
     await expect(page.getByText('What does this mean?')).toBeVisible();
     await shot(page, info.project.name, '04-recall-prompt');
@@ -65,28 +74,29 @@ test.describe('first launch and study', () => {
     const before = await page.getByText(/^Card \d+ of \d+/).textContent();
     await page.reload();
     await expect(page.getByText(/^Card \d+ of \d+/)).toHaveText(before as string);
-    expect(await count(page, 'events')).toBe(taught + 3);
+    expect(await count(page, 'events')).toBe(before1 + 3);
 
-    // The next group of new words, then card 4: turned over and missed.
-    await readNewWords(page);
+    // Card 4: turned over and missed.
     await flipCard(page).click();
     await page.getByRole('button', { name: 'Missed it' }).click();
 
     await finishSession(page);
     await shot(page, info.project.name, '06-summary');
-    await expect(page.getByText('New words count as introduced, not as retained')).toBeVisible();
 
-    const events = await rows<{ taskType: string; outcome: string; rating: string | null; unaided: boolean; hintCount: number; revealed: boolean; repeatInSession: boolean; afterTeach: boolean; scored: boolean; commandId: string }>(page, 'events');
+    const events = await rows<{ taskType: string; outcome: string; rating: string | null; unaided: boolean; hintCount: number; revealed: boolean; repeatInSession: boolean; afterTeach: boolean; scored: boolean; practice?: boolean; commandId: string }>(page, 'events');
     const scored = events.filter((e) => e.scored);
     expect(new Set(events.map((e) => e.commandId)).size).toBe(events.length);
     expect(scored.filter((e) => e.outcome === 'incorrect').every((e) => e.rating === 'again')).toBe(true);
     expect(scored.filter((e) => e.hintCount > 0).every((e) => e.rating === 'again' && !e.unaided)).toBe(true);
-    expect(scored.some((e) => e.repeatInSession)).toBe(true);
-    // Every first recall came right after reading the word, so none is delayed evidence.
-    const schedules = await rows<{ stats: { delayedCorrect: number; milestoneAt: string | null; successDates: string[] } }>(page, 'schedules');
-    expect(schedules.every((s) => s.stats.delayedCorrect === 0 && s.stats.milestoneAt === null && s.stats.successDates.length === 0)).toBe(true);
+    // A missed card came back in the same session; the repeat is practice and moved no schedule.
+    const repeats = events.filter((e) => e.repeatInSession);
+    expect(repeats.length).toBeGreaterThan(0);
+    expect(repeats.every((e) => !e.scored && e.practice === true && e.rating === null)).toBe(true);
+    // Nothing on day one is delayed evidence, however many answers were right.
+    const schedules = await rows<{ stats: { delayedCorrect: number; milestoneAt: string | null } }>(page, 'schedules');
+    expect(schedules.every((s) => s.stats.delayedCorrect === 0 && s.stats.milestoneAt === null)).toBe(true);
 
-    await page.getByRole('link', { name: 'Back to Today' }).click();
+    await page.goto('/');
     await expect(page.getByText('1 day studied')).toBeVisible();
     await page.goto('/progress/');
     await expect(page.getByRole('heading', { name: 'Recall after a gap' })).toBeVisible();
@@ -97,8 +107,7 @@ test.describe('first launch and study', () => {
 
   test('double taps and replays save one answer', async ({ page }) => {
     await setUp(page);
-    await page.getByRole('button', { name: /Start today/ }).click();
-    const taught = await readNewWords(page);
+    await openFlashcards(page);
     await flipCard(page).click();
     await expect(page.getByRole('button', { name: 'Good', exact: true })).toBeVisible();
     // Three clicks in the same instant, faster than any re-render.
@@ -108,9 +117,9 @@ test.describe('first launch and study', () => {
       good.click();
       good.click();
     });
-    await expect(page.getByText('Card 5 of')).toBeVisible();
+    await expect(page.getByText('Card 2 of')).toBeVisible();
     await page.waitForTimeout(400);
-    expect(await count(page, 'events')).toBe(taught + 1);
+    expect(await count(page, 'events')).toBe(1);
     expect(await count(page, 'schedules')).toBe(1);
     const day = (await rows<{ attempts: number }>(page, 'days'))[0];
     expect(day.attempts).toBe(1);
@@ -119,15 +128,15 @@ test.describe('first launch and study', () => {
   test('due reviews return after days pass, and a delayed recall is counted as such', async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-10-05T15:00:00Z'));
     await setUp(page);
-    await page.getByRole('button', { name: /Start today/ }).click();
-    await finishSession(page, () => 'Good');
+    await meetAndRecall(page);
     const introduced = await count(page, 'schedules');
-    expect(introduced).toBeGreaterThan(0);
+    expect(introduced).toBe(3);
 
     // Three days later.
     await page.clock.setFixedTime(new Date('2026-10-08T15:00:00Z'));
     await page.goto('/');
     await expect(page.getByText(new RegExp(`${introduced} (overdue )?reviews?`)).first()).toBeVisible();
+    // The session opens with one recall of each word of the step being worked on. Those are the delayed attempts.
     await page.getByRole('button', { name: /Start today/ }).click();
     await finishSession(page, (n) => (n === 0 ? 'Missed it' : 'Good'));
     await page.goto('/progress/');
@@ -143,8 +152,7 @@ test.describe('first launch and study', () => {
 
   test('the flashcard shows one side at a time and turns over and back', async ({ page }, info) => {
     await setUp(page);
-    await page.getByRole('button', { name: /Start today/ }).click();
-    await readNewWords(page);
+    await openFlashcards(page);
     const card = flipCard(page);
     const prompt = (await page.locator('.flip-face .arabic-prompt').textContent()) as string;
     const word = (await rows<{ arabic: string; meanings: string[] }>(page, 'vocab')).find((v) => v.arabic === prompt)!;

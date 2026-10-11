@@ -28,6 +28,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { agrees, letters, shape, unify } from '../src/lib/arabic-forms.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
@@ -39,61 +40,8 @@ const rules = JSON.parse(read('course/link-rules.json'));
 const quranText = read('quran/text/quran-uthmani.txt');
 const grammarText = read('quran/morphology/quran-morphology.txt');
 
-// ---------------------------------------------------------------- spelling
-
-const VOWELS = new Set(['ً', 'ٌ', 'ٍ', 'َ', 'ُ', 'ِ', 'ْ']);
-const SHADDA = 'ّ';
-// Tanween counts as its short vowel; the course never depends on the difference.
-const VOWEL_CLASS = { 'ً': 'a', 'َ': 'a', 'ٌ': 'u', 'ُ': 'u', 'ٍ': 'i', 'ِ': 'i', 'ْ': '0' };
-
-/** One spelling convention for the course, the text and the grammar file. Marks stay; only their encoding is unified. */
-function unify(s) {
-  return s
-    .replace(/ۡ/g, 'ْ') // the Uthmani sukun sign
-    .replace(/ـ([ً-ْ]*)ٔ/g, 'ء$1') // a hamza written above a tatweel
-    .replace(/آ/g, 'ءا') // alef with madda, as one letter = hamza + alef
-    .replace(/أٓ/g, 'ءا') // alef-hamza with a madda sign = hamza + alef
-    // Any other madda sign only lengthens the vowel. It is removed here, before
-    // letters are composed, so that alef + madda sign is not mistaken for the letter above.
-    .replace(/[ـٓۖ-ۜ۟۠ۢ-۪ۨ-ۭ‌-‏]/g, '') // tatweel, madda sign, recitation signs
-    .normalize('NFC')
-    .replace(/ٱ/g, 'ا') // alef wasla
-    .replace(/ىٰ/g, 'ى') // alef maqsura carrying a small alef
-    .replace(/وٰ/g, 'ا') // waw carrying a small alef, read as alef
-    .replace(/ٰ/g, 'ا') // small alef standing for an alef
-    .replace(/ى/g, 'ي'); // the text writes a final ya without dots; the course writes the dots
-}
-
-/** Letters with the marks on each. A long alef needs no vowel before it, so a fatha before alef is dropped. */
-function shape(s) {
-  const out = [];
-  for (const ch of unify(s)) {
-    if (VOWELS.has(ch)) {
-      if (out.length) out[out.length - 1].v = VOWEL_CLASS[ch];
-    } else if (ch === SHADDA) {
-      if (out.length) out[out.length - 1].d = true;
-    } else if (/\p{L}/u.test(ch)) out.push({ c: ch, v: null, d: false });
-  }
-  for (let i = 0; i + 1 < out.length; i += 1) if (out[i + 1].c === 'ا' && out[i].v === 'a') out[i].v = null;
-  return out;
-}
-
-const letters = (sh) => sh.map((x) => x.c).join('');
-
-/**
- * Same letters, the same doubled letters, and no vowel that disagrees.
- * `looseEnd` ignores the vowel on the last letter (a case ending).
- */
-function agrees(a, b, looseEnd = false) {
-  if (a.length !== b.length || a.length === 0) return false;
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i].c !== b[i].c) return false;
-    const last = i === a.length - 1;
-    if (a[i].d !== b[i].d) return false;
-    if (a[i].v && b[i].v && a[i].v !== b[i].v && !(last && looseEnd)) return false;
-  }
-  return true;
-}
+// Spelling: one writing convention for the course, the text and the grammar file, and the comparison that makes a
+// link. Shared with the app, which holds written answers to the same conventions.
 
 // ---------------------------------------------------------------- the text
 

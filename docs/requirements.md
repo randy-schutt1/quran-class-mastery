@@ -48,3 +48,16 @@ P0 and P1 form the first local release, ordered to protect the learning core. P2
 - Unexpected interruption loses at most the unfinished answer; completed transactions survive.
 - Every visible action has a defined outcome; disabled integration controls explain prerequisites and point to setup, without pretending to work.
 - Build clean; meaningful scheduler/storage/streak tests and browser flows pass. Evidence clearly distinguishes emulation, secure desktop offline tests, physical iPhone and hosted owner acceptance.
+
+## Added 2026-10-10: the Path (from [path-audit-and-spec.md](path-audit-and-spec.md))
+
+| ID | Priority | Requirement and observable acceptance |
+|---|---|---|
+| FR22 | P0 | A lesson is worked in steps of a few words. The next step cannot be started until the step's check is passed (every word typed correctly, and the check as a whole at the pass mark), except in a lesson opened for class. Ready and holding are shown separately, for a step as for a lesson. |
+| FR23 | P0 | Each step asks for every word in at least five ways before its check: recognition, unaided recall, Arabic from the meaning, in an ayah, and mixed with earlier words. |
+| FR24 | P0 | Practice cannot inflate a schedule: any number of answers in a day leaves the schedule where the first put it, apart from one later miss. |
+| FR25 | P0 | No question offers two acceptable answers; entries spelled the same are never asked as separate identical prompts. |
+| FR26 | P0 | The Path is the same on a second device that has only the answers. Words introduced before steps existed are never locked or taught again. Each lesson that has some offers one placement check, which confirms the ones still held; only the ones it misses are shown again. |
+| FR27 | P1 | A missed card returns after at least three other cards; a word missed twice in a stage is carried into the next; a word missed in a check gets another look and a re-check; a step never blocks for ever. Two cards about one word stand at least four apart in a stage. |
+| FR28 | P1 | A verse translation is shown unchanged and credited, and used only through links a person confirmed. Without it nothing is presented as a translation of an ayah. A link where the translation words the word differently from the course is shown as a note and never asked or scored. Proposals for review are made by script. |
+| FR29 | P1 | Lesson check, part checkpoint and weekly mix look across steps; reviews change form with how well a word is held, and support fades (harder choices, longer ayahs, hints further off, then none). Progress shows whether the practice is working: recall a week on, lapses, time per word, and what the checks say. |

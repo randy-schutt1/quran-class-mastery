@@ -43,3 +43,23 @@ Overdue/due reviews → observed weaknesses → near-term class target → new i
 - Semantic-set interference: https://www.sciencedirect.com/science/article/pii/S0346251X08000420
 
 These support design principles, not a guarantee that this custom app outperforms every alternative. Measure actual delayed performance and burden over time.
+
+## As built — the Path in steps (0.7.0, 2026-10-10)
+
+The plan and its reasoning are in [path-audit-and-spec.md](path-audit-and-spec.md). What the app now does:
+
+- **Small batches, worked through.** A lesson is split into steps of up to five words, four where a step would hold entries that are easily confused (the course teaches some tight sets: twelve demonstratives in one lesson). Course order is kept.
+- **Six stages per step**, each a short session: Meet (read, then pick the meaning), Recall (typed, twice, with other cards between), Arabic from meaning (choose, then a six-word bank), In the Qur'an (find the word, then fill its gap in the ayah just read), Mixed practice (with earlier words), Step check (no hints, results at the end).
+- **Receptive before productive, recognition before recall**, and support fades inside a step: four choices then six, same-lesson choices then look-alikes, choosing then typing, the word alone then in an ayah.
+- **Ready is not retained.** Passing the check opens the next step today. Holding is still judged only from unaided recall on later days. Three guards stop readiness becoming a sprint: due reviews first, a cap on words not yet recalled on a later day, and the daily new-word limit.
+- **Retrieval, not repetition, moves the schedule.** One schedule-moving answer per card per study day. A step done over two days makes its warm-up or its check the first real next-day recall.
+- **Mistakes come back spaced**, easier first, then as they were, then once more. A word that keeps failing gets another look beside its look-alikes, is carried forward rather than blocking, and is finally flagged for a different approach.
+- **Interference is handled by contrast, after recall.** Entries that share a spelling are asked for together ("give each meaning"); entries that share a meaning are asked for together ("tap every one"); look-alikes get their own drill.
+- **Context is meant as form until someone confirms meaning.** Finding a word and filling a gap rest on the form links. Meaning in an ayah counts only on confirmed links.
+- **Support fades inside a step and after it.** Choices start among words of the lesson and move to words written nearly like the target; four options become six; the word is first chosen, then built or typed; first met alone, then found in an ayah, then filled into a gap in another ayah. Hints are one tap away while a word is new, a tap further once it has been recalled on a later day, and gone at its milestone.
+- **Cards about one word are kept apart** (four other cards between them where the stage allows), because one card refreshes the answer to the next, in whichever direction it asks.
+- **Readiness has two parts:** every word of the step typed from memory, and the check as a whole at the pass mark. Neither is retention; a step shows Holding separately, once four in five of its words have been recalled on a later day.
+- **Words introduced before steps** are not taught again and lock nothing. Whether each is still held is treated as unknown until the lesson's placement check has asked it once, typed and without hints. That is a retrieval test of the whole set, so what is still known is confirmed in one sitting and study time goes only to what was missed.
+- **A translation's wording is not the course's meaning.** Where a person has marked that the published translation words a word differently in some ayah, the learner is shown both side by side and asked nothing. Accepting the translator's wording as an answer there would teach the wrong meaning for the word.
+- **What is measured:** Progress → "First recall on a later day" compares words learned in steps with words introduced earlier, and "By exercise" shows first-try accuracy per exercise. These show whether the change helped; passing software tests does not.
+

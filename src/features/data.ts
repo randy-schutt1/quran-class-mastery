@@ -5,7 +5,9 @@ import { ayahByExampleId, exampleFromAyah, type QuranIndex } from '@/domain/qura
 import type { AnnotationRow, DayRow, EventRow, ExampleRow, LessonRow, PackRow, PlanRow, ProfileRow, ScheduleRow, SessionRow, SettingsRow, VocabRow } from '@/domain/types';
 import { useLive } from '@/lib/use-live';
 import { studyDateOf } from '@/lib/time';
+import { glossMatchOf, usableMapping, type MappingReview, type TranslationIndex } from '@/domain/alignment';
 import { ensureQuran, quranNow, subscribeQuran } from '@/services/quran';
+import { ensureTranslation, mappingReviews, subscribeTranslation, translationNow } from '@/services/translation';
 import { getDb } from '@/storage/db';
 
 export interface StudyData {
@@ -29,6 +31,18 @@ export interface StudyData {
   quran: QuranIndex | null;
   recallByVocab: Map<string, ScheduleRow>;
   scheduleByCard: Map<string, ScheduleRow>;
+  /** The English verse translation, when this copy of the app carries one. */
+  translation: TranslationIndex | null;
+  /** Links from a word of an ayah to its words in the translation that a person has confirmed, and that still fit the text. By entry. */
+  mappings: Map<string, MappingReview[]>;
+  /** Confirmed links where the translators worded the word differently from the course. Shown as a note; never asked, never scored. By entry. */
+  notices: Map<string, MappingReview[]>;
+}
+
+/** The translation and the confirmed links built into this copy, loaded once per visit. */
+export function useTranslation() {
+  useEffect(() => ensureTranslation(), []);
+  return useSyncExternalStore(subscribeTranslation, translationNow, () => null);
 }
 
 /** The whole Qur'an and its links, loaded once per visit and shared by every screen. */
@@ -75,6 +89,8 @@ async function load() {
 export function useStudyData(): { data: StudyData | null; loading: boolean; error: unknown } {
   const live = useLive(load, []);
   const loadedQuran = useQuran();
+  const translation = useTranslation();
+  const reviews = useLive(mappingReviews, []).data;
   const data = useMemo<StudyData | null>(() => {
     const d = live.data;
     if (!d || !d.profile || !d.settings || d.plans.length === 0) return null;
@@ -83,6 +99,22 @@ export function useStudyData(): { data: StudyData | null; loading: boolean; erro
     const examples = d.examples.filter((e) => !e.retired);
     // The links were made for one course; they mean nothing for another.
     const quran = loadedQuran && d.packs[0]?.id === loadedQuran.courseId ? loadedQuran : null;
+    // A decision made on this device replaces the built-in one for the same link.
+    const mappings = new Map<string, MappingReview[]>();
+    const notices = new Map<string, MappingReview[]>();
+    if (quran && translation) {
+      const all = new Map<string, MappingReview>();
+      for (const m of translation.built) all.set(m.id, m);
+      for (const m of reviews ?? []) all.set(m.id, m);
+      const meaningsOf = new Map(vocab.map((v) => [v.id, v.meanings]));
+      for (const m of all.values()) {
+        const meanings = meaningsOf.get(m.vocabId);
+        if (!meanings || !usableMapping(m, quran, translation.index)) continue;
+        // A link where the translation says something other than the course's meaning never reaches a scored exercise.
+        const into = glossMatchOf(m, meanings, translation.index) === 'divergent' ? notices : mappings;
+        into.set(m.vocabId, [...(into.get(m.vocabId) ?? []), m]);
+      }
+    }
     return {
       profile: d.profile,
       settings: d.settings,
@@ -102,13 +134,21 @@ export function useStudyData(): { data: StudyData | null; loading: boolean; erro
       quran,
       recallByVocab: new Map(d.schedules.filter((s) => s.skill === 'recall').map((s) => [s.vocabId, s])),
       scheduleByCard: new Map(d.schedules.map((s) => [s.cardId, s])),
+      translation: quran && translation ? translation.index : null,
+      mappings,
+      notices,
     };
-  }, [live.data, loadedQuran]);
+  }, [live.data, loadedQuran, translation, reviews]);
   return { data, loading: live.loading, error: live.error };
 }
 
 export function useEvents(): EventRow[] | undefined {
   return useLive(() => getDb().events.orderBy('happenedAt').toArray(), []).data;
+}
+
+/** Answers that belong to a Path step. The Path is read from these and nothing else. */
+export function usePathEvents(): EventRow[] | undefined {
+  return useLive(() => getDb().events.filter((e) => !!e.unitId).toArray(), []).data;
 }
 
 export function useSessions(): SessionRow[] | undefined {

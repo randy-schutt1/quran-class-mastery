@@ -40,3 +40,18 @@ Add a safe /health route/page exposing version and local-mode capability only; d
 - **No offline shell; updates by themselves.** `scripts/build-app.mjs` gives each build a name, passes it to `next build` (`NEXT_PUBLIC_BUILD`) and writes it to `out/version.json`. `AppShell` asks for that file when the app comes to the front (`src/lib/keep-current.ts`) and loads the page again, once, when the published build is not the one running, waiting while a session is on screen, a sync is under way, a dialog is open or something typed is unsaved. It asks only when brought to the front, never while loading, so it cannot loop. `out/sw.js` (`scripts/sw-retire.js`) has no fetch listener: it only removes the shell and worker that 0.4.0 to 0.5.0 installed, taking over as an update did then. The session screen is prefetched so an open copy can start studying through a dropped connection.
 - **Local launcher.** `scripts/serve.mjs` serves `out/` on 127.0.0.1 with a content security policy, and offers the private pack and PDFs at `/__local/*` to loopback requests addressed to localhost only. Those routes are not in the build.
 - **Deviation from the workspace default stack:** no Supabase and no shadcn/ui package. Storage is local by requirement; UI primitives are a small hand-written set in `src/components/ui.tsx` to keep dependencies few.
+
+## As built — the Path in steps (0.7.0, 2026-10-10)
+
+- **`domain/path.ts`** reads the Path from the answer log: steps, the state of each of their six stages, which lesson is open, and why a new step is held. It stores nothing. Because sync carries answers, the Path arrives on another device with them.
+- **`domain/stages.ts`** builds the cards of a stage, a repair, a check, a lesson check, the part checkpoint and the weekly mix. Whether a stage is done is decided in `path.ts` from the answers, never from a session having ended.
+- **`domain/cards.ts`** holds every rule about what a question may offer (one right answer, one prompt per spelling) and one factory, `cardMaker`, used by the stages and by daily reviews.
+- **`domain/selection.ts`** sorts earlier words into four pools (weak, due, recent, older) that stages draw from.
+- **`domain/formats.ts`** maps each exercise to one of the six stored task types, a skill, and whether it can move a schedule.
+- **`services/study.ts`** applies the one-per-day rule when an answer is saved, records how long since the answer was on screen, saves one answer per word for cards that cover several, and plans a missed card's return.
+- **`lib/arabic-forms.mjs`** is the one place Arabic is compared: the writing conventions of the Qur'an text and the course evened out, the strict comparison that makes an ayah link, and the lenient one a written answer is held to. It is plain JavaScript because `scripts/link-ayahs.mjs` loads it without a build; `lib/arabic.ts` and `lib/arabic-match.ts` re-export from it.
+- **`scripts/align-translation.mjs`** writes the proposed translation links for the whole course by loading `domain/alignment.ts` as it is (Node reads TypeScript directly from 22.18). The review screen uses that file when a build carries it and otherwise runs the same code itself.
+- **`domain/alignment.ts`, `domain/bilingual.ts`, `services/translation.ts`** handle the verse translation: loading it when a build carries it, proposing links, checking that a confirmed link still fits the text, and building two-language cards.
+- **`domain/path-config.ts`** holds every number.
+- **Building and testing a branch** is done in a scratch copy of the tree, so `./out`, which the owner's local copy serves, is not replaced by work in progress.
+

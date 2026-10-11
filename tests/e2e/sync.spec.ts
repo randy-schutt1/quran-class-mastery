@@ -32,6 +32,7 @@ async function openSync(page: Page): Promise<void> {
 
 async function studyToday(page: Page): Promise<void> {
   await page.goto('/');
+  // Whatever the Path offers next on this device: the first device meets the words, the second goes on to recall them.
   await page.getByRole('button', { name: /Start today|Start another session|Practise early anyway/ }).first().click();
   await finishSession(page);
 }
@@ -73,6 +74,10 @@ test('two devices share progress with one sync code and no account', async ({ br
   await expect(phone.page.getByText(`This device is linked. Synced: 0 answers sent, ${studied} received.`)).toBeVisible();
   expect(await count(phone.page, 'events')).toBe(studied);
   expect(await schedules(phone.page)).toEqual(await schedules(mac.page));
+  // The place on the Path came across with the answers: the words were met on the first device, so this one goes on to recall.
+  await phone.page.goto('/path/');
+  await expect(phone.page.getByRole('region', { name: 'Continue' })).toContainText('Recall');
+  await openSync(phone.page);
   // The link survives a reload, and the code can be shown again for a third device.
   await phone.page.reload();
   await expect(phone.page.getByRole('button', { name: 'Sync now' })).toBeVisible();

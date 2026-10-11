@@ -1,11 +1,13 @@
-import { baseLetters } from '@/lib/arabic';
 import { shuffled } from '@/lib/random';
-import { isVocabEligible, usableSegmentIndex } from './content';
-import { meaningsOverlap } from './grading';
-import { isWeak } from './mastery';
-import { contextChoices, quranExampleId, type QuranIndex } from './quran';
+import { cardMaker, contextOptionsFor, contextReviewed, pickDistractors, spellingKey } from './cards';
+import { isVocabEligible } from './content';
+import { isIntroduction } from './formats';
+import { isWeak, stageOf } from './mastery';
+import type { QuranIndex } from './quran';
 import { isDue } from './scheduler';
 import { cardIdOf, type ExampleRow, type ItemReason, type LessonRow, type PlanRow, type ProfileRow, type ScheduleRow, type SessionItem, type SettingsRow, type Skill, type TaskType, type VocabRow } from './types';
+
+export { contextExampleFor, contextOptionsFor, contextReviewed, exampleOf, lookAlikes, pickDistractors, sameSpelling, spellingKey, type ContextOption } from './cards';
 
 // Session planning. Priority: overdue and due reviews, observed weak words,
 // the class assignment, new words within the time budget, then transfer to
@@ -20,6 +22,8 @@ export interface CourseData {
   examples: ExampleRow[];
   /** The whole Qur'an linked to this course, when available. */
   quran?: QuranIndex | null;
+  /** Word-in-ayah links a person has confirmed, as `exampleId|vocabId`. Only these may move a context schedule. */
+  reviewedLinks?: Set<string>;
 }
 
 export interface LessonAccess {
@@ -65,67 +69,26 @@ export function inScope(plan: Pick<PlanRow, 'scope'>, lesson: LessonRow): boolea
   return true;
 }
 
-/** Entries that share this entry's exact spelling (the prompt alone cannot tell them apart). */
-export function sameSpelling(vocab: VocabRow[], v: VocabRow): VocabRow[] {
-  return vocab.filter((o) => o.id !== v.id && !o.retired && o.arabic.normalize('NFC') === v.arabic.normalize('NFC'));
-}
-
-/** Entries with the same consonant letters: easy to confuse, useful to contrast. */
-export function lookAlikes(vocab: VocabRow[], v: VocabRow): VocabRow[] {
-  const letters = baseLetters(v.arabic);
-  if (!letters) return [];
-  return vocab.filter((o) => o.id !== v.id && !o.retired && baseLetters(o.arabic) === letters);
-}
-
-/** Up to three plausible wrong choices that cannot also be right. */
-export function pickDistractors(course: CourseData, target: VocabRow, seed: string, mode: 'meaning' | 'arabic' = 'meaning'): string[] {
-  const lessonPart = new Map(course.lessons.map((l) => [l.id, l.partId]));
-  const targetLetters = baseLetters(target.arabic);
-  const usable = course.vocab.filter(
-    (v) => v.id !== target.id && isVocabEligible(v) && !meaningsOverlap(v.meanings, target.meanings) && baseLetters(v.arabic) !== targetLetters,
-  );
-  const tiers = [
-    usable.filter((v) => v.lessonId === target.lessonId),
-    usable.filter((v) => v.lessonId !== target.lessonId && lessonPart.get(v.lessonId) === lessonPart.get(target.lessonId)),
-    usable.filter((v) => lessonPart.get(v.lessonId) !== lessonPart.get(target.lessonId)),
-  ];
-  const chosen: VocabRow[] = [];
-  for (const tier of tiers) {
-    for (const cand of shuffled(tier, `${seed}:${mode}:${tier.length}`)) {
-      if (chosen.length >= 3) break;
-      const clash = chosen.some((c) => (mode === 'meaning' ? meaningsOverlap(c.meanings, cand.meanings) : baseLetters(c.arabic) === baseLetters(cand.arabic)));
-      if (!clash) chosen.push(cand);
-    }
-    if (chosen.length >= 3) break;
-  }
-  return chosen.map((c) => c.id);
-}
-
-export function contextExampleFor(course: CourseData, vocabId: string, seed: string): { exampleId: string; segmentIndex: number } | null {
-  const own = course.examples.map((e) => ({ exampleId: e.id, segmentIndex: usableSegmentIndex(e, vocabId), ayah: quranExampleId(e) })).filter((o) => o.segmentIndex >= 0);
-  // The course's own examples, plus short ayahs from the rest of the Qur'an that contain the word.
-  const taken = new Set(own.map((o) => o.ayah));
-  const wider = course.quran ? contextChoices(course.quran, vocabId).filter((o) => !taken.has(o.exampleId)) : [];
-  const options = [...own.map(({ exampleId, segmentIndex }) => ({ exampleId, segmentIndex })), ...wider.map(({ exampleId, segmentIndex }) => ({ exampleId, segmentIndex }))];
-  if (options.length === 0) return null;
-  return shuffled(options, seed)[0];
-}
-
 const taskForSkill = (skill: Skill): TaskType => (skill === 'recall' ? 'flashcard' : skill === 'produce' ? 'production' : 'context');
 
 let keyCounter = 0;
-export function makeItem(course: CourseData, v: VocabRow, skill: Skill, reason: ItemReason, seed: string, taskType?: TaskType): SessionItem | null {
+export function makeItem(course: CourseData, v: VocabRow, skill: Skill, reason: ItemReason, seed: string, taskType?: TaskType, harder = false): SessionItem | null {
   const task = taskType ?? taskForSkill(skill);
   keyCounter += 1;
   const item: SessionItem = { key: `${Date.now().toString(36)}${keyCounter.toString(36)}`, cardId: cardIdOf(v.id, skill), vocabId: v.id, skill, taskType: task, reason, state: 'pending' };
   if (task === 'context') {
-    const ex = contextExampleFor(course, v.id, `${seed}:${v.id}`);
+    // A confirmed link is used when there is one; otherwise the card is practice and moves no schedule.
+    const all = contextOptionsFor(course, v.id);
+    const confirmed = all.filter((o) => contextReviewed(course, o, v.id));
+    const ex = shuffled(confirmed.length > 0 ? confirmed : all, `${seed}:${v.id}`)[0];
     if (!ex) return null;
     item.exampleId = ex.exampleId;
     item.segmentIndex = ex.segmentIndex;
+    if (confirmed.length === 0) item.practiceOnly = true;
   }
   if (task === 'recognition') {
-    const distractors = pickDistractors(course, v, `${seed}:${v.id}`);
+    // Four choices from the lesson for a word still being learned; six, look-alikes first, once it has been recalled on a later day.
+    const distractors = pickDistractors(course, v, `${seed}:${v.id}`, 'meaning', harder ? 5 : 3, harder);
     if (distractors.length < 2) return null;
     item.choices = shuffled([v.id, ...distractors], `${seed}:${v.id}:order`);
   }
@@ -146,6 +109,14 @@ export interface DailyPlanInput {
   observedSeconds: number | null;
   /** Override for the session length; defaults to the plan's daily minutes. */
   minutes?: number;
+  /**
+   * The next stage of the Path, already built. When this is given, new words
+   * come only through it: the session is today's reviews followed by these
+   * cards. `held` says why the Path is not adding anything, when it is not.
+   */
+  path?: { items: SessionItem[]; held: string | null; /** Words a step went forward without. They open the session until they hold. */ carried?: string[] };
+  /** A two-language exercise for a word, where a mapping a person confirmed exists. */
+  bilingual?: (vocab: VocabRow, seed: string, kind: 'meaning' | 'wording' | 'arabic' | 'notice') => SessionItem | null;
 }
 
 export interface DailyPlan {
@@ -170,7 +141,7 @@ export interface DailyPlan {
   };
 }
 
-const emptyCounts = (): Record<ItemReason, number> => ({ overdue: 0, due: 0, weak: 0, class: 0, new: 0, transfer: 0, relearn: 0, extra: 0, quiz: 0 });
+const emptyCounts = (): Record<ItemReason, number> => ({ overdue: 0, due: 0, weak: 0, class: 0, new: 0, transfer: 0, relearn: 0, extra: 0, quiz: 0, step: 0, recent: 0, older: 0, filler: 0 });
 
 /** Split new words into groups of three to five, never leaving a group of one or two when avoidable. */
 export function chunkIntroductions<T>(items: T[]): T[][] {
@@ -273,20 +244,33 @@ export function buildDailyPlan(input: DailyPlanInput): DailyPlan {
   const due = live.filter((s) => isDue(s, now)).sort((a, b) => a.due.localeCompare(b.due));
   const dayAgo = now.getTime() - 86_400_000;
 
+  // One card per word, and one per written form: entries spelled the same would be the same prompt twice.
   const used = new Set<string>();
+  const claim = (v: VocabRow) => {
+    used.add(v.id);
+    used.add(spellingKey(v));
+  };
+  const taken = (v: VocabRow) => used.has(v.id) || used.has(spellingKey(v));
   const reviews: SessionItem[] = [];
   let spent = 0;
   const take = (s: ScheduleRow, reason: ItemReason): boolean => {
     const v = vocabById.get(s.vocabId);
-    if (!v || used.has(v.id)) return false;
+    if (!v || taken(v)) return false;
     const item = makeItem(course, v, s.skill, reason, seed);
     if (!item) return false;
     reviews.push(item);
-    used.add(v.id);
+    claim(v);
     spent += secondsPerReview;
     counts[reason] += 1;
     return true;
   };
+
+  // 0. Words a Path step went forward without: asked first, due or not.
+  const recallRows = new Map(schedules.filter((s) => s.skill === 'recall').map((s) => [s.vocabId, s]));
+  for (const id of input.path?.carried ?? []) {
+    const row = recallRows.get(id);
+    if (row && live.includes(row)) take(row, 'weak');
+  }
 
   // 1. Due reviews, most overdue first, bounded by the time budget.
   let dueIncluded = 0;
@@ -323,7 +307,21 @@ export function buildDailyPlan(input: DailyPlanInput): DailyPlan {
   const introductions: SessionItem[][] = [];
   let newHeldBack: string | null = null;
   const allowance = Math.max(0, plan.newPerDay - input.introducedToday);
-  if (fresh.length === 0) newHeldBack = introducedIds.size >= eligibleVocab.length ? 'Every available word has been introduced.' : 'No unlocked lesson has new words. Open the next lesson on the Path.';
+  let pathItems: SessionItem[] = [];
+  if (input.path) {
+    const cost = input.path.items.reduce((n, i) => n + secondsFor(i, secondsPerReview), 0);
+    const pathWords = new Set(input.path.items.map((i) => i.vocabId));
+    if (input.path.items.length === 0) newHeldBack = input.path.held ?? (introducedIds.size >= eligibleVocab.length ? 'Every available word has been introduced.' : null);
+    else if (backlog > 0) newHeldBack = 'Reviews come first: the Path continues once the due reviews fit in one session.';
+    else if (reviews.length > 0 && spent + cost > budgetSeconds) newHeldBack = 'Reviews used the time today. Your Path step is waiting; start it from the Path, or choose a longer session.';
+    else {
+      // A word being worked on in the step is asked there, not also as a review.
+      for (let i = reviews.length - 1; i >= 0; i -= 1) if (pathWords.has(reviews[i].vocabId)) reviews.splice(i, 1);
+      pathItems = input.path.items;
+      spent += cost;
+      counts.step = pathWords.size;
+    }
+  } else if (fresh.length === 0) newHeldBack = introducedIds.size >= eligibleVocab.length ? 'Every available word has been introduced.' : 'No unlocked lesson has new words. Open the next lesson on the Path.';
   else if (backlog > 0) newHeldBack = 'Reviews come first: new words wait until the due reviews fit in one session.';
   else if (allowance === 0) newHeldBack = `Today's limit of ${plan.newPerDay} new words is reached.`;
   else {
@@ -332,9 +330,9 @@ export function buildDailyPlan(input: DailyPlanInput): DailyPlan {
       const steps = introductionSteps(course, v, profile, assignment.has(v.lessonId) ? 'class' : 'new', seed);
       const cost = steps.reduce((n, s) => n + secondsFor(s, secondsPerReview), 0);
       if (spent + cost > budgetSeconds && (introductions.length > 0 || reviews.length > 0)) break;
-      if (used.has(v.id) || steps.length === 0) continue;
+      if (taken(v) || steps.length === 0) continue;
       introductions.push(steps);
-      used.add(v.id);
+      claim(v);
       spent += cost;
       counts[steps[0].reason] += 1;
     }
@@ -343,24 +341,86 @@ export function buildDailyPlan(input: DailyPlanInput): DailyPlan {
 
   // 5. Transfer: open one further skill for words already recalled after a delay.
   const transferCap = backlog > 0 ? 0 : 3;
+  const pathVocab = new Set(pathItems.map((i) => i.vocabId));
   let transfer = 0;
   const have = new Set(schedules.map((s) => s.cardId));
   for (const s of live.filter((x) => x.skill === 'recall' && x.stats.delayedCorrect >= 1).sort((a, b) => a.introducedAt.localeCompare(b.introducedAt))) {
     if (transfer >= transferCap || spent + secondsPerReview > budgetSeconds) break;
     const v = vocabById.get(s.vocabId);
-    if (!v || used.has(v.id)) continue;
+    if (!v || taken(v) || pathVocab.has(v.id)) continue;
     const next = (['context', 'produce'] as Skill[]).find((skill) => enabled.has(skill) && !have.has(cardIdOf(v.id, skill)));
     if (!next) continue;
     const item = makeItem(course, v, next, 'transfer', seed);
-    if (!item) continue;
+    // A card that cannot be scheduled would be offered again every day; context on unconfirmed links is met in the Path stages instead.
+    if (!item || item.practiceOnly) continue;
     reviews.push(item);
-    used.add(v.id);
+    claim(v);
     spent += secondsPerReview;
     counts.transfer += 1;
     transfer += 1;
   }
 
-  const ordered = interleave(shuffledKeepingOverdueFirst(reviews, seed), introductions);
+  // With the Path, a review is asked in the form that suits how well the word is held.
+  //   learning       recall, typed
+  //   strengthening  recall, and also the word in an ayah (found, or filled into a gap, in turn) or asked for from its meaning
+  //   maintaining    in an ayah first. With a link a person confirmed, the recall itself is asked where the word
+  //                  stands in the ayah, and the bare prompt comes back only after a miss
+  //   needs refresh  full support again: shown, then chosen, then recalled
+  let before: SessionItem[] = [];
+  let after: SessionItem[] = [];
+  const relearn: SessionItem[] = [];
+  const refreshed = new Set<string>();
+  if (input.path) {
+    const make = cardMaker({ course, seed, known: (id) => introducedIds.has(id), recallInput: input.settings.recallInput, seasoned: (id) => (recallRows.get(id)?.stats.delayedCorrect ?? 0) >= 1 });
+    const policy = { minDays: input.settings.masteryMinDays, minGapDays: input.settings.masteryMinGapDays };
+    for (let i = 0; i < reviews.length; i += 1) {
+      const it = reviews[i];
+      const v = vocabById.get(it.vocabId);
+      const row = recallRows.get(it.vocabId);
+      if (!v || it.skill !== 'recall') continue;
+      // Learning: recall, typed. A miss returns as a choice and then typed again.
+      reviews[i] = make.recall(v, it.reason, { stage: 'review' });
+      const stage = stageOf(row, now, profile.timezone, policy);
+      if (stage === 'refresh') {
+        // Held once and since lost: shown again and chosen from options before it is recalled, which comes last.
+        if (spent + DEFAULT_SECONDS.teach + DEFAULT_SECONDS.support > budgetSeconds) continue;
+        relearn.push(make.item(v, 'teach', 'relearn', { stage: 'review' }), make.chooseMeaning(v, 'relearn', { stage: 'review' }, false));
+        refreshed.add(v.id);
+        spent += DEFAULT_SECONDS.teach + DEFAULT_SECONDS.support;
+        counts.relearn += 1;
+        continue;
+      }
+      if (stage !== 'strengthening' && stage !== 'maintaining') continue;
+      if (stage === 'maintaining') {
+        const inAyah = input.bilingual?.(v, `${seed}:bi:${v.id}`, 'meaning');
+        if (inAyah) {
+          // The recall itself, asked where the word stands in an ayah, and kept on the word's own schedule.
+          reviews[i] = { ...inAyah, cardId: cardIdOf(v.id, 'recall'), skill: 'recall', taskType: 'typed', reason: it.reason, stage: 'review', stepDown: { format: make.recallFormat, choices: [], bare: true } };
+          continue;
+        }
+      }
+      if (spent + DEFAULT_SECONDS.support > budgetSeconds) continue;
+      // Held words are also met in an ayah, or asked for from the meaning, alongside the recall that keeps their schedule.
+      const ayahs = make.ayahsFor(v);
+      const turn = (row?.fsrs.reps ?? 0) % 3;
+      const two = input.bilingual?.(v, `${seed}:bi:${v.id}`, turn === 2 ? 'arabic' : 'wording');
+      const bank = () => make.chooseArabic(v, 'bank-arabic', 5, it.reason, { stage: 'review' });
+      // In an ayah, found one time and filled into a gap the next. The gap names the word by its meaning.
+      const inText = () => (ayahs[0] ? ((turn === 2 ? make.cloze(v, ayahs[0], it.reason, { stage: 'review', cue: 'meaning' }) : null) ?? make.spot(v, ayahs[0], it.reason, { stage: 'review' })) : null);
+      const extra = two ? { ...two, reason: it.reason, stage: 'review' as const } : turn === 0 && enabled.has('produce') ? bank() : (inText() ?? (turn === 1 ? bank() : null));
+      if (!extra) continue;
+      spent += DEFAULT_SECONDS.support;
+      // Once a word is at its milestone the ayah comes first and the bare prompt after it.
+      if (stage === 'maintaining' && (extra.format === 'spot-form' || extra.format === 'cloze-ar' || extra.format === 'cloze-en')) before.push(extra);
+      else after.push(extra);
+    }
+    before = shuffled(before, `${seed}:before`);
+    after = shuffled(after, `${seed}:after`);
+  }
+  // A word being refreshed is recalled last among the reviews, so that other cards stand between its being shown and its recall.
+  const inOrder = shuffledKeepingOverdueFirst(reviews, seed);
+  const queue = [...inOrder.filter((r) => !refreshed.has(r.vocabId)), ...inOrder.filter((r) => refreshed.has(r.vocabId))];
+  const ordered = [...relearn.filter((r) => r.taskType === 'teach'), ...relearn.filter((r) => r.taskType !== 'teach'), ...before, ...interleave(queue, introductions), ...after, ...pathItems];
   const nextDue = live.filter((s) => !isDue(s, now)).sort((a, b) => a.due.localeCompare(b.due))[0]?.due ?? null;
   return info(ordered, {
     dueTotal: dueDistinct,
@@ -368,8 +428,8 @@ export function buildDailyPlan(input: DailyPlanInput): DailyPlan {
     backlog,
     backlogSessions: backlog > 0 ? Math.ceil(dueDistinct / perSession) : 0,
     newAvailable: fresh.length,
-    newIncluded: introductions.length,
-    newHeldBack: introductions.length > 0 ? null : newHeldBack,
+    newIncluded: introductions.length + pathItems.filter(isIntroduction).length,
+    newHeldBack: introductions.length > 0 || pathItems.length > 0 ? null : newHeldBack,
     empty: ordered.length === 0 ? 'nothing-due' : null,
     nextDueAt: nextDue,
   });
@@ -446,6 +506,7 @@ export function buildQuiz(input: QuizInput): SessionItem[] {
   const { course, schedules, seed, mode, count } = input;
   const introduced = new Set(schedules.filter((s) => s.skill === 'recall').map((s) => s.vocabId));
   const weak = new Set(schedules.filter((s) => isWeak(s) || s.stats.lastResult === 'fail').map((s) => s.vocabId));
+  const held = new Set(schedules.filter((s) => s.skill === 'recall' && s.stats.delayedCorrect >= 1).map((s) => s.vocabId));
   const scope = input.lessonIds ? new Set(input.lessonIds) : null;
   const pool = shuffled(
     course.vocab.filter((v) => isVocabEligible(v) && (!scope || scope.has(v.lessonId)) && (input.includeNew || introduced.has(v.id)) && (!input.onlyWeak || weak.has(v.id))),
@@ -469,12 +530,15 @@ export function buildQuiz(input: QuizInput): SessionItem[] {
               ? [{ skill: 'context', task: 'context' }]
               : [{ skill: 'produce', task: 'production' }];
   let i = 0;
+  const asked = new Set<string>();
   for (const v of pool) {
     if (items.length >= count) break;
+    if (asked.has(spellingKey(v))) continue;
+    asked.add(spellingKey(v));
     // Try the preferred task for this slot, then fall back within the cycle.
     for (let k = 0; k < cycle.length; k += 1) {
       const c = cycle[(i + k) % cycle.length];
-      const item = makeItem(course, v, c.skill, 'quiz', seed, c.task);
+      const item = makeItem(course, v, c.skill, 'quiz', seed, c.task, held.has(v.id));
       if (item) {
         items.push(item);
         break;

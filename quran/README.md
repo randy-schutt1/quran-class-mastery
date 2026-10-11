@@ -21,3 +21,34 @@ Two reference files, downloaded on 2026-10-10 at the owner's request, so that ay
 - The same text fetched from quran.com (`text_uthmani`, the source the course's existing ayahs were checked against) is identical in 6,124 ayahs. The other 112 are the first ayah of each surah except 1 and 9: Tanzil's file puts the basmala in front of that ayah, and quran.com leaves a stray leading space there instead. Apart from that layout difference the two are the same text.
 - The grammar file has a line for every ayah, 77,429 words and 130,030 parts, with no malformed lines. Its word count per ayah agrees with the text in 6,120 of 6,236 ayahs; the rest are the 112 basmala openings and four ayahs where the two files differ by one word (2:181, 8:6, 13:37, 37:130), which will need a look before those ayahs are linked.
 - Neither file was read through by a person. Nobody compared the text with the printed mushaf.
+
+## The English verse translation (added 2026-10-10)
+
+For exercises that put an ayah beside its English, the app can carry one verse translation: the text widely known as **Saheeh International**, taken from [QuranEnc.com](https://quranenc.com/en/browse/english_saheeh) under its key `english_saheeh`.
+
+| File | What it is | In Git |
+|---|---|---|
+| `translation/en-saheeh.json` | One row per ayah (surah, ayah, translation, footnotes), exactly as QuranEnc delivers it | **No.** Fetched by `npm run translation:fetch` |
+| `sources.json` entry | Where it came from, its version, date, size and SHA-256 | Yes |
+| `../course/translation-links.json` | The owner's confirmed links between a word of an ayah and its words in the translation. Positions only, no translation text | Yes, once there are some |
+
+**Never edit the translation file.** Fetch it again instead. `npm run translation:check` compares the file on disk with the record.
+
+`npm run translation:align` reads the translation and proposes, for every usable course entry, where its meaning stands in the verses it occurs in. It writes `work/translation-candidates.json`: positions only, none of the translation's words, and not tracked. A proposal is not a link; only what the owner confirms in Owner tools → Translation is ever filed or used. It needs Node 22.18 or newer.
+
+### What is settled and what is not
+
+- **QuranEnc's terms** (on the page above) allow its translations to be downloaded and republished unchanged, provided the publisher and QuranEnc.com are named, the version number is stated, the transcript information is kept, notes are reported back, the copy is kept up to date, and no inappropriate advertising accompanies it.
+- **QuranEnc currently titles this translation "English Translation - Noor International Center"**, not Saheeh International. The wording is the familiar Saheeh International text. Whether it is the same edition that Quran.com labels Sahih International has not been confirmed with the source.
+- **Compared with Tanzil's copy** of the translation it names Saheeh International (`en.sahih`, last updated there in April 2011), ayah by ayah, by `npm run translation:compare`: of 6,236 ayahs, 3,176 have the same wording; 1,947 more have the same words with different punctuation or capitals; 1,113 differ in at least one word. Most of that is the newer text's extra explanations in square brackets: with everything in brackets set aside on both sides, 5,597 ayahs (89.8%) read the same. That fits one translation in an earlier and a later edition. It is not the same text word for word, and the count settles nothing about permission. Tanzil's file is kept on this Mac only (`translation/tanzil-en-sahih.txt`, not tracked, never built in); the counts are in `sources.json`.
+- **The publisher's own permission has not been obtained.** The print edition reserves all rights. Tanzil, which also distributes this translation, allows non-commercial use only.
+- **Whether hiding a word of the translation on screen is acceptable** under "no modification" is not stated anywhere. The stored text is never changed and the verse is shown whole once a card is answered.
+
+Because of this the translation is **not in the hosted copy and not in Git**. It is built in only when a build is made with `QCM_BUNDLE_TRANSLATION=1` on a machine that has fetched it. A build made from the repository alone has none, and every exercise that would use it falls back to one that needs no translation.
+
+### How it is used
+
+- The text is stored and shown byte for byte: macrons, quotation marks, the translators' square brackets and the footnote marks. Square brackets around a number are a footnote mark; around words they are words the translators supplied. Neither is ever hidden as an answer or matched against a course meaning.
+- Verses are keyed by `surah:ayah` in the order of Tanzil's text. The fetch stops if any surah has a different number of ayahs. The translation gives the basmala only as 1:1, so nothing has to be removed in front of other surahs, and no English basmala is ever made up.
+- Wherever it is shown it is credited: the translation's name, QuranEnc.com with a link, and the version number.
+- A new version is fetched on purpose (`npm run translation:fetch`). The fetch says how many ayahs changed and keeps the version it replaced beside the new one as `translation/en-saheeh.previous.json` (not tracked). `npm run translation:links` then keeps each confirmed link whose verse reads exactly as it did, and sends back to review each one whose verse changed. File the decisions made on a device first (Owner tools → Translation → Download decisions, then `npm run translation:links -- --apply <file>`): a decision still only on a device belongs to the old version and is not used with the new one.

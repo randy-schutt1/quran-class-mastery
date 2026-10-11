@@ -19,7 +19,9 @@ import { describeStorageError, getDb, SCHEMA_VERSION } from '@/storage/db';
 import { useStudyData, type StudyData } from '../data';
 import { ImportPanel } from '../shared/ImportPanel';
 
-type Tab = 'course' | 'review' | 'history' | 'diagnostics' | 'logs';
+import { TranslationReview } from './TranslationReview';
+
+type Tab = 'course' | 'review' | 'translation' | 'history' | 'diagnostics' | 'logs';
 type Queue = 'held' | 'spelling' | 'links' | 'all';
 
 const CHECKER: Record<string, string> = { 'agent-automated': 'Automated check', 'agent-visual': 'Agent, by eye', owner: 'You' };
@@ -586,6 +588,7 @@ function Admin() {
         options={[
           { value: 'course', label: 'Course' },
           { value: 'review', label: 'Review' },
+          { value: 'translation', label: 'Translation' },
           { value: 'history', label: 'History' },
           { value: 'diagnostics', label: 'Diagnostics' },
           { value: 'logs', label: 'Logs' },
@@ -594,6 +597,7 @@ function Admin() {
       <div className="mt-4">
         {tab === 'course' ? <CourseTab data={data} /> : null}
         {tab === 'review' ? (data.vocab.length === 0 ? <EmptyState title="No course is installed">Import a course in the Course section first.</EmptyState> : <ReviewTab data={data} initial={review} />) : null}
+        {tab === 'translation' ? <TranslationReview data={data} /> : null}
         {tab === 'history' ? <HistoryTab data={data} /> : null}
         {tab === 'diagnostics' ? <DiagnosticsTab data={data} /> : null}
         {tab === 'logs' ? <LogsTab /> : null}
