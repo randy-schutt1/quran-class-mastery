@@ -1,6 +1,6 @@
 # Known issues and verification boundaries
 
-Release 0.7.0 (branch `path/units-and-stages`), 2026-10-10. Entries up to L35 date from 0.2.0 to 0.6.1. "Local-ready" and "phone-ready" are separate; only the first is claimed. Severity is the impact on the owner's study if left as is.
+Release 0.7.0, published 2026-10-11. Entries up to L35 date from 0.2.0 to 0.6.1. "Local-ready" and "phone-ready" are separate; only the first is claimed. Severity is the impact on the owner's study if left as is.
 
 ## Not verified
 
@@ -58,7 +58,7 @@ Release 0.7.0 (branch `path/units-and-stages`), 2026-10-10. Entries up to L35 da
 
 | ID | Issue | Severity | Workaround | Status |
 |---|---|---|---|---|
-| V7 | 0.7.0 has not been used on a physical iPhone, on the hosted site, or across real days. Its day-to-day behaviour (warm-up on a later day, lesson checks, the weekly mix, reviews changing form) was exercised with fixed clocks in unit tests and one moved-clock browser test | High for confidence | 222 unit tests; 77 browser tests in three configurations; a full step walked by hand in a phone-sized browser | Use it for a week; report anything odd |
+| V7 | 0.7.0 has not been used on a physical iPhone or across real days. On the hosted site it was checked by the file scan and the browser tests (45 passed, 8 skipped, none failed), not by a person studying. Its day-to-day behaviour (warm-up on a later day, lesson checks, the weekly mix, reviews changing form) was exercised with fixed clocks in unit tests and one moved-clock browser test | High for confidence | 222 unit tests; 77 browser tests in three configurations; a full step walked by hand in a phone-sized browser | Use it for a week; report anything odd |
 | V8 | The move of an existing history to the Path was tested only with made-up histories. The owner's own study history was never opened | Medium | Words already introduced are treated as "introduced earlier": never taught again, never locked. Back up before first use of 0.7.0 | Check on first launch that every lesson you had reached is still open |
 | L36 | New words come more slowly: about 13 to 16 minutes of practice per five words, against eight words in about four minutes before | By design | Settings → Practice in each Path step → Standard | Owner's goal; adjustable |
 | L37 | Step size, the pass mark, how many words may wait for a later-day recall, and the other numbers are starting values, not tuned from results | Medium | All are in `src/domain/path-config.ts`; five are in Settings | Tune after a few weeks, from Progress → "First recall on a later day" and "Is the practice working?" |
@@ -72,7 +72,7 @@ Release 0.7.0 (branch `path/units-and-stages`), 2026-10-10. Entries up to L35 da
 | L48 | A link marked "a different wording" is only ever shown, as a note. Whether a wording is the same meaning or a different one is the reviewer's judgement; the app decides it only when the course's own meaning stands in the marked words | Low | Undo the decision in Owner tools → Translation and decide again | By design |
 | L49 | `npm run translation:align` loads the app's TypeScript directly and needs Node 22.18 or newer. It is only ever run on the Mac that holds the translation | Low | Without the proposals file the review screen works the same proposals out itself | Accepted |
 | L50 | A written Arabic answer that leaves out a small alef the text writes is accepted. In one pair of course entries that makes a word of the text, written that way, read like the other entry | Low | None needed: course entries are compared in the course's spelling, where the two differ | Measured by `tests/unit/arabic-forms.test.ts` |
-| L43 | A device still on 0.6.1 keeps every answer from a device on 0.7.0, but shows the older Path, which opens lessons on coverage. Until the hosted copy is updated, the phone and a local 0.7.0 build will describe the same history differently | Medium while versions differ | Publish 0.7.0, or study on one of them until then | Goes away on publish |
+| L43 | The copy served on this Mac at port 3036 is still the 0.5.0 build, while the hosted copy is 0.7.0. If both are used on the same history, the older one keeps every answer but shows the older Path, which opens lessons on coverage | Low | `./start.sh` rebuilds the local copy from `main` (see L46); or study only in the hosted copy | Owner's step |
 | L44 | Seventeen groups of entries share a listed meaning (for example two entries glossed the same way) and the course gives no note to tell them apart. The app asks for all of them together rather than guess | Low | A note per entry could be added in Owner tools | Needs someone who knows the Arabic |
 | L45 | The "First study day" milestone can be earned from chosen answers alone, before any recall | Low | None | Open; older than 0.7.0 |
 | L46 | `./start.sh` rebuilds `./out` when sources are newer. Run on this branch, it replaces the copy served on port 3036 with 0.7.0, against the real study history in that browser | Medium | Download a backup first (Settings → Your data) | Owner's step |

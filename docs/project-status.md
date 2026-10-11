@@ -1,8 +1,8 @@
 # Project status
 
-Last updated: 2026-10-10 (America/New_York).
+Last updated: 2026-10-11 (America/New_York).
 
-**Phase:** 0.7.0 on the branch `path/units-and-stages`: the Path is worked in steps of six stages with a check between batches of new words, built from [path-audit-and-spec.md](path-audit-and-spec.md) under the owner's goal of 2026-10-10. **Not merged, not published.** **Status:** the published site and the copy on http://localhost:3036 are still 0.6.1 and 0.5.0; neither was touched. 0.7.0 was built and tested in a scratch copy.
+**Phase:** 0.7.0 is on `main` and published at https://quran-class-mastery.vercel.app since 2026-10-11, at the owner's request ("merge and publish"): the Path is worked in steps of six stages with a check between batches of new words, built from [path-audit-and-spec.md](path-audit-and-spec.md). **Status:** the live site answers as 0.7.0 with the course built in and no verse translation; its files and the browser tests against it were checked (log.md, 2026-10-11). The copy on http://localhost:3036 is still the 0.5.0 build in `./out` and was not touched. Four details of the plan are still being finished on a follow-up branch and are not published.
 
 ## Milestones
 
@@ -15,7 +15,7 @@ Last updated: 2026-10-10 (America/New_York).
 | M4 Find, understand, manage | Done | Words, report, library, owner-tools tests |
 | M5 Production and offline verification | Done on this Mac | 53 browser tests, 3 configurations |
 | M6 Handoff and activation packet | Done | [morning-report.md](morning-report.md), [approval-queue.md](approval-queue.md) |
-| M7 The Path in steps (0.7.0) | Built on a branch; waiting for the owner | [path-audit-and-spec.md](path-audit-and-spec.md), CHANGELOG 0.7.0, checks in `log.md` |
+| M7 The Path in steps (0.7.0) | Published 2026-10-11; four plan details still in progress on a branch | [path-audit-and-spec.md](path-audit-and-spec.md), CHANGELOG 0.7.0, checks in `log.md` |
 
 ## Completed
 
@@ -23,8 +23,8 @@ All P0 (FR01–FR14) and P1 (FR15–FR21) requirements, traced in [requirements-
 
 ## Open
 
-- **0.7.0 waits for the owner:** merge and publish; the ten choices the plan left open, taken as recommended (approval queue item 9); permission for the verse translation (item 10); confirming translation links (item 11).
-- 0.7.0 has not run on a phone, on the hosted site, across real days, or against the owner's own history (known issues V7, V8).
+- **0.7.0 is published.** Still for the owner: the ten choices the plan left open, taken as recommended (approval queue item 9); permission for the verse translation (item 10); confirming translation links (item 11).
+- 0.7.0 has not run on a physical phone, across real days, or against the owner's own history (known issues V7, V8). The hosted site has been checked by its file scan and by the browser tests.
 
 - The Qur'an-wide links and their 32 rules are unreviewed (see [ayah-links.md](ayah-links.md)).
 - Physical iPhone test (needs the device; the https address now exists).
@@ -40,8 +40,8 @@ None for local use.
 
 Owner, in this order:
 
-1. On the Mac, in the copy you study in: Settings → Your data → download a backup.
-2. Try 0.7.0 without touching that copy: `git switch path/units-and-stages`, then build and serve it somewhere else (the log entry for 0.7.0 gives the two commands), or say "merge and publish".
+1. Before studying in 0.7.0, in each copy you study in: Settings → Your data → download a backup.
+2. On the phone, or at https://quran-class-mastery.vercel.app: 0.7.0 is what opens now. Every lesson you had reached should still be open, with its words listed as "Introduced earlier".
 3. Read [release-notes.md](release-notes.md) for 0.7.0 and the approval queue items 8 to 11.
 
 Still open from before: Settings → Sync → Turn on sync on the Mac, then paste the code on the iPhone; the iPhone checklist in [approval-queue.md](approval-queue.md) item 3.

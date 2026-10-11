@@ -23,7 +23,7 @@
     "translation:compare": "node scripts/compare-translation.mjs",
     "translation:links": "node scripts/translation-links.mjs",
     "scan:hosted": "node scripts/scan-hosted.mjs https://quran-class-mastery.vercel.app",
-    "e2e:hosted": "E2E_BASE_URL=https://quran-class-mastery.vercel.app playwright test core updates layout real-pack",
+    "e2e:hosted": "E2E_BASE_URL=https://quran-class-mastery.vercel.app playwright test core updates layout real-pack exercises",
     "deploy": "vercel deploy --prod --yes && npm run scan:hosted",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
     "build:public": "QCM_BUNDLE_COURSE=0 npm run build"

@@ -362,3 +362,23 @@ Step check passes on the pass mark as well as every word typed (setting: Pass ma
 
 Next: the owner decides (approval queue items 8 to 11).
 
+## 2026-10-11 07:55 to 08:20 America/New_York — 0.7.0 merged and published; live checks pass
+
+The owner said "merge and publish" while the last four plan details were still being worked on. It was done at once, with the branch as it stood (every check in the entry above green); those four details go on afterwards on a new branch and are not published.
+
+- The entry in `vercel.json` that kept the host from building the branch was removed and pushed. Vercel built a preview of the branch head (`fe41852`) and reported success, which also shows the export built there carries its build id, since the build stops without one.
+- [Pull request 5](https://github.com/randy-schutt1/quran-class-mastery/pull/5) was squash-merged as `eb4df22`. A squash, so that the few course words that sat in two files in early commits of the branch are not in the history of `main`. The tree of `main` is the tree of the branch.
+- Production answered as 0.7.0 (build `mv3rqwi8`) about 40 seconds after the merge.
+
+Checked on the live site:
+
+- `health.json` reports 0.7.0. `course/manifest.json`: 467 words, 35 lessons, 232 examples, and no translation. `course/translation-en.json` and `course/translation-candidates.json` answer 404. `version.json` is served `no-store`.
+- `npm run scan:hosted`: 145 files; the course, the links file and the Qur'an text byte for byte the tracked files; clean.
+- Browser tests against the live site (`core`, `updates`, `layout`, `real-pack`, `exercises`) in desktop Chromium, phone Chromium and phone WebKit: 45 passed, 8 skipped, 0 failed, 8.8 minutes. Skipped: the translation exercise test and the test that swaps builds, in each configuration (neither can run against the host), the reference-PDF test, and the keyboard-focus test in WebKit.
+
+Not checked: a physical phone; a person studying in it; the owner's own history moving to it. Known issue V8 stands: take a backup in each copy before studying in 0.7.0.
+
+Not touched: `./out` and the copy on port 3036 (still the 0.5.0 build); the cloud database (0.7.0 needs no change there).
+
+This entry is itself a push to `main`. Whether Vercel builds it, and whether a copy held open on the live site then moves to the new build by itself, is being watched and is recorded in the next entry.
+

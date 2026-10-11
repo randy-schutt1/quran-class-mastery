@@ -2,7 +2,7 @@
 
 ## 0.7.0 — 2026-10-10 — the Path, a few words at a time, with real practice in between
 
-Not published yet. This is on the branch `path/units-and-stages`.
+Published on 2026-10-11 at the owner's request ("merge and publish"). The hosted copy carries no verse translation.
 
 **What changes for you**
 
