@@ -1,6 +1,13 @@
-# Sync database and private files
+# The owner's database: the profile and the private files
 
-Optional sync of progress between the owner's devices, and, since 0.8.0, the owner's own files on every device. There is no account: a device holds a long random **sync code**, and the database accepts exactly one code for the study history.
+The owner's study history and choices on every device (the profile), and, since 0.8.0, the owner's own files on every device. There is no account. A device opens the profile by presenting a key: the long random **sync code** that the first device registered on 2026-10-10, or, from 0.9.0, the key the device makes from the owner's **passphrase**.
+
+## State of the profile (0.9.0): built, NOT applied
+
+| Piece | State |
+|---|---|
+| `migrations/20261011150000_profile.sql` (the passphrase's key, and settings, notes and the other small records) | **Not applied.** Written and checked on the in-process database. Applying it is the owner's to approve at the time; see "Putting the profile in place" |
+| The app that uses it | On the branch `profile`. With a database that does not have the migration it syncs answers as before and says passphrases are not there yet |
 
 ## State on 2026-10-10: live
 
@@ -45,8 +52,11 @@ That is Supabase's own storage service applying the rule: the code reached it in
 
 ## How access works
 
-- The first device to turn sync on makes a code (32 random bytes) and registers it. The database stores only a SHA-256 of it, in a table with a single slot, so no second code can ever be registered.
-- Every request carries the code in the `x-qcm-key` header. Every row policy asks whether the caller's code matches the stored hash. Without the code a caller sees and changes nothing.
+- The first device to turn sync on made a code (32 random bytes) and registered it. The database stores only a SHA-256 of it, in a table with a single slot, so no second code can ever be registered.
+- Every request carries the device's key in the `x-qcm-key` header. Every row policy asks `is_owner()`: does the caller's key match a stored hash? Without a key that does, a caller sees and changes nothing.
+- **From 0.9.0 a second key is accepted: the one made from the owner's passphrase.** The device runs the passphrase through PBKDF2-SHA-256 (600,000 rounds, `src/lib/passphrase.ts`) and gets 32 bytes, written as 43 characters like a sync code. The database is given the SHA-256 of that key (`set_passphrase`), by a caller who is already the owner, and keeps it in `passphrase_keys`. The passphrase never reaches the database and neither does the key until a device presents it. Setting a new passphrase puts the new hash in and takes the old one out, so the old passphrase stops at once; the sync code is not affected.
+- A caller can read a row of `passphrase_keys` only if it is the key they presented, or if they hold the sync code. So nobody without a key can fetch the hash and try passphrases against it at leisure.
+- **The database does not count wrong guesses.** A guess costs the guesser the 600,000 rounds and one request. The passphrase is the whole lock, which is why the app refuses a new one under four words.
 - The project's public ("publishable") key only identifies the project. It is in the app bundle and grants nothing here.
 - Review events and plan versions are append-only: no update or delete is possible through the API, even with the code.
 - No function runs with more rights than its caller.
@@ -54,7 +64,15 @@ That is Supabase's own storage service applying the rule: the code reached it in
 
 ## What is stored
 
-Review events and plan versions, as the app's own JSON records. What the learner typed is removed before upload. No course text, notes, favourites or settings.
+Review events and plan versions, as the app's own JSON records. What the learner typed is removed before upload. Up to 0.8.x: no course text, notes, favourites or settings.
+
+From 0.9.0 also, in `quran_mastery.profile_docs`, one row each, replaced by its newer version and never deleted:
+
+- `settings`: the settings that are the same on every device.
+- `profile`: timezone, reading comfort, what to practise, when set-up was done.
+- `unlock:<lesson>`: a lesson opened ahead of the ones before it.
+- `note:<word>`: favourite, the owner's note, reminder, transliteration and accepted answers for a word. **This is the owner's own text**, and the only place course wording could appear, if the owner typed it.
+- `milestone:<id>`: when a milestone was reached and whether it has been shown. It carries the milestone's title, which for a lesson's milestone includes the lesson's title.
 
 Since 0.8.0 also:
 
@@ -75,12 +93,36 @@ Since 0.8.0 also:
 
 - `tests/unit/cloud-schema.test.ts` (14 tests): both migrations run on an in-process Postgres 17 with Supabase's roles stubbed, as a role that bypasses row level security but is not a superuser. Five deliberately weakened copies of the schema were tried; four made the suite fail and the fifth turned out not to be a weakening (another rule already covered it).
 - `tests/unit/sync.test.ts` (15 tests): the app's sync engine against that database, as two devices.
-- `tests/e2e/sync.spec.ts` (3 tests, desktop Chromium and phone-sized WebKit): two browser contexts linked by a code, through a stand-in for the API (`tests/e2e/global-setup.ts`).
+- `tests/e2e/profile.spec.ts` (3 tests, desktop Chromium and phone-sized WebKit; it replaced `sync.spec.ts` in 0.9.0): browser contexts as devices, through a stand-in for the API (`tests/e2e/global-setup.ts`). A profile started with a passphrase and opened from a new device's first screen; a profile that began with a sync code and is given a passphrase; a stranger; the database out of reach.
+- `tests/unit/profile.test.ts` (26 tests, 0.9.0): the key, and the app's sync engine with settings, notes and milestones between two devices and a third. `tests/unit/cloud-schema.test.ts` has 40 tests with the profile's rules.
 - A preflight request to the real project confirmed that its API accepts the `x-qcm-key` header from another origin.
 
 - On the real database, after applying: 15 access checks as the API's anonymous role inside one statement that rolls itself back (no code, the registered code, a second code). All as intended; 0 rows left in all three tables.
 - Through the real API with the project's public key: `summary` with no code answers `owner: false` with zero counts; an unregistered code reads nothing and its upload is refused with code 42501, which is the answer the app expects; every schema the project already exposed still answers.
 - End to end on the hosted app: see `log.md`, 2026-10-10, for what was run and the result.
+
+## Putting the profile in place
+
+Each step that changes the cloud project is the owner's to approve at the time. Order matters only in that the migration goes first: the builds already published do not use it and keep working with it applied, and the new build works without it but cannot offer a passphrase.
+
+```bash
+npm test                                                   # schema, sync and profile tests must pass
+
+# 1. The migration (once). One transaction, then record it. Same way as the two before it.
+{ echo 'begin;'; cat supabase/migrations/20261011150000_profile.sql; echo 'commit;'; } > /tmp/apply.sql
+supabase db query --linked -f /tmp/apply.sql
+supabase migration repair --status applied 20261011150000 --linked
+
+# 2. Read back: eight tables, all with row level security forced; no function with more rights than its caller;
+#    the answers, plans and sync code as they were; the exposed-schema list unchanged.
+supabase db query --linked "select c.relname, c.relrowsecurity, c.relforcerowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'quran_mastery' and c.relkind = 'r' order by 1"
+supabase db query --linked "select count(*) filter (where p.prosecdef) as definers, count(*) as functions from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'quran_mastery'"
+supabase db query --linked "select (select count(*) from quran_mastery.owner_key) as codes, (select count(*) from quran_mastery.review_events) as answers, (select count(*) from quran_mastery.plans) as plans, (select count(*) from quran_mastery.passphrase_keys) as passphrases, (select count(*) from quran_mastery.profile_docs) as records"
+```
+
+Then merge the branch, and after the host has built it: `npm run scan:hosted`, `npm run e2e:hosted`, `npm run files:check` (the files-only code must still read the files and nothing else).
+
+The migration changes one thing that exists: `is_owner()` is replaced by a version that also says yes for the passphrase's key. Until a passphrase is set there is no such key, so it answers exactly as before. Nothing in `storage`, no other schema and no exposure setting is touched; the new functions are in a schema the API already exposes.
 
 ## Putting the private files in place
 
@@ -131,8 +173,10 @@ Then `quran_mastery` was appended to the exposed schemas (previous section), the
 
 ## Resetting
 
-- Lost the code on every device, or want to start over: as the project owner run `delete from quran_mastery.owner_key;` (and, to clear the history too, `truncate quran_mastery.review_events, quran_mastery.plans;`). The next device to turn sync on registers a new code.
+- **Forgot the passphrase.** On any device that still has the profile open: Settings → Your profile → Change the passphrase. No device has it open, but one still has the history: as the project owner run `delete from quran_mastery.passphrase_keys; delete from quran_mastery.owner_key;`, then on that device Settings → Your profile → "No profile yet? Start one". The history already in the database stays, and what the device has is added to it.
+- **Someone has the passphrase who should not:** change it (above). The old one stops at once. If they may also have the sync code, see below.
+- Lost the code on every device, or want to start over: as the project owner run `delete from quran_mastery.owner_key; delete from quran_mastery.passphrase_keys;` (and, to clear the history too, `truncate quran_mastery.review_events, quran_mastery.plans, quran_mastery.profile_docs;`). The next device to start a profile registers its key.
 - Stop the tests' files-only code from working: `delete from quran_mastery.file_reader;`. To replace it, delete `QCM_FILES_CODE` from `.env.local`, run `npm run files:reader` and run the statement it prints.
-- Someone has the sync code who should not: `delete from quran_mastery.owner_key;` stops it opening the files and the history at once. The next device to turn sync on registers a new code; paste it on the others.
+- Someone has the sync code who should not: `delete from quran_mastery.owner_key;` stops it opening the files and the history at once. Devices that came in by the passphrase carry on; a device that held the code opens the profile again with the passphrase.
 - Remove the files: in the dashboard, Storage → `quran-mastery` → delete the objects, then `delete from quran_mastery.file_list;`. Devices keep what they already downloaded until they are reset.
-- Remove everything this app added: `drop policy quran_mastery_files_read on storage.objects;`, empty and delete the bucket `quran-mastery` in the dashboard, then `drop schema quran_mastery cascade;` and delete the three versions from the migration history. No other app refers to any of it.
+- Remove everything this app added: `drop policy quran_mastery_files_read on storage.objects;`, empty and delete the bucket `quran-mastery` in the dashboard, then `drop schema quran_mastery cascade;` and delete its versions from the migration history (four once the profile migration is applied). No other app refers to any of it.

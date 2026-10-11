@@ -224,7 +224,7 @@ async function fetchPdf(pdf: PrivatePdf, files: FilesTransport, code: string, so
 
 const PROBLEM: Record<CloudProblem, string> = {
   offline: 'Your file storage could not be reached, or a download was cut off. What arrived whole was kept; the rest is fetched the next time the app is opened with a connection.',
-  'not-registered': 'Your file storage does not accept this device’s sync code.',
+  'not-registered': 'Your file storage no longer opens for this device.',
   unavailable: 'Your file storage is busy or not responding. The app will try again the next time it is opened.',
   rejected: 'Your file storage refused the request.',
 };
@@ -305,7 +305,7 @@ export async function fetchPdfOnRequest(sha256: string, sources: SourceInfo[]): 
   const pdf = state.manifest?.pdfs.find((p) => p.sha256 === sha256);
   const files = filesTransport();
   const code = await filesCode();
-  if (!pdf || !files || !code) return { ok: false, message: 'That file is not on offer from your storage right now. Check that sync is on, then try again.' };
+  if (!pdf || !files || !code) return { ok: false, message: 'That file is not on offer from your storage right now. Check that your profile is open on this device, then try again.' };
   if (running) await running;
   try {
     return await fetchPdf(pdf, files, code, sources);

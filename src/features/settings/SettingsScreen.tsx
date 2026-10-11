@@ -14,7 +14,7 @@ import { useStudyData } from '../data';
 import { timeZoneOptions } from '../welcome/WelcomeScreen';
 import { QuranCredit } from '../ayahs/QuranAyahs';
 import { DataPanel } from './DataPanel';
-import { SyncPanel } from './SyncPanel';
+import { ProfilePanel } from './ProfilePanel';
 
 export function SettingsScreen() {
   const { data } = useStudyData();
@@ -235,14 +235,14 @@ export function SettingsScreen() {
             <li>If the connection drops while the app is open, study carries on and saves on this device. Some screens you have not opened yet may not load until it is back.</li>
             <li>On this Mac the app runs at a localhost address.</li>
             <li>An iPhone cannot reach this Mac&rsquo;s localhost. To install on a phone the app must first be served from a secure (https) address you approve; then open it in Safari, tap Share, then Add to Home Screen.</li>
-            <li>Each browser and device has its own separate storage. On a new device, import the course pack (or a backup that includes it) and restore your progress backup.</li>
+            <li>Each browser and device has its own separate storage, and on an iPhone the Home Screen copy and Safari are two of them. Open your profile in each (below) and they show the same progress.</li>
             <li>Installing has not been tested on a physical iPhone from this build.</li>
           </ul>
         </Panel>
 
-        <Panel aria-labelledby="s-sync" id="sync">
-          <h2 id="s-sync" className="mb-1 text-lg font-semibold">Sync between your devices</h2>
-          <SyncPanel />
+        <Panel aria-labelledby="s-profile" id="profile">
+          <h2 id="s-profile" className="mb-1 text-lg font-semibold">Your profile</h2>
+          <ProfilePanel />
         </Panel>
 
         <Panel aria-labelledby="data-heading" id="data">
@@ -253,7 +253,7 @@ export function SettingsScreen() {
         <Panel aria-labelledby="s-about">
           <h2 id="s-about" className="mb-1 text-lg font-semibold">About</h2>
           <p className="text-sm">
-            Quran Class Mastery {APP_VERSION}. No account and no analytics. What you study stays on this device unless you turn on sync above; then your answers and study plans, and nothing else, are copied to your own database. Access is whoever can use this browser on this device.
+            Quran Class Mastery {APP_VERSION}. No account and no analytics. What you study stays on this device unless you open your profile above; then your answers, study plans, settings and notes are kept in your own database, and nowhere else. Access is whoever can use this browser on this device.
           </p>
           {data.quran ? <QuranCredit className="mt-2" /> : null}
           <div className="mt-2 flex flex-wrap gap-2">

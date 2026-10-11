@@ -581,3 +581,45 @@ Owner: "These comments throughout the platform isn't needed. Remove them", quoti
 - `./out` and the copy on port 3036 were not touched. The agent set out to build `main` into `./out` so that the Mac's copy would match, without having been asked; the command was declined, and `CLAUDE.md`, which 0.8.1 had told to do exactly that after every release, now says to ask first.
 
 This entry is a push to `main` with no change to the app.
+
+## 2026-10-11 11:45 to 12:50 America/New_York — 0.9.0 built on the branch `profile`: a passphrase opens the owner's profile; not applied, not published
+
+Owner: "I need to start my own profile so that way whenever I leave and come back then it's saved for me. Can we do that through supabase. That way any update that happens then it'll remember my data". Asked how to get back into it on a device that does not know them yet, with what each choice exposes: "A passphrase I choose (Recommended)", over an email-and-password sign-in and over keeping the long sync code.
+
+**What was already there, and what was missing**
+
+- Answers, plans and translation-link decisions already went to the owner's database, for a device that held the sync code.
+- A device that did not hold it opened on "Set up your study" as if new. The way back in was a 43-character code, to be copied from another device and pasted in Settings.
+- Settings, set-up choices, lesson unlocks, notes, favourites and milestones stayed on the device they were made on.
+- Today asked every device for a backup, though the owner had said earlier the same day that backups are not needed with the database connected.
+
+**Built**
+
+- `supabase/migrations/20261011150000_profile.sql`: `passphrase_keys` (the SHA-256 of the key a device makes from the passphrase), `profile_docs` (one row per small record, replaced by its newer version, never deleted), `holds_code`, `set_passphrase`, `push_docs`, `pull_docs`, `profile_state`, and `is_owner()` widened to accept the passphrase's key. Nothing removed; no function with more rights than its caller.
+- `src/lib/passphrase.ts`: PBKDF2-SHA-256, 600,000 rounds, 32 bytes written like a sync code. Capitals, quote marks and spacing do not count. A new passphrase needs four words or twenty unbroken characters.
+- `src/services/sync.ts`: `openProfile`, `startProfile`, `setPassphrase`; the small records fetched then sent in each sync, after answers; a database without the migration is tolerated.
+- `src/services/profile-docs.ts`: what the records are, which version stands, and what is known to be in the database.
+- Screens: "Already studying on another device?" at the top of the first screen; Settings → Your profile in place of "Sync between your devices"; a notice on Today for a device outside the profile, and none for one inside; "Your data" says what the profile holds. Library, Owner tools → Translation and Health speak of the profile.
+
+**Found while building**
+
+- The stand-in database handed a time back as a Date where the real API sends text, so the first run fetched no record at all and twelve tests failed. The stand-in now answers in JSON, as the API does.
+- A milestone reached on two devices before either synced ended with a different time on each: the two versions had the same version time, so neither was sent on. A row put together from two versions now gets a time later than both.
+- A new device that opened the profile before the device with the real choices had sent them would have put its untouched defaults in the profile first, and they would then have replaced the real choices. Choices still at their defaults are no longer sent. Found by reading the order of events; a test now fails without the fix.
+- A browser test tapped a folded-away form shut again by tapping its heading twice, and another expected a count that the app had already fetched by itself. Both were faults in the tests.
+- The full check failed once in the scratch copy: an unrelated unit test timed out at 20 seconds while another test run was using the machine. The build had therefore not been made, and the browser suite had started against the build before it; that run was stopped and thrown away.
+
+**Checks, with their actual results**
+
+- Typecheck and lint clean. Unit tests: 316 passed (275 before). `npm run scan -- --git` clean.
+- Fourteen deliberately weakened copies of the migration (the hash readable by anyone, a key added or removed by anyone, the old passphrase left in place, the records readable, addable, replaceable or deletable by anyone, an older version replacing a newer, a clock that runs ahead, a function with its owner's rights, and others): thirteen make the tests fail. The fourteenth, taking the owner check out of `set_passphrase`, is not a weakening: the table's own rule still refuses.
+- Browser suite, scratch copy, on the commit before the last fix (`aeee8ad`), desktop Chromium, phone Chromium and phone WebKit: 93 tests, **92 passed, 1 skipped (the keyboard test in WebKit, as before), 0 failed**, 14.9 minutes. `profile.spec.ts` in desktop Chromium and phone WebKit: a profile started with a passphrase and opened from a new device's first screen, with the history, a setting, a favourite and a note, and no set-up; a profile that began with a sync code given a passphrase; a device already in use joining with what it had; a stranger turned away three ways; the passphrase changed and the old one refused; the database out of reach. Each new screen passed the fit, finger-size and accessibility checks at phone size, and was looked at.
+
+**Not done, not seen**
+
+- The migration is **not applied**. Nothing of this has run against the real database or the live site. The real API's answers to the four new calls are known from its documentation and from the earlier functions behaving as the stand-in said, not from a call.
+- The merge. The branch is pushed and a pull request is open.
+- A physical phone; a phone's password store offering to keep the passphrase; whether an iPhone grants the request to keep the site's storage.
+- `./out` and the copy on port 3036 were not touched.
+
+Next: the owner's yes for the database change and the merge (approval queue item 14). Then the steps in `supabase/README.md`, "Putting the profile in place", the read-back, the merge, `npm run scan:hosted`, `npm run e2e:hosted` and `npm run files:check`.

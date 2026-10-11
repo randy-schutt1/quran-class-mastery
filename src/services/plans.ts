@@ -1,4 +1,4 @@
-import type { AnnotationRow, MilestoneRow, PlanRow, ProfileRow, SettingsRow } from '@/domain/types';
+import { PROFILE_SETTINGS, type AnnotationRow, type MilestoneRow, type PlanRow, type ProfileRow, type SettingsRow } from '@/domain/types';
 import { computeStreaks } from '@/domain/streaks';
 import { newId } from '@/lib/random';
 import { isValidTimeZone, studyDateOf } from '@/lib/time';
@@ -64,33 +64,40 @@ export async function savePlan(draft: PlanDraft, now = new Date()): Promise<Plan
   return plan;
 }
 
-export async function saveSettings(patch: Partial<SettingsRow>): Promise<SettingsRow> {
+/** Keep every number within what the app can work with. */
+export function clampSettings(next: SettingsRow): SettingsRow {
+  next.arabicScale = Math.min(1.8, Math.max(0.8, next.arabicScale));
+  next.retentionTarget = Math.min(0.95, Math.max(0.8, Math.round(next.retentionTarget * 100) / 100));
+  next.idleSeconds = Math.min(600, Math.max(15, Math.round(next.idleSeconds)));
+  next.batchSize = Math.min(7, Math.max(3, Math.round(next.batchSize)));
+  next.masteryMinDays = Math.min(10, Math.max(2, Math.round(next.masteryMinDays)));
+  next.masteryMinGapDays = Math.min(60, Math.max(1, Math.round(next.masteryMinGapDays)));
+  next.maxUnconfirmed = Math.min(100, Math.max(5, Math.round(next.maxUnconfirmed)));
+  next.checkPassPct = Math.min(100, Math.max(50, Math.round(next.checkPassPct)));
+  return next;
+}
+
+export async function saveSettings(patch: Partial<SettingsRow>, now = new Date()): Promise<SettingsRow> {
   const db = getDb();
   return db.transaction('rw', db.settings, async () => {
     const cur = await db.settings.get('local');
     if (!cur) throw new Error('Settings are not set up.');
-    const next: SettingsRow = { ...cur, ...patch, id: 'local' };
-    next.arabicScale = Math.min(1.8, Math.max(0.8, next.arabicScale));
-    next.retentionTarget = Math.min(0.95, Math.max(0.8, Math.round(next.retentionTarget * 100) / 100));
-    next.idleSeconds = Math.min(600, Math.max(15, Math.round(next.idleSeconds)));
-    next.batchSize = Math.min(7, Math.max(3, Math.round(next.batchSize)));
-    next.masteryMinDays = Math.min(10, Math.max(2, Math.round(next.masteryMinDays)));
-    next.masteryMinGapDays = Math.min(60, Math.max(1, Math.round(next.masteryMinGapDays)));
-    next.maxUnconfirmed = Math.min(100, Math.max(5, Math.round(next.maxUnconfirmed)));
-    next.checkPassPct = Math.min(100, Math.max(50, Math.round(next.checkPassPct)));
+    const next = clampSettings({ ...cur, ...patch, id: 'local' });
+    // A change to a setting that travels with the profile is a new version of the settings.
+    if (PROFILE_SETTINGS.some((k) => next[k] !== cur[k])) next.updatedAt = now.toISOString();
     await db.settings.put(next);
     return next;
   });
 }
 
-export async function saveProfile(patch: Partial<Pick<ProfileRow, 'timezone' | 'readingComfort' | 'enabledSkills'>>): Promise<ProfileRow> {
+export async function saveProfile(patch: Partial<Pick<ProfileRow, 'timezone' | 'readingComfort' | 'enabledSkills'>>, now = new Date()): Promise<ProfileRow> {
   const db = getDb();
   if (patch.timezone && !isValidTimeZone(patch.timezone)) throw new Error('That timezone is not recognised by this browser.');
   return db.transaction('rw', db.profile, async () => {
     const cur = await db.profile.get('local');
     if (!cur) throw new Error('Profile is not set up.');
     const skills = patch.enabledSkills ? [...new Set(['recall' as const, ...patch.enabledSkills])] : cur.enabledSkills;
-    const next: ProfileRow = { ...cur, ...patch, enabledSkills: skills };
+    const next: ProfileRow = { ...cur, ...patch, enabledSkills: skills, updatedAt: now.toISOString() };
     await db.profile.put(next);
     return next;
   });

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { useLive } from '@/lib/use-live';
+import { docsFingerprint } from '@/services/profile-docs';
 import { syncQuietly } from '@/services/sync';
 import { storedDecisions } from '@/services/translation';
 import { getDb } from '@/storage/db';
@@ -10,15 +11,15 @@ const MIN_GAP_MS = 30_000;
 const AFTER_ANSWER_MS = 5_000;
 
 /**
- * Runs sync in the background when it is turned on: at launch, when the
- * connection or the tab comes back, and shortly after new answers or decisions
- * about translation links are saved.
- * It does nothing, and makes no request, on a device where sync is off.
+ * Runs sync in the background when the profile is open on this device: at
+ * launch, when the connection or the tab comes back, and shortly after new
+ * answers, decisions about translation links, settings or notes are saved.
+ * It does nothing, and makes no request, on a device where it is not open.
  */
 export function useAutoSync(ready: boolean): void {
   const lastRun = useRef(0);
-  // Answers only ever grow in number; a decision can also be changed or taken back, which shows in its time.
-  const answers = useLive(async () => `${await getDb().events.count()}:${(await storedDecisions()).map((d) => d.reviewedAt).sort().pop() ?? ''}`, []).data;
+  // Answers only ever grow in number; a decision, a setting or a note can also be changed, which shows in its time.
+  const answers = useLive(async () => `${await getDb().events.count()}:${(await storedDecisions()).map((d) => d.reviewedAt).sort().pop() ?? ''}:${await docsFingerprint()}`, []).data;
 
   useEffect(() => {
     if (!ready) return;

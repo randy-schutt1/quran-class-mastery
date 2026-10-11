@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { CLOUD_PORT } from './global-setup';
-import { collectErrors, count, phoneProblems, rows, setUp, shot } from './helpers';
+import { collectErrors, count, openProfile, phoneProblems, rows, setUp, shot, startProfile } from './helpers';
 
 // The owner's course PDFs reaching a device from private storage. Two devices
 // are two separate browser contexts. The storage is the stand-in started by
@@ -77,12 +77,12 @@ test.beforeEach(async ({ request }) => {
   expect((await request.post(`${CLOUD}/__test/reset`)).ok()).toBe(true);
 });
 
-test('a device with no sync code is told what brings its course PDFs, asks the storage for nothing, and the screen fits a phone', async ({ browser, baseURL, request }, info) => {
+test('a device that has not opened the profile is told what brings its course PDFs, asks the storage for nothing, and the screen fits a phone', async ({ browser, baseURL, request }, info) => {
   expect((await request.post(`${CLOUD}/__test/files`, { data: stock() })).ok()).toBe(true);
   const phone = await device(browser, baseURL);
   await phone.page.goto('/library/');
   const panel = phone.page.locator('section, div').filter({ has: phone.page.getByRole('heading', { name: 'Your course PDFs' }) }).last();
-  await expect(panel).toContainText('arrive here by themselves once this device has your sync code');
+  await expect(panel).toContainText('arrive here by themselves once your profile is open on this device');
   await expect(panel).toContainText('Nothing else can fetch them');
   await expect(phone.page.getByRole('heading', { name: 'In your library (0)' })).toBeVisible();
   expect(await phoneProblems(phone.page, 'library, sync off')).toEqual([]);
@@ -90,11 +90,11 @@ test('a device with no sync code is told what brings its course PDFs, asks the s
 
   // A source link says the same, and where to go.
   await phone.page.goto('/library/?source=synthetic-source&page=10');
-  await expect(phone.page.getByText('Turn on sync in Settings and it arrives by itself, or add that PDF below.')).toBeVisible();
-  await panel.getByRole('link', { name: 'Turn on sync in Settings' }).click();
-  await expect(phone.page).toHaveURL(/\/settings\/#sync$/);
-  await expect(phone.page.getByRole('heading', { name: 'Sync between your devices' })).toBeVisible();
-  await expect(phone.page.getByText('brings your verse translation and course PDFs from your private storage')).toBeVisible();
+  await expect(phone.page.getByText('Open your profile in Settings and it arrives by itself, or add that PDF below.')).toBeVisible();
+  await panel.getByRole('link', { name: 'Open your profile in Settings' }).click();
+  await expect(phone.page).toHaveURL(/\/settings\/#profile$/);
+  await expect(phone.page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
+  await expect(phone.page.getByText('with your verse translation and course PDFs')).toBeVisible();
 
   expect(phone.asked).toEqual([]);
   expect(await count(phone.page, 'libraryFiles')).toBe(0);
@@ -102,7 +102,7 @@ test('a device with no sync code is told what brings its course PDFs, asks the s
   await phone.context.close();
 });
 
-test('with sync on the course PDFs arrive by themselves, the large one waits to be asked for, a lesson opens the workbook at its page, and a second device gets the same', async ({ browser, browserName, baseURL, request }, info) => {
+test('with the profile open the course PDFs arrive by themselves, the large one waits to be asked for, a lesson opens the workbook at its page, and a second device gets the same', async ({ browser, browserName, baseURL, request }, info) => {
   test.setTimeout(120_000);
   // The WebKit that these tests drive cannot draw a PDF: its page dies on any PDF in a frame, on any site (Safari
   // itself has a PDF viewer). So there the link is followed as far as its address, and the frame is not opened.
@@ -112,11 +112,11 @@ test('with sync on the course PDFs arrive by themselves, the large one waits to 
   const [workbook, second, large] = stocked.list.pdfs;
 
   const mac = await device(browser, baseURL);
-  await mac.page.goto('/settings/#sync');
-  await mac.page.getByRole('button', { name: 'Turn on sync on this device' }).click();
-  await expect(mac.page.getByText('Sync is on. Copy the code below')).toBeVisible();
-  const code = await mac.page.getByLabel('Your sync code').inputValue();
-  await expect(mac.page.getByLabel('Your sync code')).toHaveAccessibleDescription(/and download your course files/);
+  await mac.page.goto('/settings/#profile');
+  await mac.page.getByText('No profile yet? Start one').click();
+  // Before the passphrase is chosen, the owner is told what it guards.
+  await expect(mac.page.getByText(/Anyone who has it can read your study history and download your course files/)).toBeVisible();
+  await startProfile(mac.page);
 
   // The two that arrive by themselves do, each the very file that was stored; the large one does not.
   await expect.poll(() => count(mac.page, 'libraryFiles'), { timeout: 30_000 }).toBe(2);
@@ -171,12 +171,9 @@ test('with sync on the course PDFs arrive by themselves, the large one waits to 
   await mac.page.getByRole('listitem').filter({ hasText: `${second.name} (` }).getByRole('button', { name: 'Download' }).click();
   await expect(mac.page.getByRole('heading', { name: 'In your library (3)' })).toBeVisible();
 
-  // The second device, linked with the code and nothing else.
+  // The second device, with the passphrase and nothing else.
   const phone = await device(browser, baseURL);
-  await phone.page.goto('/settings/#sync');
-  await phone.page.getByLabel('Already have a sync code?').fill(code);
-  await phone.page.getByRole('button', { name: 'Link this device' }).click();
-  await expect(phone.page.getByText(/^This device is linked\./)).toBeVisible();
+  await openProfile(phone.page);
   await expect.poll(() => count(phone.page, 'libraryFiles'), { timeout: 30_000 }).toBe(2);
   expect((await rows<{ name: string; sourceId: string | null }>(phone.page, 'libraryFiles')).find((f) => f.name === workbook.name)?.sourceId).toBe('synthetic-source');
   if (drawsPdfs) {

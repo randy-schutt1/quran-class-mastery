@@ -9,6 +9,7 @@ import { downloadText, exportBackup, inspectBackup, listSnapshots, rebuildProjec
 import { bootApp } from '@/services/bootstrap';
 import { logError } from '@/services/logs';
 import { forgetPrivateFiles } from '@/services/private-files';
+import { syncStatus } from '@/services/sync';
 import { describeStorageError, getDb } from '@/storage/db';
 
 const CONTENT_ACTION: Record<string, string> = {
@@ -33,6 +34,7 @@ export function DataPanel({ tz }: { tz: string }) {
   const [resetText, setResetText] = useState('');
   const [resetCourse, setResetCourse] = useState(false);
   const [resetLibrary, setResetLibrary] = useState(false);
+  const profile = useLive(() => syncStatus(), []).data;
   const meta = useLive(async () => ({ last: (await getDb().meta.get('lastBackupAt'))?.value as string | undefined, events: await getDb().events.count(), snapshots: await listSnapshots() }), []).data;
 
   const guard = async (label: string, fn: () => Promise<void>) => {
@@ -84,10 +86,17 @@ export function DataPanel({ tz }: { tz: string }) {
 
   return (
     <div>
-      <p className="text-sm text-ink-soft">
-        Everything is stored in this browser only. Clearing site data, switching browser or losing the device would lose it, so keep a backup.{' '}
-        {meta ? (meta.last ? `Last backup: ${formatDateShort(studyDateOf(meta.last, tz))}.` : meta.events > 0 ? 'No backup has been made yet.' : '') : ''}
-      </p>
+      {profile?.on ? (
+        <p className="text-sm text-ink-soft">
+          Your answers, study plans, settings and notes are kept in your profile as well as in this browser, so nothing here needs backing up to be safe. A backup file is a copy you hold yourself. It also carries what the profile does not: answers as you typed them, corrections made in Owner tools and, if you choose, the PDFs in your library.{' '}
+          {meta?.last ? `Last backup: ${formatDateShort(studyDateOf(meta.last, tz))}.` : ''}
+        </p>
+      ) : (
+        <p className="text-sm text-ink-soft">
+          Everything is stored in this browser only. Clearing site data, switching browser or losing the device would lose it, so keep a backup{profile?.available ? ', or open your profile above' : ''}.{' '}
+          {meta ? (meta.last ? `Last backup: ${formatDateShort(studyDateOf(meta.last, tz))}.` : meta.events > 0 ? 'No backup has been made yet.' : '') : ''}
+        </p>
+      )}
 
       <h3 className="mt-4 font-semibold">Back up</h3>
       <div className="divide-y divide-line">

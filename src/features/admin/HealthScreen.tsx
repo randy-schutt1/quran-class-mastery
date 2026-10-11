@@ -24,9 +24,9 @@ export function HealthScreen() {
         <dt className="text-ink-soft">Mode</dt>
         <dd>
           {sync?.on
-            ? 'Sync is on for this device: answers and study plans are copied to your own database. No account.'
+            ? 'Your profile is open on this device: answers, study plans, settings and notes are kept in your own database. No account.'
             : sync?.available
-              ? 'Local. Sync is available and off on this device, so nothing is sent. No account.'
+              ? 'Local. Your profile is not open on this device, so nothing is sent. No account.'
               : 'Local. No account, no server-side data, no cloud connection configured.'}
         </dd>
         <dt className="text-ink-soft">Data schema</dt>

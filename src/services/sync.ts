@@ -4,23 +4,30 @@ import type { EventRow, PlanRow } from '@/domain/types';
 import { getDb } from '@/storage/db';
 import { eventSchema, rebuildDays } from './backup';
 import { CloudError, cloudTransport, type CloudProblem, type CloudTransport } from './cloud';
+import { hashOfKey, keyFromPassphrase, passphraseProblem } from '@/lib/passphrase';
 import { audit } from './logs';
+import { applyDocs, forgetDocsSent, markDocsSent, stampUnversioned, unsentDocs, type ProfileDoc } from './profile-docs';
 import { policyOf } from './study';
 import { forgetDecisionsSent, markDecisionsSent, restoreMappingReviews, unsentDecisions, type StoredDecision } from './translation';
 
-// Sync between the owner's devices, without an account.
+// The owner's profile: one study history and one set of choices, on every
+// device that opens it. There is no account.
 //
-// One device makes a long random sync code; the others are given it once. The
-// database accepts only that code (it keeps a hash of it), so the code is the
-// whole of the access control: treat it like a password.
+// A device opens the profile with the owner's passphrase. It makes a key from
+// the passphrase (lib/passphrase.ts) and presents the key; the database keeps
+// only a hash of it. A device can also hold the sync code that came before
+// passphrases, a long random code copied from another device. Either is the
+// whole of the access control: treat both like a password.
 //
-// What travels: review events, plan versions, and the owner's decisions about
-// links into the verse translation. Events are the source of truth, so each
-// device rebuilds its schedules and day totals from the merged history, exactly
-// as a merged backup restore does. For a link, the newest decision stands on
-// every device. What stays on each device: typed answers, notes and
-// favourites, settings, sessions in progress, and files added to the library
-// by hand.
+// What travels: review events, plan versions, the owner's decisions about
+// links into the verse translation, and the small records that are the
+// owner's own (services/profile-docs.ts): settings, the choices made at
+// set-up, lessons opened ahead, notes and favourites, milestones. Events are
+// the source of truth, so each device rebuilds its schedules and day totals
+// from the merged history, exactly as a merged backup restore does. For a
+// link, a setting or a note, the newest version stands on every device. What
+// stays on each device: typed answers, a session in progress, corrections made
+// in Owner tools, and files added to the library by hand.
 //
 // The same code also lets a device download the owner's own files from private
 // storage (services/private-files.ts). That is a separate step, so that a slow
@@ -37,6 +44,11 @@ const KEY = {
   linkedAt: 'sync.linkedAt',
   rebuildNeeded: 'sync.rebuildNeeded',
   decisionsCursor: 'sync.decisionsCursor',
+  docsCursor: 'sync.docsCursor',
+  /** What the database last said about this device's key and the passphrase. */
+  profile: 'sync.profile',
+  /** How this device came in: 'passphrase', or 'code' for a sync code pasted into it. */
+  via: 'sync.via',
 } as const;
 
 const PUSH_BATCH = 200;
@@ -52,6 +64,14 @@ export interface SyncStatus {
   pending: number;
   /** Decisions about translation links made on this device that the database has not confirmed yet. */
   pendingDecisions: number;
+  /** Settings, notes and the other small records changed on this device that the database has not confirmed yet. */
+  pendingDocs: number;
+  /** Whether a passphrase opens the profile. Null until the database has said, or when it is older than passphrases. */
+  passphrase: boolean | null;
+  /** Whether this device holds the sync code itself, as opposed to the key made from the passphrase. Null until the database has said. */
+  holdsCode: boolean | null;
+  /** How this device opened the profile: with the passphrase, or with a sync code pasted into it. Null when it has not. */
+  via: 'passphrase' | 'code' | null;
   lastOkAt: string | null;
   lastError: { at: string; problem: CloudProblem; message: string } | null;
   linkedAt: string | null;
@@ -67,7 +87,12 @@ export interface SyncResult {
   /** Decisions about translation links sent and received. */
   decisionsPushed: number;
   decisionsPulled: number;
+  /** Settings, notes and the other small records sent, and how many changed here. */
+  docsPushed: number;
+  docsPulled: number;
 }
+
+const NOTHING_DONE: SyncResult = { ran: false, pushed: 0, pulled: 0, pending: 0, pullDeferred: false, decisionsPushed: 0, decisionsPulled: 0, docsPushed: 0, docsPulled: 0 };
 
 /** The database is already linked to a different sync code. */
 export class SyncCodeRefusedError extends Error {
@@ -77,12 +102,31 @@ export class SyncCodeRefusedError extends Error {
   }
 }
 
+/** No profile opens with the passphrase that was typed. */
+export class PassphraseRefusedError extends Error {
+  constructor() {
+    super('No profile opens with that passphrase.');
+    this.name = 'PassphraseRefusedError';
+  }
+}
+
+/** The passphrase offered for a new profile, or as a new passphrase, is too easy to guess. */
+export class WeakPassphraseError extends Error {
+  constructor(problem: string) {
+    super(problem);
+    this.name = 'WeakPassphraseError';
+  }
+}
+
 export class SyncUnavailableError extends Error {
   constructor() {
     super('Sync is not set up in this copy of the app.');
     this.name = 'SyncUnavailableError';
   }
 }
+
+/** The database has no such function yet: it is older than this copy of the app. */
+const noSuchFunction = (err: unknown) => err instanceof CloudError && err.code === 'PGRST202';
 
 export function looksLikeSyncCode(text: string): boolean {
   return CODE_SHAPE.test(text.trim());
@@ -108,12 +152,17 @@ async function pendingEventIds(): Promise<string[]> {
 }
 
 export async function syncStatus(): Promise<SyncStatus> {
-  const [code, lastOkAt, lastError, linkedAt] = await Promise.all([meta<string>(KEY.code), meta<string>(KEY.lastOkAt), meta<SyncStatus['lastError']>(KEY.lastError), meta<string>(KEY.linkedAt)]);
+  const [code, lastOkAt, lastError, linkedAt, profile, via] = await Promise.all([meta<string>(KEY.code), meta<string>(KEY.lastOkAt), meta<SyncStatus['lastError']>(KEY.lastError), meta<string>(KEY.linkedAt), meta<ProfileState>(KEY.profile), meta<string>(KEY.via)]);
   return {
     available: cloudTransport() !== null,
     on: !!code,
     pending: code ? (await pendingEventIds()).length : 0,
     pendingDecisions: code ? (await unsentDecisions()).length : 0,
+    pendingDocs: code ? (await unsentDocs()).length : 0,
+    passphrase: code && profile ? profile.passphrase : null,
+    holdsCode: code && profile ? profile.holdsCode : null,
+    // A device linked before passphrases existed recorded nothing, and came in by a code.
+    via: code ? (via === 'passphrase' ? 'passphrase' : 'code') : null,
     lastOkAt: lastOkAt ?? null,
     lastError: lastError ?? null,
     linkedAt: linkedAt ?? null,
@@ -133,25 +182,101 @@ export async function linkDevice(codeText: string, now = new Date()): Promise<Sy
   if (!looksLikeSyncCode(code)) throw new Error('That does not look like a sync code. Copy the whole code from your other device.');
   const accepted = await transport('claim', {}, code);
   if (accepted !== true) throw new SyncCodeRefusedError();
-  const db = getDb();
-  await db.transaction('rw', db.meta, db.syncedEvents, async () => {
-    await db.syncedEvents.clear();
-    await forgetDecisionsSent();
-    await db.meta.bulkDelete([KEY.cursor, KEY.decisionsCursor, KEY.lastOkAt, KEY.lastError]);
-    await db.meta.bulkPut([
-      { key: KEY.code, value: code },
-      { key: KEY.linkedAt, value: now.toISOString() },
-    ]);
-  });
+  await holdKey(code, now, 'code');
   await audit('sync.link', 'device', 'ok');
   return syncNow(now);
 }
 
-/** First device: make a code and register it. Returns the code to give to other devices. */
+/** Keep a key the database has accepted, and start from the beginning of what it holds. */
+async function holdKey(code: string, now: Date, via: 'passphrase' | 'code'): Promise<void> {
+  const db = getDb();
+  await db.transaction('rw', db.meta, db.syncedEvents, async () => {
+    await db.syncedEvents.clear();
+    await forgetDecisionsSent();
+    await forgetDocsSent();
+    await db.meta.bulkDelete([KEY.cursor, KEY.decisionsCursor, KEY.docsCursor, KEY.profile, KEY.lastOkAt, KEY.lastError]);
+    await db.meta.bulkPut([
+      { key: KEY.code, value: code },
+      { key: KEY.linkedAt, value: now.toISOString() },
+      { key: KEY.via, value: via },
+    ]);
+  });
+  // Ask the browser not to clear this site's storage when the device runs short of space. It may say no.
+  if (typeof navigator !== 'undefined') void navigator.storage?.persist?.().catch(() => false);
+}
+
+/** First device, without a passphrase: make a code and register it. Returns the code to give to other devices. */
 export async function turnOnSync(now = new Date()): Promise<string> {
   const code = newSyncCode();
   await linkDevice(code, now);
   return code;
+}
+
+/**
+ * Open the owner's profile on this device with the passphrase. What is on
+ * this device is merged into the profile, never replaced by it: answers and
+ * plans are added together, and for a setting or a note the newest stands.
+ */
+export async function openProfile(passphrase: string, now = new Date()): Promise<SyncResult> {
+  const transport = cloudTransport();
+  if (!transport) throw new SyncUnavailableError();
+  const key = await keyFromPassphrase(passphrase);
+  const seen = (await transport('summary', {}, key)) as { owner?: boolean } | null;
+  if (seen?.owner !== true) throw new PassphraseRefusedError();
+  await holdKey(key, now, 'passphrase');
+  await audit('profile.open', 'device', 'ok');
+  return syncNow(now);
+}
+
+/**
+ * Start the profile, on the first device: the passphrase becomes the way in.
+ * Refused when a profile already exists, which is then opened instead.
+ */
+export async function startProfile(passphrase: string, now = new Date()): Promise<SyncResult> {
+  const transport = cloudTransport();
+  if (!transport) throw new SyncUnavailableError();
+  const problem = passphraseProblem(passphrase);
+  if (problem) throw new WeakPassphraseError(problem);
+  const key = await keyFromPassphrase(passphrase);
+  const accepted = await transport('claim', {}, key);
+  if (accepted !== true) throw new SyncCodeRefusedError();
+  try {
+    await transport('set_passphrase', { new_hash: await hashOfKey(key) }, key);
+  } catch (err) {
+    if (!noSuchFunction(err)) throw err;
+  }
+  await holdKey(key, now, 'passphrase');
+  await audit('profile.start', 'device', 'ok');
+  return syncNow(now);
+}
+
+/**
+ * Set the passphrase, or change it, from a device that has the profile open.
+ * The old passphrase stops opening the profile at once. A device that came in
+ * by the old one carries on with the new key; a device that holds the sync
+ * code is not affected.
+ */
+export async function setPassphrase(passphrase: string): Promise<void> {
+  const transport = cloudTransport();
+  const code = await meta<string>(KEY.code);
+  if (!transport || !code) throw new SyncUnavailableError();
+  const problem = passphraseProblem(passphrase);
+  if (problem) throw new WeakPassphraseError(problem);
+  const key = await keyFromPassphrase(passphrase);
+  await transport('set_passphrase', { new_hash: await hashOfKey(key) }, code);
+  const db = getDb();
+  const still = (await transport('profile_state', {}, code)) as (Partial<ProfileState> & { owner?: boolean }) | null;
+  if (still?.owner === true) {
+    await db.meta.put({ key: KEY.profile, value: { passphrase: true, holdsCode: still.holdsCode === true } satisfies ProfileState });
+  } else {
+    // This device came in by the passphrase that has just been replaced.
+    await db.meta.bulkPut([
+      { key: KEY.code, value: key },
+      { key: KEY.profile, value: { passphrase: true, holdsCode: false } satisfies ProfileState },
+      { key: KEY.via, value: 'passphrase' },
+    ]);
+  }
+  await audit('profile.passphrase', 'device', 'ok');
 }
 
 /** Stop syncing on this device. Nothing is deleted here or in the cloud copy. */
@@ -161,6 +286,7 @@ export async function turnOffSync(): Promise<void> {
     await db.meta.bulkDelete(Object.values(KEY));
     await db.syncedEvents.clear();
     await forgetDecisionsSent();
+    await forgetDocsSent();
   });
   await audit('sync.unlink', 'device', 'ok');
 }
@@ -279,9 +405,6 @@ const decisionSchema = z.union([
   }),
 ]);
 
-/** The database has no place for decisions yet: it is older than this copy of the app. */
-const noSuchFunction = (err: unknown) => err instanceof CloudError && err.code === 'PGRST202';
-
 /**
  * Send the decisions about translation links made here, and fetch the ones made
  * elsewhere. Every decision is kept by the database; for one link, each device
@@ -322,6 +445,57 @@ async function syncDecisions(transport: CloudTransport, code: string, pull: bool
   return { pushed, pulled };
 }
 
+interface ProfileState {
+  passphrase: boolean;
+  holdsCode: boolean;
+}
+
+/**
+ * Fetch the records changed elsewhere, then send the ones changed here. In
+ * that order, so that a device opening the profile takes what the profile
+ * holds before it offers its own. Each record is kept once by the database,
+ * as its newest version.
+ */
+async function syncDocs(transport: CloudTransport, code: string): Promise<{ pushed: number; pulled: number }> {
+  const db = getDb();
+  let pushed = 0;
+  let pulled = 0;
+  try {
+    let cursor = Number((await meta<number>(KEY.docsCursor)) ?? 0);
+    for (;;) {
+      const rows = await transport('pull_docs', { after_seq: cursor, max_rows: PULL_BATCH }, code);
+      if (!Array.isArray(rows)) throw new CloudError('rejected', 'The database sent records in a form this app does not understand.');
+      if (rows.length === 0) break;
+      const page = rows as { seq: number | string; id: unknown; updated_at: unknown; body: unknown }[];
+      const theirs: ProfileDoc[] = [];
+      for (const r of page) {
+        const when = typeof r.updated_at === 'string' ? Date.parse(r.updated_at) : NaN;
+        if (typeof r.id !== 'string' || !Number.isFinite(when) || !r.body || typeof r.body !== 'object' || Array.isArray(r.body)) continue;
+        theirs.push({ id: r.id, updatedAt: new Date(when).toISOString(), body: r.body as Record<string, unknown> });
+      }
+      pulled += await applyDocs(theirs);
+      cursor = Math.max(cursor, ...page.map((r) => Number(r.seq)));
+      await db.meta.put({ key: KEY.docsCursor, value: cursor });
+      if (page.length < PULL_BATCH) break;
+    }
+    await stampUnversioned();
+    const mine = await unsentDocs();
+    for (let i = 0; i < mine.length; i += PUSH_BATCH) {
+      const batch = mine.slice(i, i + PUSH_BATCH);
+      await transport('push_docs', { docs: batch }, code);
+      // Confirmed: the database answered. Whichever version it kept, this one need not be sent again.
+      await markDocsSent(batch);
+      pushed += batch.length;
+    }
+    const state = (await transport('profile_state', {}, code)) as Partial<ProfileState> | null;
+    await db.meta.put({ key: KEY.profile, value: { passphrase: state?.passphrase === true, holdsCode: state?.holdsCode === true } satisfies ProfileState });
+  } catch (err) {
+    // A database older than profiles: answers still sync, and the Profile panel says the rest is not there yet.
+    if (!noSuchFunction(err)) throw err;
+  }
+  return { pushed, pulled };
+}
+
 /** Recompute schedules and day totals from the merged history, as a merged backup restore does. */
 async function rebuildIfNeeded(): Promise<void> {
   const db = getDb();
@@ -340,7 +514,7 @@ async function run(now: Date): Promise<SyncResult> {
   const db = getDb();
   const transport = cloudTransport();
   const code = await meta<string>(KEY.code);
-  if (!transport || !code) return { ran: false, pushed: 0, pulled: 0, pending: 0, pullDeferred: false, decisionsPushed: 0, decisionsPulled: 0 };
+  if (!transport || !code) return NOTHING_DONE;
   try {
     const pushed = await pushEvents(transport, code);
     // Schedules are not rebuilt under a session that is in progress here: the
@@ -350,13 +524,16 @@ async function run(now: Date): Promise<SyncResult> {
     const pulled = pullDeferred ? 0 : await pullEvents(transport, code);
     if (!pullDeferred) await rebuildIfNeeded();
     const decisions = await syncDecisions(transport, code, !pullDeferred);
+    // Settings are not changed under a session in progress either; they wait with the rest.
+    const docs = pullDeferred ? { pushed: 0, pulled: 0 } : await syncDocs(transport, code);
     await db.transaction('rw', db.meta, async () => {
       await db.meta.put({ key: KEY.lastOkAt, value: now.toISOString() });
       await db.meta.delete(KEY.lastError);
     });
     if (pushed > 0 || pulled > 0) await audit('sync.run', 'events', 'ok', `${pushed} sent, ${pulled} received`);
     if (decisions.pushed > 0 || decisions.pulled > 0) await audit('sync.run', 'link decisions', 'ok', `${decisions.pushed} sent, ${decisions.pulled} received`);
-    return { ran: true, pushed, pulled, pending: (await pendingEventIds()).length, pullDeferred, decisionsPushed: decisions.pushed, decisionsPulled: decisions.pulled };
+    if (docs.pushed > 0 || docs.pulled > 0) await audit('sync.run', 'settings and notes', 'ok', `${docs.pushed} sent, ${docs.pulled} changed here`);
+    return { ran: true, pushed, pulled, pending: (await pendingEventIds()).length, pullDeferred, decisionsPushed: decisions.pushed, decisionsPulled: decisions.pulled, docsPushed: docs.pushed, docsPulled: docs.pulled };
   } catch (err) {
     const problem: CloudProblem = err instanceof CloudError ? err.problem : 'rejected';
     await db.meta.put({ key: KEY.lastError, value: { at: now.toISOString(), problem, message: String((err as Error)?.message ?? err).slice(0, 200) } });

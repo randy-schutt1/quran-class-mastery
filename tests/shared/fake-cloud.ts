@@ -174,11 +174,13 @@ export async function createFakeCloud(): Promise<FakeCloud> {
       const values = info.args.map((a) => (a.type === 'jsonb' || a.type === 'json' ? JSON.stringify(args[a.name]) : args[a.name]));
       const list = info.args.map((a, i) => `${a.name} => $${i + 1}::${a.type}`).join(', ');
       try {
-        return await withRole(syncKey, async (tx) => {
+        const result = await withRole(syncKey, async (tx) => {
           if (info.returnsRows) return (await tx.query(`select * from ${SCHEMA}.${fn}(${list})`, values)).rows;
           const { rows } = await tx.query<{ v: unknown }>(`select ${SCHEMA}.${fn}(${list}) as v`, values);
           return info.returnsSet ? rows.map((r) => r.v) : rows[0].v;
         });
+        // The API answers in JSON: a time arrives as text, never as a Date.
+        return JSON.parse(JSON.stringify(result ?? null)) as unknown;
       } catch (error) {
         return rethrow(error);
       }
