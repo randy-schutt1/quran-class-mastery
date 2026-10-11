@@ -2,7 +2,7 @@
 
 Last updated: 2026-10-11 (America/New_York).
 
-**Phase:** 0.9.0 is on `main` and published at https://quran-class-mastery.vercel.app since 2026-10-11: a profile the owner opens with a passphrase, carrying settings, notes and favourites as well as answers. Its database change is applied (`supabase/README.md`). **Status:** the live site answers as 0.9.0; its files and the browser tests against it were checked, and the real database was read back after the change (log.md, 2026-10-11). **No passphrase is set yet:** that is the owner's first step. The copy on http://localhost:3036 was brought up to 0.9.0 the same day at the owner's yes.
+**Phase:** 0.10.0 is on `main` and published at https://quran-class-mastery.vercel.app since 2026-10-11: a lesson introduced before lessons were worked in steps can be worked in steps, by "Work this lesson in steps" on the lesson's page. No database change. **Status:** the live site answers as 0.10.0; its files and the browser tests against it were checked (log.md, 2026-10-11). The owner's own lesson laid out in steps has not been seen (known issue V10). The copy on http://localhost:3036 is still 0.9.0; bringing it up needs the owner's yes.
 
 ## Milestones
 
@@ -19,6 +19,7 @@ Last updated: 2026-10-11 (America/New_York).
 | M8 The rest of the plan (0.7.1) | Published 2026-10-11 | CHANGELOG 0.7.1, checks in `log.md` |
 | M9 The owner's files on every device (0.8.0) | Published 2026-10-11 | CHANGELOG 0.8.0, `supabase/README.md`, checks in `log.md` |
 | M10 The owner's profile, opened with a passphrase (0.9.0) | Published 2026-10-11 | CHANGELOG 0.9.0, `supabase/README.md`, checks in `log.md` |
+| M11 A lesson introduced earlier, worked in steps (0.10.0) | Published 2026-10-11 | CHANGELOG 0.10.0, checks in `log.md` |
 
 ## Completed
 

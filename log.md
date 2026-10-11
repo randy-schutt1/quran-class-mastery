@@ -678,3 +678,20 @@ The owner: "I started before the massive update. Why didn't the update backfill 
 - A physical phone.
 
 Next: the owner's yes for the merge.
+
+## 2026-10-11 15:40 to 16:25 America/New_York — 0.10.0 merged and published; live checks pass
+
+The owner, shown the pull request: "Merge and publish".
+
+- The version was set to 0.10.0 on the branch. On that commit, in the scratch copy: `npm run check` passed (typecheck, lint, unit tests, build, scan), and the new browser test passed again in the three configurations. The whole browser suite was not run again after the version change; it had passed on the commit before it (95 passed, 1 skipped, 0 failed). In the scratch copy 2 unit tests are skipped because the copy leaves out the private files; in the repository all 324 run and pass.
+- [Pull request 10](https://github.com/randy-schutt1/quran-class-mastery/pull/10) was squash-merged as `6c971d2`. The host's preview check showed as passed; whether that was the last commit's preview or the one before it was not told apart.
+- Production answered as 0.10.0 (build `mv47mcwy`) within a few minutes.
+- `npm run scan:hosted`: clean. `npm run e2e:hosted`, three configurations: **55 passed, 8 skipped, 0 failed**, 11.6 minutes; the 8 are the same as before, and the 3 more passed are the new test, against the live site.
+- No database change, no upload.
+
+**Not done, not seen**
+
+- The copy on port 3036 is still 0.9.0; `./out` was not touched. Updating it needs the owner's yes for this version.
+- The owner's own lesson laid out in steps, on the owner's devices (known issue V10). A physical phone.
+
+Next, for the owner: open the first lesson on the Path and choose "Work this lesson in steps" under the placement check.
