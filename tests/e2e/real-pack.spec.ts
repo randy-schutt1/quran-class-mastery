@@ -101,7 +101,7 @@ test('real course: built in on first launch with true counts; study, path, words
   await page.goto('/path/');
   await expect(page.getByRole('heading', { level: 2 }).filter({ hasText: /^Part I+$/ })).toHaveCount(3);
   await expect(page.getByText('Reading in the workbook, not a word list.')).toHaveCount(1);
-  await expect(page.getByRole('link', { name: /Read it in the Library \(PDF page 63, printed page 51\)/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Read it in the Library' })).toHaveAttribute('href', /\/library\/\?source=workbook&page=63$/);
   await shot(page, 'real', '05-path');
 
   // Words: all 467 listed; Arabic search works without vowel marks.
@@ -169,7 +169,7 @@ test('real course: built in on first launch with true counts; study, path, words
   expect(errors).toEqual([]);
 });
 
-test('real course: reference PDFs are in the Library without being added by hand, and source links from words and lessons open them', async ({ page, context, request }) => {
+test('real course: reference PDFs are in the Library without being added by hand, and a lesson and the reading section of the Path open them', async ({ page, context, request }) => {
   // On the Mac that has them they come from the local launcher. Anywhere else, and so against the live site, they
   // come from the owner's private storage, read here with a code that can read the owner's files and nothing else.
   const hosted = !!process.env.E2E_BASE_URL;
@@ -196,17 +196,20 @@ test('real course: reference PDFs are in the Library without being added by hand
   await expect(scan.getByRole('button', { name: hosted ? 'Download' : 'Add' })).toBeVisible();
   if (hosted) await expect(scan).toContainText('Fetched only when you ask');
 
-  // A word's source link opens the workbook at its PDF page.
-  const first = (await rows<{ id: string; courseOrder: number; sourceRef: { pdfPage: number } }>(page, 'vocab')).sort((a, b) => a.courseOrder - b.courseOrder)[0];
+  // A lesson opens the workbook at its first page. Nothing on a word's own page or on a card cites a page any more.
+  const first = (await rows<{ id: string; lessonId: string; courseOrder: number; sourceRef: { pdfPage: number } }>(page, 'vocab')).sort((a, b) => a.courseOrder - b.courseOrder)[0];
   await page.goto(`/word/?id=${first.id}`);
-  await page.getByRole('link', { name: new RegExp(`PDF page ${first.sourceRef.pdfPage}`) }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByText(/PDF page/)).toHaveCount(0);
+  await page.goto(`/lesson/?id=${first.lessonId}`);
+  await page.getByRole('link', { name: 'Open this lesson in the workbook' }).click();
   await expect(page).toHaveURL(/\/library\/\?source=workbook&page=19/);
   await expect(page.getByRole('region', { name: 'Viewing how-to-understand-85-of-quran-bookmarks.pdf' })).toBeVisible();
   await expect(page.locator('iframe')).toHaveAttribute('src', /^blob:.*#page=19$/);
 
-  // A lesson's source link opens it too, at the lesson's page.
+  // The Path's reading section opens it too, at that section's page.
   await page.goto('/path/');
-  await page.getByRole('link', { name: /Read it in the Library \(PDF page 63, printed page 51\)/ }).click();
+  await page.getByRole('link', { name: 'Read it in the Library' }).click();
   await expect(page).toHaveURL(/\/library\/\?source=workbook&page=63/);
   await expect(page.locator('iframe')).toHaveAttribute('src', /^blob:.*#page=63$/);
 });

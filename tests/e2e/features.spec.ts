@@ -123,7 +123,8 @@ test('study plan: minutes 5/10/15/20/30/custom, days, class date and assignment;
   await expect(page.getByRole('heading', { name: 'Class assignment' })).toBeVisible();
   await page.getByRole('button', { name: /Start today/ }).click();
   await expect(page.getByText('New word.')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Synthetic lesson 3' })).toBeVisible();
+  // The first new word is one of the assigned lesson's six, whose meanings are numbered 12 to 17.
+  await expect(page.getByText(/^meaning 1[2-7]$/)).toBeVisible();
   await page.goto('/path/');
   await expect(page.getByText(/Opens when .Synthetic lesson 1. is ready/)).toBeVisible();
 });

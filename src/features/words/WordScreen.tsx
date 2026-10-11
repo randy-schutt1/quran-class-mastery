@@ -20,7 +20,6 @@ import { policyOf } from '@/services/study';
 import { describeStorageError, getDb } from '@/storage/db';
 import { QuranWordAyahs } from '../ayahs/QuranAyahs';
 import { useStudyData, type StudyData } from '../data';
-import { sourceLine } from '../session/tasks';
 
 const SKILL_LABEL: Record<Skill, string> = { recall: 'Arabic to meaning', produce: 'Meaning to Arabic', context: 'In an ayah' };
 const TASK_LABEL: Record<string, string> = { teach: 'Read as a new word', flashcard: 'Flashcard', typed: 'Typed', recognition: 'Multiple choice', production: 'Meaning to Arabic', context: 'In an ayah' };
@@ -101,8 +100,7 @@ function WordDetail({ v, data }: { v: VocabRow; data: StudyData }) {
           <WordArabic text={v.arabic} size="prompt" className="block" />
         </div>
         {data.settings.showTransliteration && note?.transliteration ? <p className="mt-2 text-center text-sm italic text-ink-soft">Your transliteration: {note.transliteration}</p> : null}
-        <div className="mt-3">{sourceLine(data, v)}</div>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
+        <div className="mt-3 flex flex-wrap items-center gap-2">
           <StatusBadge status={v.status} />
           <span className="text-sm text-ink-soft">
             {v.evidence.some((e) => e.checkedBy === 'owner') ? 'You have reviewed this entry.' : v.evidence.length > 0 ? `${v.evidence.length} automated or agent ${v.evidence.length === 1 ? 'check' : 'checks'} on record; not reviewed by you.` : 'No checks on record. The pack’s own “verified” flag is an inherited claim.'}

@@ -58,13 +58,9 @@ function Lesson() {
         title={lesson.title}
         lead={
           page ? (
-            <>
-              Source:{' '}
-              <Link className="underline underline-offset-2" href={`/library/?source=${encodeURIComponent(lesson.sourceRef.sourceId)}&page=${page}`}>
-                PDF {lesson.sourceRef.pdfPages.length > 1 ? `pages ${lesson.sourceRef.pdfPages.join(', ')}` : `page ${page}`}
-                {lesson.sourceRef.printedPages.length ? ` (printed ${lesson.sourceRef.printedPages.join(', ')})` : ''}
-              </Link>
-            </>
+            <Link className="inline-flex min-h-11 items-center font-semibold text-emerald-strong underline underline-offset-2" href={`/library/?source=${encodeURIComponent(lesson.sourceRef.sourceId)}&page=${page}`}>
+              Open this lesson in the workbook
+            </Link>
           ) : undefined
         }
       />
