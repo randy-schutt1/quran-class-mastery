@@ -517,3 +517,31 @@ Asked, with what each step changes, the owner answered "Yes, all of it" (the mig
 
 `vercel.json` no longer tells the host not to build this branch. Next: merge pull request 7, then `npm run scan:hosted` and `npm run e2e:hosted` against the live site.
 
+## 2026-10-11 10:56 to 11:10 America/New_York — 0.8.0 merged and published; live checks pass
+
+The read-back having passed, and the owner having said "Yes, merge if the check passes":
+
+- The host built a preview of the branch head (`9e89fb5`) and reported success.
+- [Pull request 7](https://github.com/randy-schutt1/quran-class-mastery/pull/7) was squash-merged as `b35d646`. The tree of `main` is the tree of the branch.
+- Production answered as 0.8.0 (build `mv3y6a2s`) about a minute and a half after the merge.
+
+Checked on the live site:
+
+- `health.json` reports 0.8.0. `course/manifest.json`: 467 words, 35 lessons, 232 examples, no translation built in, and `translationPinned` naming version 1.1.2 by its SHA-256. `course/translation-en.json` and `course/translation-candidates.json` answer 404. The page's header says `frame-ancestors 'self'`.
+- `npm run scan:hosted`: 145 files; the course, the links file and the Qur'an text byte for byte the tracked files; neither the translation nor its proposals on the host; the build accepts the translation recorded in `quran/sources.json`; clean.
+- `npm run e2e:hosted` (now including `own-files`), desktop Chromium, phone Chromium and phone WebKit: **52 passed, 8 skipped, 0 failed**, 8.2 minutes, in one run.
+  - **The translation test ran and passed in all three** (it was skipped against the live site until now). The test's browser, with the files-only code and sync off, fetched the translation and its proposals from the real private storage; Owner tools → Translation showed the proposals; four were confirmed and one marked as a different wording; the Path then gave the recall in the ayah and the "notice the wording" card, both checked at phone size.
+  - **The reference-PDF test ran and passed** (desktop Chromium, where it runs; also skipped against the live site until now): the workbook and the two word lists arrived in the Library from the real storage with nothing added by hand, the workbook with the size and SHA-256 the course records; the scanned mushaf was listed with Download; a word's source link and a lesson's source link each opened the workbook at its page.
+  - The notice shown with sync off passed in all three, and that browser asked nothing of any address but the app's own.
+  - The 8 skipped: the two-device test in `own-files` three times (it needs the stand-in database, since two real devices would need the real sync code); the newer-build test three times (it publishes builds); offline and backup with the real course once (written for the local build); the keyboard test in WebKit once.
+- On the live database, through the public API: with no code, with a code never registered, and with the files-only code, `push_decisions` is refused (42501) and `pull_decisions`, `pull_events` and `summary` show nothing. Afterwards the database holds 0 decisions, 30 answers and 1 plan: nothing was added.
+
+**Not seen, and why**
+
+- **The sync code itself fetching the files, and a decision travelling between two real devices, on the live service.** Both need the owner's sync code, which no test holds on purpose. Both are covered against the real migration on the in-process database and, for two devices, in the browser through the stand-in with the real translation. They are first seen when the owner opens 0.8.0 on a linked device and confirms a link.
+- A physical phone; what Safari does with a stored PDF (known issue L58); a person studying in it.
+
+Not touched: `./out` and the copy on port 3036.
+
+**State.** Both parts of the task are built, on `main`, and published as 0.8.0. Left for the owner, none of it build work: opening the app on each device (a new one needs the sync code pasted once); confirming translation links (approval queue item 11); a look at the Library on the iPhone. This entry is a push to `main` with no change to the app.
+

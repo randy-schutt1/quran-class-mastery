@@ -2,7 +2,7 @@
 
 Last updated: 2026-10-11 (America/New_York).
 
-**Phase:** 0.8.0 (the owner's translation and course PDFs on every device, from private storage) is built on branch `files/private-reach` and checked on this Mac. It is **not published and nothing in the cloud is changed**: the migration is not applied and nothing is uploaded. 0.7.1 is what is on `main` and live at https://quran-class-mastery.vercel.app. **Status:** waiting for the owner's yes to the database change and the upload, and then to the merge (approval queue item 13). The copy on http://localhost:3036 is still the 0.5.0 build in `./out` and was not touched.
+**Phase:** 0.8.0 is on `main` and published at https://quran-class-mastery.vercel.app since 2026-10-11: the owner's verse translation and course PDFs reach any device that has the sync code, from a private storage bucket, and decisions about translation links travel with sync. The migration is applied and the files are uploaded (`supabase/README.md`). **Status:** the live site answers as 0.8.0 with the course built in and no verse translation, PDF or word-by-word gloss on the host; its files and the browser tests against it were checked (log.md, 2026-10-11). The copy on http://localhost:3036 is still the 0.5.0 build in `./out` and was not touched.
 
 ## Milestones
 
@@ -17,7 +17,7 @@ Last updated: 2026-10-11 (America/New_York).
 | M6 Handoff and activation packet | Done | [morning-report.md](morning-report.md), [approval-queue.md](approval-queue.md) |
 | M7 The Path in steps (0.7.0) | Published 2026-10-11 | [path-audit-and-spec.md](path-audit-and-spec.md), CHANGELOG 0.7.0, checks in `log.md` |
 | M8 The rest of the plan (0.7.1) | Published 2026-10-11 | CHANGELOG 0.7.1, checks in `log.md` |
-| M9 The owner's files on every device (0.8.0) | Built on a branch; not applied, not uploaded, not published | CHANGELOG 0.8.0, `supabase/README.md`, checks in `log.md` |
+| M9 The owner's files on every device (0.8.0) | Published 2026-10-11 | CHANGELOG 0.8.0, `supabase/README.md`, checks in `log.md` |
 
 ## Completed
 
@@ -25,9 +25,8 @@ All P0 (FR01–FR14) and P1 (FR15–FR21) requirements, traced in [requirements-
 
 ## Open
 
-- **0.8.0 waits for the owner**, in this order: the migration and the files-only test code (one database change); the upload (9 objects, 186.6 MB, into a new private bucket); the merge, which publishes. After the upload `npm run files:check` must pass; after the merge, `npm run scan:hosted` and `npm run e2e:hosted` with the translation and reference-PDF tests running, not skipped.
-- Then, on each device: Settings → Sync. The Mac's copy of the live site and the phone each need the sync code once; one code is already registered.
-- Confirming translation links (approval queue item 11): possible on any device once 0.8.0 is live. 0 confirmed.
+- **Owner, on each device:** open the app and look at Settings → Sync. A device that already has the sync code fetches the translation and the PDFs by itself; a new device needs the code pasted once. Until a device holding the sync code has done so, the sync code opening the files on the real service has not been seen (known issue L59); the files-only code has.
+- Confirming translation links (approval queue item 11): possible on any device that has the code. 0 confirmed. Two-language exercises and the "notice the wording" card appear for a word once it has confirmed links.
 - What Safari on the iPhone does with a stored PDF in the Library is not known (known issue L58). Needs the phone.
 - 0.7.x and 0.8.0 have not run on a physical phone or across real days (known issues V7, V8).
 - The ten choices the plan left open, taken as recommended (approval queue item 9).
@@ -41,7 +40,13 @@ None for local use.
 
 ## Next action
 
-Owner: say yes or no to approval queue item 13 (the database change and the upload), and then whether to merge. `supabase/README.md`, "Putting the private files in place", has each step and what it changes.
+Owner:
+
+1. On the phone, or at https://quran-class-mastery.vercel.app on the Mac: 0.8.0 is what opens now. In Settings → Sync, a device that has your code shows "On this device: the verse translation and 3 course PDFs" within a minute or so; on a new device, paste the code first.
+2. Owner tools → Translation: confirm links, lesson by lesson (approval queue item 11). Two per word are enough.
+3. On the iPhone, open a word's source-page link and say what the Library shows (known issue L58).
+
+Sync does not carry: notes, favourites, settings, and PDFs you add to the Library yourself.
 
 ## Resume notes for an agent
 

@@ -2,9 +2,9 @@
 
 ## 0.8.0 — 2026-10-11 — your translation and your PDFs on every device
 
-Not published yet. It needs three things from you first, in this order: the database change, the upload, and the merge (approval queue item 13).
+Published on 2026-10-11, on your "Yes, all of it" (the database change, the files-only test code, the upload) and "Yes, merge if the check passes". The hosted copy carries no verse translation, no PDF and nothing of the word-by-word gloss; they are in your private storage.
 
-**What changes for you, once it is live**
+**What changes for you**
 
 - **Paste your sync code on a device and your files arrive.** The English verse translation comes in a few seconds; the workbook and the two word lists come into the Library in about a minute. Nothing to add by hand. Source-page links on words and lessons then open the workbook at the page.
 - **Owner tools → Translation works on any of your devices.** It shows the proposed links and lets you confirm them. What you confirm, reject or take back on one device is there on the others the next time they sync.

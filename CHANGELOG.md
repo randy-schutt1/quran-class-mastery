@@ -2,7 +2,7 @@
 
 ## 0.8.0 — 2026-10-11
 
-The owner's own files on every device. The verse translation and the course PDFs were on the Mac only; they now reach any device that has the sync code, from private storage, and stay out of Git and out of the hosted app. Nothing in the cloud is changed until the owner says so: the migration is not applied and nothing is uploaded yet.
+The owner's own files on every device. The verse translation and the course PDFs were on the Mac only; they now reach any device that has the sync code, from private storage, and stay out of Git and out of the hosted app. Published 2026-10-11: the migration is applied and the files are uploaded, each at the owner's yes (`supabase/README.md` has the state and the checks).
 
 - **Private storage, opened by the sync code.** A new migration adds a private bucket and one rule that lets a caller read its files when they present the sync code, the same header that guards the study history. The app asks the database what is there, downloads what the device lacks, checks every file against its SHA-256, and keeps the translation in the browser's database and the PDFs in the Library. Nothing is asked of the storage on a device with no code.
 - **The verse translation is no longer built in anywhere that is published.** Every build names the one version it accepts, by checksum; a device uses the text from storage only if it is that file. `QCM_BUNDLE_TRANSLATION=1` still builds it into a copy for the Mac, and is refused on a host. `npm run scan:hosted` now fails if a published copy has the translation or its proposals.
