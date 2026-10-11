@@ -2,7 +2,7 @@ import { expect, test } from './fixtures';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { syntheticToken } from '../shared/synthetic-pack';
-import { collectErrors, count, finishSession, flipCard, importPack, packFile, readNewWords, rows, setUp, shot } from './helpers';
+import { collectErrors, count, finishSession, flashLesson, flipCard, importPack, meetAndRecall, nextStage, openFlashcards, packFile, rows, setUp, shot } from './helpers';
 
 const stripMarks = (s: string) => s.replace(/[ً-ْ]/g, '');
 
@@ -124,7 +124,7 @@ test('study plan: minutes 5/10/15/20/30/custom, days, class date and assignment;
   await expect(page.getByText('New word.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Synthetic lesson 3' })).toBeVisible();
   await page.goto('/path/');
-  await expect(page.getByText(/Opens when .Synthetic lesson 1. is covered/)).toBeVisible();
+  await expect(page.getByText(/Opens when .Synthetic lesson 1. is ready/)).toBeVisible();
 });
 
 test('path and lesson: coverage is separate from retention, and a class jump grants no mastery', async ({ page }, info) => {
@@ -136,15 +136,23 @@ test('path and lesson: coverage is separate from retention, and a class jump gra
   await expect(page.getByText(/This lesson comes after/)).toBeVisible();
   await page.getByRole('button', { name: 'Open it now for class' }).click();
   await expect(page.getByText('Opened ahead of order for class.')).toBeVisible();
-  await page.getByRole('button', { name: /Learn the next 5 words/ }).click();
+  // The lesson is worked in steps. The first stage of its first step is open; later stages and the second step are not.
+  const steps = page.getByRole('region', { name: 'Steps' });
+  await expect(steps.getByText('Step 1 of 2')).toBeVisible();
+  await expect(steps.getByText('Working on this')).toBeVisible();
+  await expect(steps.getByText('Opens after the step before')).toBeVisible();
+  await expect(steps.getByRole('button', { name: /^Start/ })).toHaveCount(1);
+  await shot(page, info.project.name, '13b-lesson-steps');
+  await steps.getByRole('button', { name: /^Start/ }).click();
   await finishSession(page);
+  await nextStage(page);
   await page.goto('/path/');
   await expect(page.getByText('Opened for class')).toBeVisible();
-  // Lesson 1 is untouched: nothing was marked as covered or learned for it.
+  // Lesson 1 is untouched: nothing was marked as ready or learned for it.
   const l1 = page.getByRole('link', { name: /^Synthetic lesson 1/ });
-  await expect(l1).toContainText('0 of 6 introduced, 0 recalled after a gap, 0 at the retention milestone');
+  await expect(l1).toContainText('0 of 2 steps ready. 0 of 6 introduced, 0 recalled after a gap, 0 at the retention milestone');
   const l3 = page.getByRole('link', { name: /^Synthetic lesson 3/ });
-  await expect(l3).toContainText('5 of 6 introduced, 0 recalled after a gap, 0 at the retention milestone');
+  await expect(l3).toContainText('0 of 2 steps ready. 3 of 6 introduced, 0 recalled after a gap, 0 at the retention milestone');
   await expect(page.getByText('Available after 10 words of this part are introduced')).toHaveCount(2);
 });
 
@@ -255,8 +263,7 @@ test('context practice uses only checked examples and never alters ayah text', a
 
 test('two tabs cannot clobber a session or count an answer twice', async ({ page, context }) => {
   await setUp(page);
-  await page.getByRole('button', { name: /Start today/ }).click();
-  await readNewWords(page);
+  await openFlashcards(page);
   const second = await context.newPage();
   await second.goto('/session/');
   await expect(second.getByRole('heading', { name: 'This session is open in another tab' })).toBeVisible();
@@ -290,17 +297,13 @@ test('settings persist and take visible effect', async ({ page }, info) => {
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   expect(bg).toBe('rgb(18, 23, 22)');
   // Hints are really gone from the session.
-  await page.goto('/');
-  await page.getByRole('button', { name: /Start today/ }).click();
-  await readNewWords(page);
-  await expect(flipCard(page)).toBeVisible();
+  await openFlashcards(page);
   await expect(page.getByText('Give me a hint')).toHaveCount(0);
 });
 
 test('backup, reset and restore bring back exactly the same records; bad files change nothing', async ({ page }, info) => {
   await setUp(page);
-  await page.getByRole('button', { name: /Start today/ }).click();
-  await finishSession(page, (n) => (n % 3 === 0 ? 'Missed it' : 'Good'));
+  await meetAndRecall(page, (n) => (n % 3 === 0 ? 'Missed it' : 'Good'));
   const snapshot = async () => ({
     events: (await rows<{ id: string }>(page, 'events')).sort((a, b) => a.id.localeCompare(b.id)),
     schedules: (await rows<{ cardId: string }>(page, 'schedules')).sort((a, b) => a.cardId.localeCompare(b.cardId)),
@@ -466,12 +469,10 @@ test('weekly report prints real counts and exports safe CSV', async ({ page }, i
   await page.getByLabel('Note', { exact: true }).fill('=HYPERLINK("http://x","y")');
   await page.getByRole('button', { name: 'Save notes' }).click();
   await expect(page.getByText('Notes saved')).toBeVisible();
-  await page.goto('/');
-  await page.getByRole('button', { name: /Start today/ }).click();
-  await finishSession(page);
+  await meetAndRecall(page);
   await page.goto('/report/');
   await expect(page.getByRole('heading', { name: /week of/ })).toBeVisible();
-  await expect(page.getByText(/6 new words introduced\./)).toBeVisible();
+  await expect(page.getByText(/3 new words introduced\./)).toBeVisible();
   await expect(page.getByRole('row', { name: /Arabic to meaning No attempts Not tested yet/ })).toBeVisible();
   await shot(page, info.project.name, '22-weekly-report');
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Word status (CSV)' }).click()]);
@@ -511,8 +512,8 @@ test('health page reports the build and a real storage check; direct routes relo
 
 test('a failed save is reported as not saved, and retrying saves exactly once', async ({ page }) => {
   await setUp(page);
-  await page.getByRole('button', { name: /Start today/ }).click();
-  const taught = await readNewWords(page);
+  await openFlashcards(page);
+  const taught = 0;
   // Make this browser refuse writes to the attempt log, as it would when storage is full.
   await page.evaluate(() => {
     const w = window as unknown as { __failWrites: boolean };
@@ -618,7 +619,8 @@ test('multiple choice is recorded apart from recall; pause hides the card; weak 
   await page.getByText('5', { exact: true }).click();
   await expect(page.getByText(/Your plan stays at 10 minutes/)).toBeVisible();
   // Today already has attempts (the multiple choice), so the button offers another session.
-  await page.getByRole('button', { name: 'Start another session' }).click();
+  await expect(page.getByRole('button', { name: 'Start another session' })).toBeVisible();
+  await openFlashcards(page);
   await finishSession(page, () => 'Missed it');
   await expect(page.getByRole('heading', { name: 'Missed in this session' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Repair the words you missed' })).toBeVisible();
@@ -646,9 +648,7 @@ test('words in ayahs grow with what has been learned', async ({ page }, info) =>
   await expect(page.getByText(/No ayah is open yet\. .* 10 are waiting\./)).toBeVisible();
 
   // Learn lesson 1 (six words): its ayahs open, each showing only the words learned so far.
-  await page.goto('/');
-  await page.getByRole('button', { name: /Start today/ }).click();
-  await finishSession(page);
+  await flashLesson(page, 'Part 1: Synthetic lesson 1');
   await page.goto('/ayahs/');
   const stat = (label: string) => page.locator('div').filter({ has: page.getByText(label, { exact: true }) }).last().locator('p').first();
   await expect(stat('Ayahs open')).toHaveText('4');
@@ -666,13 +666,12 @@ test('words in ayahs grow with what has been learned', async ({ page }, info) =>
   await expect(shared.getByText('meaning 1', { exact: true })).toBeVisible();
   await shot(page, info.project.name, '23-ayahs-first');
 
-  // Learn the next words (lesson 2 has opened): more ayahs, and the shared one lights up fully.
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Start another session' }).click();
-  await finishSession(page);
+  // Lesson 2 has opened. Meet and recall the three words of its first step on the Path: more ayahs, and the shared one lights up fully.
+  await meetAndRecall(page);
+  expect((await rows<{ unitId?: string | null }>(page, 'events')).some((e) => e.unitId === 'syn-l02#1')).toBe(true);
   await page.goto('/ayahs/');
-  await expect(stat('Ayahs open')).toHaveText('5');
-  await expect(stat('Words you can spot')).toHaveText('6');
+  await expect(stat('Ayahs open')).toHaveText('6');
+  await expect(stat('Words you can spot')).toHaveText('7');
   const grown = page.getByRole('listitem').filter({ hasText: 'Qur\u2019an 2:2' });
   await expect(grown).toContainText('You know 2 of 2 course words here');
   await expect(grown.getByRole('button')).toHaveCount(2);
@@ -681,7 +680,7 @@ test('words in ayahs grow with what has been learned', async ({ page }, info) =>
 
   // Practice from here draws only on words already learned.
   await page.getByRole('button', { name: 'Practise words in these ayahs' }).click();
-  await expect(page.getByText(/^Card 1 of 6/)).toBeVisible();
+  await expect(page.getByText(/^Card 1 of 7/)).toBeVisible();
   const started = new Set((await rows<{ vocabId: string }>(page, 'schedules')).map((s) => s.vocabId));
   const session = (await rows<{ status: string; items: { vocabId: string; taskType: string }[] }>(page, 'sessions')).find((x) => x.status === 'active')!;
   expect(session.items.every((i) => i.taskType === 'context' && started.has(i.vocabId))).toBe(true);

@@ -429,22 +429,28 @@ describe('the Path, read from the answers', () => {
 });
 
 describe('comparing written Arabic', () => {
-  const ha = 'هَٰذَا'; // with a small alef after the first letter
+  // Invented letter sequences, built from code points. No course word appears here.
+  const cp = (...points: number[]) => String.fromCodePoint(...points);
+  const BA = 0x628, TA = 0x62a, KAF = 0x643, ALEF = 0x627, LAM = 0x644, MEEM = 0x645;
+  const FATHA = 0x64e, KASRA = 0x650, SUKUN = 0x652, SMALL_SUKUN = 0x6e1, SMALL_ALEF = 0x670;
+  // ba, a small alef after it, ta, alef: the small alef may be written out as a full one.
+  const word = cp(BA, FATHA, SMALL_ALEF, TA, FATHA, ALEF);
+
   it('needs the letters and never the marks', () => {
-    expect(compareWritten(ha, ha)).toBe('exact');
-    expect(compareWritten('هذا', ha)).toBe('letters');
+    expect(compareWritten(word, word)).toBe('exact');
+    expect(compareWritten(cp(BA, TA, ALEF), word)).toBe('letters');
     // The small alef written out as a full one is the same word.
-    expect(compareWritten('هاذا', ha)).toBe('letters');
-    expect(compareWritten('هذ', ha)).toBe('near');
-    expect(compareWritten('كتب', ha)).toBe('wrong');
-    expect(compareWritten('   ', ha)).toBe('wrong');
+    expect(compareWritten(cp(BA, ALEF, TA, ALEF), word)).toBe('letters');
+    expect(compareWritten(cp(BA, TA), word)).toBe('near');
+    expect(compareWritten(cp(KAF, LAM, MEEM), word)).toBe('wrong');
+    expect(compareWritten('   ', word)).toBe('wrong');
   });
 
   it('treats the two ways of writing a mark as one, and a different vowel as a different spelling of the same letters', () => {
-    const a = 'تِلۡكَ';
-    const b = 'تِلْكَ';
+    const a = cp(BA, KASRA, TA, SMALL_SUKUN, KAF, FATHA);
+    const b = cp(BA, KASRA, TA, SUKUN, KAF, FATHA);
     expect(compareWritten(b, a)).toBe('exact');
-    expect(compareWritten('تَلْكَ', a)).toBe('letters');
+    expect(compareWritten(cp(BA, FATHA, TA, SUKUN, KAF, FATHA), a)).toBe('letters');
     expect(sameLetters(a, b)).toBe(true);
   });
 });

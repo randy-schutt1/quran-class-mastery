@@ -33,8 +33,8 @@ export interface StageInput {
   now: Date;
   tz: string;
   seed: string;
-  /** A two-language exercise for a word, where a reviewed mapping exists. */
-  bilingual?: (vocab: VocabRow, seed: string) => SessionItem | null;
+  /** A two-language exercise for a word, where a mapping a person confirmed exists. */
+  bilingual?: (vocab: VocabRow, seed: string, kind: 'meaning' | 'wording' | 'arabic') => SessionItem | null;
 }
 
 export interface StageSession {
@@ -89,7 +89,9 @@ export function buildStage(input: StageInput): StageSession {
   const inAyah = (v: VocabRow, tags: Partial<SessionItem>, both: boolean): SessionItem[] => {
     const out: SessionItem[] = [];
     const ayahs = make.ayahsFor(v);
-    const two = input.bilingual?.(v, `${seed}:bi:${v.id}`);
+    // With a confirmed mapping: in the step's own stage, the meaning of the word where it stands; in the mix, the Arabic for the English.
+    const two = input.bilingual?.(v, `${seed}:bi:${v.id}`, both ? 'meaning' : 'arabic');
+    if (two && !both) return [{ ...two, ...tags }];
     if (ayahs[0]) out.push(make.spot(v, ayahs[0], 'step', tags));
     if (both) {
       if (two) out.push({ ...two, ...tags });

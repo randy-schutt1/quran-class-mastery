@@ -23,6 +23,22 @@
       "ayahs": 6236,
       "words": 77429,
       "segments": 130030
+    },
+    {
+      "path": "quran/translation/en-saheeh.json",
+      "what": "English verse translation, one row per ayah as surah, ayah, text, footnotes; kept exactly as delivered",
+      "source": "QuranEnc.com, translation key english_saheeh, titled \"English Translation - Noor International Center\" by the source; the text widely known as Saheeh International",
+      "url": "https://quranenc.com/en/browse/english_saheeh",
+      "api": "https://quranenc.com/api/v1/translation/sura/english_saheeh/{surah}",
+      "licence": "QuranEnc terms: may be downloaded and republished unchanged; name the publisher and QuranEnc.com; state the version number; keep the transcript information; report notes to the source; keep up to date. The publisher’s own permission for this use is not confirmed (quran/README.md).",
+      "tracked": false,
+      "version": "1.1.2",
+      "lastUpdate": "2025-06-24",
+      "retrieved": "2026-10-11",
+      "bytes": 1122587,
+      "sha256": "f67127220000a4b9643f773f43745c4eb4b6a8db86fdd9f213cfec3b4f744e37",
+      "ayahs": 6236,
+      "surahs": 114
     }
   ]
 }

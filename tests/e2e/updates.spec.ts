@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { bringToFront, count, finishSession, flipCard, keptInBrowser, readNewWords, setUp, shot } from './helpers';
+import { bringToFront, count, finishSession, keptInBrowser, readNewWords, setUp, shot } from './helpers';
 
 // Nothing of the app is kept in the browser: every opening loads it from the
 // server, and a copy that stays open moves to a newer build by itself.
@@ -33,9 +33,7 @@ test('nothing of the app is kept in the browser, and an open copy carries on whe
   // Study with no connection, start to finish.
   await page.getByRole('button', { name: /Start today/ }).click();
   const taught = await readNewWords(page);
-  await flipCard(page).click();
-  await page.getByRole('button', { name: 'Good', exact: true }).click();
-  await expect.poll(() => count(page, 'events')).toBe(taught + 1);
+  await expect.poll(() => count(page, 'events')).toBe(taught);
   await finishSession(page);
   const events = await count(page, 'events');
   expect(events).toBeGreaterThan(taught + 1);
@@ -67,9 +65,7 @@ test('a newer build reaches an open copy when it comes to the front, once, and n
     // A new build is published while a session is on screen.
     await page.getByRole('button', { name: /Start today/ }).click();
     const taught = await readNewWords(page);
-    await flipCard(page).click();
-    await page.getByRole('button', { name: 'Good', exact: true }).click();
-    await expect.poll(() => count(page, 'events')).toBe(taught + 1);
+    await expect.poll(() => count(page, 'events')).toBe(taught);
     const position = await page.getByText(/^Card \d+ of \d+/).textContent();
     publish('a-newer-build');
     await bringToFront(page);

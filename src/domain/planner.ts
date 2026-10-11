@@ -113,6 +113,8 @@ export interface DailyPlanInput {
    * cards. `held` says why the Path is not adding anything, when it is not.
    */
   path?: { items: SessionItem[]; held: string | null; /** Words a step went forward without. They open the session until they hold. */ carried?: string[] };
+  /** A two-language exercise for a word, where a mapping a person confirmed exists. */
+  bilingual?: (vocab: VocabRow, seed: string, kind: 'meaning' | 'wording' | 'arabic') => SessionItem | null;
 }
 
 export interface DailyPlan {
@@ -375,11 +377,20 @@ export function buildDailyPlan(input: DailyPlanInput): DailyPlan {
       // Held words are also met in an ayah, or asked for from the meaning, alongside the recall that keeps their schedule.
       const ayah = make.ayahsFor(v)[0];
       const turn = (row?.fsrs.reps ?? 0) % 3;
-      const extra = turn === 0 && enabled.has('produce') ? make.chooseArabic(v, 'bank-arabic', 5, it.reason, { stage: 'review' }) : ayah ? make.spot(v, ayah, it.reason, { stage: 'review' }) : turn === 1 ? make.chooseArabic(v, 'bank-arabic', 5, it.reason, { stage: 'review' }) : null;
+      const two = input.bilingual?.(v, `${seed}:bi:${v.id}`, turn === 2 ? 'arabic' : 'wording');
+      const extra = two
+        ? { ...two, reason: it.reason, stage: 'review' as const }
+        : turn === 0 && enabled.has('produce')
+          ? make.chooseArabic(v, 'bank-arabic', 5, it.reason, { stage: 'review' })
+          : ayah
+            ? make.spot(v, ayah, it.reason, { stage: 'review' })
+            : turn === 1
+              ? make.chooseArabic(v, 'bank-arabic', 5, it.reason, { stage: 'review' })
+              : null;
       if (!extra) continue;
       spent += DEFAULT_SECONDS.support;
       // Once a word is at its milestone the ayah comes first and the bare prompt after it.
-      if (stage === 'maintaining' && extra.format === 'spot-form') before.push(extra);
+      if (stage === 'maintaining' && (extra.format === 'spot-form' || extra.format === 'cloze-en')) before.push(extra);
       else after.push(extra);
     }
     before = shuffled(before, `${seed}:before`);

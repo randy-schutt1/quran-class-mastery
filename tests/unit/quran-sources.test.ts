@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -9,13 +9,15 @@ import { describe, expect, it } from 'vitest';
 
 const ROOT = process.cwd();
 const record = JSON.parse(readFileSync(join(ROOT, 'quran', 'sources.json'), 'utf8')) as {
-  files: { path: string; bytes: number; sha256: string; ayahs: number; surahs?: number; words?: number; segments?: number }[];
+  files: { path: string; bytes: number; sha256: string; ayahs: number; surahs?: number; words?: number; segments?: number; tracked?: boolean }[];
 };
 const [text, grammar] = record.files;
 
 describe('quran reference files', () => {
   it('are byte-for-byte what was downloaded', () => {
     for (const file of record.files) {
+      // The verse translation is recorded here but kept out of Git; it is checked wherever it has been fetched.
+      if (file.tracked === false && !existsSync(join(ROOT, file.path))) continue;
       const data = readFileSync(join(ROOT, file.path));
       expect(data.byteLength, file.path).toBe(file.bytes);
       expect(createHash('sha256').update(data).digest('hex'), file.path).toBe(file.sha256);
@@ -43,5 +45,27 @@ describe('quran reference files', () => {
     expect(words.size).toBe(grammar.words);
     const ayahs = new Set(rows.map((r) => r[0].split(':').slice(0, 2).join(':')));
     expect(ayahs.size).toBe(grammar.ayahs);
+  });
+
+  it('the verse translation, where it has been fetched, has one row for every ayah of the text, in the same order', () => {
+    const entry = record.files.find((f) => f.path === 'quran/translation/en-saheeh.json');
+    if (!entry || !existsSync(join(ROOT, entry.path))) return;
+    const file = JSON.parse(readFileSync(join(ROOT, entry.path), 'utf8')) as { format: string; ayahs: [number, number, string, string][] };
+    expect(file.format).toBe('qcm-translation');
+    expect(file.ayahs).toHaveLength(text.ayahs);
+    const order = readFileSync(join(ROOT, text.path), 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split('|').slice(0, 2).join(':'));
+    expect(file.ayahs.map((a) => `${a[0]}:${a[1]}`)).toEqual(order);
+    expect(file.ayahs.every((a) => typeof a[2] === 'string' && a[2].length > 0 && typeof a[3] === 'string')).toBe(true);
+    // Square brackets always close. (A few verses nest one inside another.) The app relies on that to keep the translators' added words and the footnote marks apart from the text.
+    const balanced = (t: string) => {
+      let depth = 0;
+      for (const ch of t) {
+        if (ch === '[') depth += 1;
+        if (ch === ']') depth -= 1;
+        if (depth < 0) return false;
+      }
+      return depth === 0;
+    };
+    expect(file.ayahs.every((a) => balanced(a[2]))).toBe(true);
   });
 });

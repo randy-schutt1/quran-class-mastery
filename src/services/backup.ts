@@ -1,9 +1,11 @@
+import type { MappingReview } from '@/domain/alignment';
 import { z } from 'zod';
 import { rebuildSchedules } from '@/domain/scheduler';
 import { isPlannedDay, planForDate } from '@/domain/streaks';
 import type { AnnotationRow, ContentHistoryRow, DayRow, EventRow, ExampleRow, LessonRow, LibraryFileRow, MilestoneRow, PackRow, PlanRow, ProfileRow, ScheduleRow, SessionRow, SettingsRow, VocabRow } from '@/domain/types';
 import { sha256Hex } from '@/lib/hash';
 import { getDb, SCHEMA_VERSION, type AppDb } from '@/storage/db';
+import { mappingReviews, restoreMappingReviews } from './translation';
 import { audit } from './logs';
 import { policyOf } from './study';
 
@@ -29,6 +31,8 @@ export interface BackupData {
   milestones: MilestoneRow[];
   content?: { packs: PackRow[]; lessons: LessonRow[]; vocab: VocabRow[]; examples: ExampleRow[]; contentHistory: ContentHistoryRow[] };
   library?: { file: LibraryFileRow; base64: string }[];
+  /** The owner's decisions about links into the verse translation. */
+  mappingReviews?: MappingReview[];
 }
 
 export interface BackupEnvelope {
@@ -77,6 +81,9 @@ async function collect(db: AppDb, opts: BackupOptions): Promise<{ data: BackupDa
     db.packs.toArray(),
   ]);
   const data: BackupData = { profile, settings, plans, days, events, schedules, sessions, annotations, milestones };
+  // Decisions about links into the translation are the owner's own work and live only on the device.
+  const reviews = await mappingReviews();
+  if (reviews.length > 0) data.mappingReviews = reviews;
   if (opts.content) {
     const [lessons, vocab, examples, contentHistory] = await Promise.all([db.lessons.toArray(), db.vocab.toArray(), db.examples.toArray(), db.contentHistory.toArray()]);
     data.content = { packs, lessons, vocab, examples, contentHistory };
@@ -158,6 +165,7 @@ const envelopeSchema = z.object({
     sessions: z.array(z.object({ id: z.string().min(1), status: z.string() })),
     annotations: z.array(z.object({ vocabId: z.string().min(1) })),
     milestones: z.array(z.object({ id: z.string().min(1) })),
+    mappingReviews: z.array(z.object({ id: z.string().min(1), vocabId: z.string(), exampleId: z.string(), status: z.string(), reviewedAt: z.string() })).optional(),
     content: z.object({ packs: z.array(z.object({ id: z.string() })), lessons: z.array(z.object({ id: z.string() })), vocab: z.array(z.object({ id: z.string(), arabic: z.string() })), examples: z.array(z.object({ id: z.string() })), contentHistory: z.array(z.unknown()) }).optional(),
     library: z.array(z.object({ file: z.object({ id: z.string(), name: z.string() }), base64: z.string() })).optional(),
   }),
@@ -384,6 +392,7 @@ export async function restoreBackup(inspection: BackupInspection, mode: RestoreM
         await db.days.bulkPut(rebuildDays(allEvents, allPlans, [...dayMap.values()]));
       }
       await db.meta.put({ key: 'lastRestoreAt', value: now.toISOString() });
+      if (d.mappingReviews?.length) await restoreMappingReviews(d.mappingReviews);
       // If this device syncs, make the next sync read the whole cloud copy
       // again, so events the restore removed here come back instead of being
       // silently missing.

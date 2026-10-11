@@ -259,6 +259,38 @@ export async function nextStage(page: Page, grade: (n: number, card: CurrentCard
   return finishSession(page, grade);
 }
 
+/** Flashcards on screen straight away: a flashcard practice session over words not yet started. */
+export async function openFlashcards(page: Page): Promise<void> {
+  await page.goto('/practice/');
+  await page.getByRole('group', { name: 'How' }).getByText('Flashcards', { exact: true }).click();
+  await page.getByRole('switch', { name: 'Include words I have not started' }).click();
+  await page.getByRole('button', { name: 'Start practice' }).click();
+  await expect(flipCard(page)).toBeVisible();
+}
+
+/** Introduce every word of one lesson the old way, by flashcard, so that it is on a schedule. */
+export async function flashLesson(page: Page, lessonTitle: string): Promise<void> {
+  await page.goto('/practice/');
+  await page.getByRole('group', { name: 'How' }).getByText('Flashcards', { exact: true }).click();
+  await page.getByLabel('On what').selectOption({ label: lessonTitle });
+  await page.getByRole('switch', { name: 'Include words I have not started' }).click();
+  await page.getByRole('button', { name: 'Start practice' }).click();
+  await finishSession(page);
+}
+
+/**
+ * Today's session (meeting the words of the next step), then the Recall
+ * stage. After it the step's words are on a schedule. Returns how many cards
+ * were answered in the two sessions, not counting reading cards.
+ */
+export async function meetAndRecall(page: Page, grade: (n: number, card: CurrentCard) => Grade = () => 'Good'): Promise<number> {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Start today|Start another session/ }).click();
+  await expect(page).toHaveURL(/\/session\/$/);
+  const met = await finishSession(page);
+  return met + (await nextStage(page, grade));
+}
+
 /**
  * Take the first step of the first lesson from nothing to ready: today's
  * session (meeting the words), then each stage in turn, then the check.

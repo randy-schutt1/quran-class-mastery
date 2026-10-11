@@ -7,14 +7,29 @@ import type { SessionItem, SessionRow } from '@/domain/types';
 import { buildPath, STAGE_INFO, type PathState, type StepState } from '@/domain/path';
 import { PATH } from '@/domain/path-config';
 import { buildLessonCheck, buildPartCheck, buildStage, buildWeekly, type StageKind, type StageSession } from '@/domain/stages';
-import type { EventRow, LessonRow } from '@/domain/types';
+import { bilingualCard, type BilingualKind } from '@/domain/bilingual';
+import type { EventRow, LessonRow, VocabRow } from '@/domain/types';
 import { tabId } from '@/lib/use-live';
 import { studyDateOf } from '@/lib/time';
 import { refreshMilestones } from '@/services/plans';
 import { startSession, type NewSession } from '@/services/study';
 import { introducedToday, type StudyData } from './data';
 
-export const courseOf = (data: StudyData): CourseData => ({ lessons: data.lessons, vocab: data.vocab, examples: data.examples, quran: data.quran });
+export const courseOf = (data: StudyData): CourseData => ({
+  lessons: data.lessons,
+  vocab: data.vocab,
+  examples: data.examples,
+  quran: data.quran,
+  reviewedLinks: new Set([...data.mappings.values()].flat().map((m) => `${m.exampleId}|${m.vocabId}`)),
+});
+
+/** Two-language exercises, when this copy carries the translation and some mappings are confirmed. */
+export function bilingualOf(data: StudyData): ((vocab: VocabRow, seed: string, kind: BilingualKind) => SessionItem | null) | undefined {
+  const translation = data.translation;
+  if (!translation || data.mappings.size === 0) return undefined;
+  const course = courseOf(data);
+  return (vocab, seed, kind) => bilingualCard({ course, translation, mappings: data.mappings }, vocab, seed, kind);
+}
 
 /** Where the learner is on the Path, read from the answers given so far. */
 export function pathOf(data: StudyData, events: EventRow[], now: Date): PathState {
@@ -45,7 +60,7 @@ export function stageOf(data: StudyData, path: PathState, events: EventRow[], un
   const at = steps.findIndex((s) => s.unitId === unitId);
   const recentWords = steps.slice(Math.max(0, at - PATH.recentSteps), at).flatMap((s) => s.words);
   const known = new Set<string>([...data.recallByVocab.keys(), ...events.filter((e) => e.taskType === 'teach').map((e) => e.vocabId)]);
-  return buildStage({ course: courseOf(data), step: found.step, stage, schedules: data.schedules, unitEvents: events.filter((e) => e.unitId === unitId), recentWords, known, carried: path.carried, settings: data.settings, now, tz: data.profile.timezone, seed });
+  return buildStage({ course: courseOf(data), step: found.step, stage, schedules: data.schedules, unitEvents: events.filter((e) => e.unitId === unitId), recentWords, known, carried: path.carried, settings: data.settings, now, tz: data.profile.timezone, seed, bilingual: bilingualOf(data) });
 }
 
 /** The check across a lesson, once every step of it is ready and a day has passed. */
@@ -105,6 +120,7 @@ export function dailyPlanFor(data: StudyData, now: Date, observedSeconds: number
   }
   return buildDailyPlan({
     path: stage,
+    bilingual: bilingualOf(data),
     now,
     seed: `${today}:${data.schedules.length}:${salt}`,
     course: courseOf(data),

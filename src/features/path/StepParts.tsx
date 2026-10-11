@@ -52,13 +52,14 @@ export function stepSummary(step: StepState): string {
  * The button that goes on with the Path, with the reason when it cannot.
  * `events` are the answers the Path was read from.
  */
-export function ContinuePath({ data, path, events, s, compact = false, bare = false }: { data: StudyData; path: PathState; events: EventRow[]; s: ReturnType<typeof useStart>; compact?: boolean; bare?: boolean }) {
-  const cur = path.current;
+export function ContinuePath({ data, path, events, s, compact = false, bare = false, target }: { data: StudyData; path: PathState; events: EventRow[]; s: ReturnType<typeof useStart>; compact?: boolean; bare?: boolean; /** Go on with this step rather than the one the Path would pick. */ target?: PathState['current'] }) {
+  const cur = target ?? path.current;
   if (!cur) return compact ? null : <p className="text-sm text-ink-soft">Every step of every open lesson is ready. Reviews keep the words in play.</p>;
   const action = stageAction(cur.step, cur.stage);
   const lessonPath = path.lessons.get(cur.lesson.id);
   const stepCount = lessonPath?.steps.filter((x) => x.kind === 'step').length ?? 1;
-  if (path.hold) {
+  // A hold is about opening a new step. A step already begun, or one chosen on purpose, goes on.
+  if (path.hold && !target && !cur.step.started) {
     return (
       <Notice tone="info" title="The next step is waiting">
         {path.hold.text}

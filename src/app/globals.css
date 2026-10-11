@@ -251,6 +251,18 @@ dialog::backdrop {
   vertical-align: baseline;
 }
 
+/* The place of hidden words in a verse of the translation. */
+.verse-gap {
+  display: inline-block;
+  width: 5.5em;
+  height: 1.05em;
+  margin: 0 0.15em;
+  border-bottom: 3px solid var(--gold);
+  border-radius: 2px;
+  background: var(--gold-wash);
+  vertical-align: text-bottom;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.001ms !important;

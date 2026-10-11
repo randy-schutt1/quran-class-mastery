@@ -1,15 +1,14 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { finishSession, flipCard, readNewWords, setUp, shot } from './helpers';
+import { flipCard, meetAndRecall, openFlashcards, setUp, shot } from './helpers';
 
 const ROUTES = ['/', '/ayahs/', '/path/', '/lesson/?id=syn-l01', '/practice/', '/words/', '/word/?id=syn-syn-l01-001', '/progress/', '/report/', '/plan/', '/library/', '/settings/', '/admin/'];
 const WIDTHS = [360, 390, 430, 1440];
 
 async function prepare(page: Page): Promise<void> {
   await setUp(page);
-  await page.getByRole('button', { name: /Start today/ }).click();
-  await finishSession(page, (n) => (n === 1 ? 'Missed it' : 'Good'));
+  await meetAndRecall(page, (n) => (n === 1 ? 'Missed it' : 'Good'));
 }
 
 /** Interactive controls smaller than 44px in the direction a finger needs. Inline text links are exempt. */
@@ -59,9 +58,7 @@ test('active study card fits a 360px phone with large Arabic and keeps its contr
   await page.goto('/settings/');
   await page.getByLabel(/Arabic size/).fill('1.8');
   await page.setViewportSize({ width: 360, height: 640 });
-  await page.goto('/');
-  await page.getByRole('button', { name: /Start today/ }).click();
-  await readNewWords(page);
+  await openFlashcards(page);
   await expect(page.getByText('What does this mean?')).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);

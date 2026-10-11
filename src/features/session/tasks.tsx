@@ -12,9 +12,11 @@ import { lookAlikes, sameSpelling } from '@/domain/planner';
 import { predictedRecall } from '@/domain/scheduler';
 import type { ItemReason, Outcome, Rating, SessionItem, VocabRow } from '@/domain/types';
 import { formatRelativeDue } from '@/lib/time';
+import { spanText } from '@/domain/bilingual';
 import { saveAnnotation } from '@/services/plans';
 import { policyOf } from '@/services/study';
 import type { StudyData } from '../data';
+import { VerseText } from './verse';
 
 export interface AnswerDraft {
   outcome: Outcome;
@@ -417,8 +419,11 @@ export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
   const hide = data.settings.diacritics === 'hide-on-prompts';
   const note = data.annotations.get(vocab.id);
   const twins = sameSpelling(data.vocab, vocab);
-  const extra = useMemo(() => [...(note?.acceptedAnswers ?? []), ...twins.flatMap((t) => t.meanings)], [note, twins]);
   const example = item.taskType === 'context' && item.exampleId ? data.exampleById.get(item.exampleId) : undefined;
+  // With a confirmed mapping the verse is shown with its words for this word left out, and those words are a right answer too.
+  const mapping = item.mappingId ? (data.mappings.get(vocab.id)?.find((m) => m.id === item.mappingId) ?? null) : null;
+  const published = mapping && data.translation ? spanText(data.translation, mapping) : '';
+  const extra = useMemo(() => [...(note?.acceptedAnswers ?? []), ...twins.flatMap((t) => t.meanings), ...(published ? [published] : [])], [note, twins, published]);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -445,10 +450,17 @@ export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
   return (
     <div>
       {example ? (
-        <div className="rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
-          <AyahText example={example} segmentIndex={item.segmentIndex ?? null} />
-          <p className="mt-2 text-center text-sm text-ink-soft">{ayahRef(example)}</p>
-        </div>
+        <>
+          <div className="rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
+            <AyahText example={example} segmentIndex={item.segmentIndex ?? null} />
+            <p className="mt-2 text-center text-sm text-ink-soft">{ayahRef(example)}</p>
+          </div>
+          {mapping && data.translation && item.exampleId ? (
+            <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-3">
+              <VerseText translation={data.translation} exampleId={item.exampleId} span={mapping.english} hide={result === null} />
+            </div>
+          ) : null}
+        </>
       ) : (
         <Prompt label="Type the meaning">
           <WordArabic text={vocab.arabic} size="prompt" hideMarks={hide && result === null} className="block" />
@@ -488,6 +500,7 @@ export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
         <div aria-live="polite">
           <Notice tone="good" className="mt-4" title={hints > 0 ? 'Correct, with a hint' : 'Correct'}>
             Approved meaning: {vocab.meanings.join(' / ')}
+            {published ? <span className="mt-1 block">A valid meaning. The published translation reads “{published}” here, shown above.</span> : null}
           </Notice>
           <Answer vocab={vocab} data={data} show={example ? 'both' : 'meaning'} />
           {hints === 0 ? (

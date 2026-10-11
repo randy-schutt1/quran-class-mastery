@@ -29,8 +29,11 @@ const FORBIDDEN_EXT = new Set(['.pdf', '.docx', '.mp3', '.wav', '.m4a', '.sqlite
 const FORBIDDEN_PATH = /(^|\/)(private-(materials|content|reference)|work|evidence|public\/course)\//;
 // The places the course is meant to be: the built-in copy in a build, and
 // its tracked source in the repository.
-const BUNDLED_COURSE = /(^|\/)course\/(pack\.json|manifest\.json|ayah-links\.json|quran-uthmani\.txt)$/;
-const TRACKED_COURSE = /^course\/(pack|link-rules|ayah-links)\.json$/;
+const BUNDLED_COURSE = /(^|\/)course\/(pack\.json|manifest\.json|ayah-links\.json|quran-uthmani\.txt|translation-en\.json|translation-links\.json)$/;
+const TRACKED_COURSE = /^course\/(pack|link-rules|ayah-links|translation-links)\.json$/;
+// The English verse translation is fetched to quran/translation/ and stays out
+// of Git until permission to republish it is settled (quran/README.md).
+const UNTRACKED_ONLY = /^quran\/translation\/.+\.json$/;
 // Reference copies of the Qur'an text and its grammar (quran/README.md). They
 // are meant to hold ayah text, so the course-text check does not apply to them;
 // forbidden file types and credentials are still checked.
@@ -94,6 +97,7 @@ for (const file of files) {
   }
   const ext = extname(file).toLowerCase();
   if (FORBIDDEN_EXT.has(ext)) findings.push({ file: rel, problem: `forbidden file type ${ext}` });
+  if (target === '--git' && UNTRACKED_ONLY.test(rel)) findings.push({ file: rel, problem: 'the translation text must not be committed' });
   if (target === '--git' ? FORBIDDEN_PATH.test(rel) : /(^|\/)__local(\/|$)/.test(rel)) findings.push({ file: rel, problem: 'private or local-only path' });
   if (!TEXT_EXT.has(ext) || statSync(file).size > 20 * 1024 * 1024) continue;
   const text = readFileSync(file, 'utf8');

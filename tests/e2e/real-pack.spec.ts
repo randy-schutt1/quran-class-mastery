@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { count, finishSession, flipCard, readNewWords, rows, shot } from './helpers';
+import { count, currentCard, finishSession, nextStage, rows, shot } from './helpers';
 
 // Walkthrough with the real course, which every build carries built in (it is
 // skipped for a copy made with build:public). This file holds counts only, no
@@ -58,13 +58,13 @@ test('real course: built in on first launch with true counts; study, path, words
   await expect(page.getByText('New word.')).toBeVisible();
   await page.waitForTimeout(300);
   await shot(page, 'real', '03-new-word');
-  await readNewWords(page);
+  // The first step of the real course: its words are met, then recalled from memory with one of them missed.
+  expect((await currentCard(page))?.stage).toBe('s1');
+  await finishSession(page);
   await page.waitForTimeout(300);
-  await shot(page, 'real', '03b-flashcard-front');
-  await flipCard(page).click();
-  await page.waitForTimeout(600);
-  await shot(page, 'real', '03c-flashcard-back');
-  await finishSession(page, (n) => (n === 2 ? 'Missed it' : 'Good'));
+  await shot(page, 'real', '03b-met');
+  expect(await count(page, 'schedules')).toBe(0);
+  await nextStage(page, (n) => (n === 2 ? 'Missed it' : 'Good'));
   await shot(page, 'real', '04-summary');
 
   // Words in ayahs: every ayah of the Qur'an with a word learned so far, and nothing else highlighted.
@@ -95,7 +95,7 @@ test('real course: built in on first launch with true counts; study, path, words
   await page.waitForTimeout(300);
   await shot(page, 'real', '04b-ayahs-open');
   const introduced = await count(page, 'schedules');
-  expect(introduced).toBeGreaterThanOrEqual(5);
+  expect(introduced).toBeGreaterThanOrEqual(3);
 
   // Path: three parts, 35 lessons and the one reference slot.
   await page.goto('/path/');

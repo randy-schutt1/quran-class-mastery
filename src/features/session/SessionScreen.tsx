@@ -25,6 +25,7 @@ import { useStart } from '../shared/useStart';
 import { formatOf } from '@/domain/formats';
 import { ContextTask, ExamTask, FlashTask, RecognitionTask, TeachTask, TypedTask, WhyThis, type AnswerDraft, type TaskProps } from './tasks';
 import { ArabicInputTask, ChoiceTask, MatchTask, SelectAllTask, SpotTask, TypedGroupTask } from './tasks2';
+import { BilingualTask } from './tasks3';
 
 const HEARTBEAT_MS = 5_000;
 
@@ -358,6 +359,9 @@ function Exercise(props: TaskProps) {
       return <ChoiceTask {...props} />;
     case 'typed-arabic':
       return <ArabicInputTask {...props} />;
+    case 'cloze-en':
+    case 'cloze-en-ar':
+      return <BilingualTask {...props} />;
     default:
       return <FlashTask {...props} />;
   }
@@ -635,7 +639,7 @@ function PathNext({ session, data, fallback }: { session: SessionRow; data: Stud
   const onPath = session.kind === 'stage' || session.kind === 'check' || session.kind === 'daily';
   const path = pathEvents && onPath ? pathOf(data, pathEvents, new Date()) : null;
   const found = path && session.scope?.unitId ? findStep(data, path, session.scope.unitId) : null;
-  if (!path || (!found && (!path.current || path.hold))) {
+  if (!path || (!found && (!path.current || (path.hold && !path.current.step.started)))) {
     return (
       <Panel className="mt-3">
         <h2 className="font-semibold">Next</h2>
@@ -651,6 +655,8 @@ function PathNext({ session, data, fallback }: { session: SessionRow; data: Stud
   }
   const step = found?.step;
   const stage = session.scope?.stage;
+  // After a stage, "next" is the next stage of the same step, wherever the Path would otherwise go.
+  const target = found && step && !step.ready && step.nextStage ? { lesson: found.lesson, step, stage: step.nextStage } : undefined;
   const left = step && stage && stage in step.unmet ? step.unmet[stage as keyof typeof step.unmet] : [];
   const names = (ids: string[]) => ids.map((id) => data.vocabById.get(id)?.meanings.join(' / ')).filter(Boolean).join('; ');
   return (
@@ -680,7 +686,7 @@ function PathNext({ session, data, fallback }: { session: SessionRow; data: Stud
         <h2 className="mb-2 font-semibold">Next on your Path</h2>
       )}
       {/* The step shown above is the one this goes on with, unless it has just become ready. */}
-      <ContinuePath data={data} path={path} events={pathEvents ?? []} s={s} bare={!!step && path.current?.step.unitId === step.unitId} />
+      <ContinuePath data={data} path={path} events={pathEvents ?? []} s={s} target={target} bare={!!target || (!!step && path.current?.step.unitId === step.unitId)} />
       <div className="mt-3">
         <LinkButton href="/" variant="quiet" className="px-0">
           Back to Today

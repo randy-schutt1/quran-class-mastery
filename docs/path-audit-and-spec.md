@@ -437,15 +437,17 @@ Stored in `course/translation-links.json`, made by script, never edited by hand,
 
 ## 7. Worked learning journey
 
-Step 1 of lesson `part-1-l01` as the app forms it today, with the proposed stages. Arabic and glosses are from `course/pack.json`. Ayah references are ones the test copy actually served for these words. No translation text is used beyond the 2:2 fact in 6.5.
+Step 1 of lesson `part-1-l01` as the app forms it today, with the proposed stages. Ids and glosses are from `course/pack.json`. Ayah references are ones the test copy actually served for these words. No translation text is used beyond the 2:2 fact in 6.5.
 
-| ID | Arabic | Course gloss | Notes from the pack and links |
-|---|---|---|---|
-| `htu85-p1-l01-001` | هَٰذَا | This | Shares its gloss with 003. Short ayahs available by form link, e.g. 26:137 |
-| `htu85-p1-l01-002` | ذَٰلِكَ | That | Shares its gloss with 004. Three pack examples including `htu85-p1-ex-001` (2:2); also 100:7 |
-| `htu85-p1-l01-003` | هَٰذِهِ | This | Same spelling as 011 "These". No ayah eligible (shared spelling) |
-| `htu85-p1-l01-004` | تِلۡكَ | That | Same spelling as 012 "Those". No ayah eligible |
-| `htu85-p1-l01-005` | هَٰٓؤُلَآءِ | These | Shares its gloss with 011. Three pack examples; also 15:68 |
+| ID | Course gloss | Notes from the pack and links |
+|---|---|---|
+| `htu85-p1-l01-001` | This | Shares its gloss with 003. Short ayahs available by form link, e.g. 26:137 |
+| `htu85-p1-l01-002` | That | Shares its gloss with 004. Three pack examples including `htu85-p1-ex-001` (2:2); also 100:7 |
+| `htu85-p1-l01-003` | This | Same spelling as 011 "These". No ayah eligible (shared spelling) |
+| `htu85-p1-l01-004` | That | Same spelling as 012 "Those". No ayah eligible |
+| `htu85-p1-l01-005` | These | Shares its gloss with 011. Three pack examples; also 15:68 |
+
+The Arabic of each entry is in `course/pack.json` and on the lesson page; it is not repeated here, because the project keeps course text in the course files only.
 
 This step holds two same-gloss pairs, so rule 5.1 would make it a step of 4 and move 005 to step 2. It is traced with all five to match what the app does now.
 

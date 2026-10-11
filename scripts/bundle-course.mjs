@@ -53,6 +53,34 @@ if (process.env.QCM_BUNDLE_COURSE === '0') {
     manifest.quran = { linksSha256: createHash('sha256').update(links).digest('hex'), textSha256: quranSha, counts: described.counts };
     console.log(`Qur'an built in: ${described.counts.ayahs} ayahs, ${described.counts.wordsLinked} of ${described.counts.words} words linked to ${described.counts.entriesLinked} course entries.`);
   }
+  // The English verse translation, only when this build is asked to carry it.
+  // It is left out by default: permission to republish it is not settled
+  // (quran/README.md), so a build made by the host from the repository has none.
+  const TRANSLATION = join(ROOT, 'quran', 'translation', 'en-saheeh.json');
+  const REVIEWED = join(ROOT, 'course', 'translation-links.json');
+  if (process.env.QCM_BUNDLE_TRANSLATION === '1') {
+    if (!existsSync(TRANSLATION)) {
+      console.log('QCM_BUNDLE_TRANSLATION=1 but the translation is not on this machine. Run: npm run translation:fetch');
+    } else {
+      const translation = readFileSync(TRANSLATION);
+      const sha256 = createHash('sha256').update(translation).digest('hex');
+      const recorded = JSON.parse(readFileSync(join(ROOT, 'quran', 'sources.json'), 'utf8')).files.find((f) => f.path === 'quran/translation/en-saheeh.json');
+      if (!recorded || recorded.sha256 !== sha256) {
+        console.error('quran/translation/en-saheeh.json is not the file recorded in quran/sources.json. Run: npm run translation:fetch');
+        process.exit(1);
+      }
+      writeFileSync(join(TARGET, 'translation-en.json'), translation);
+      manifest.translation = { sha256, key: 'english_saheeh', version: recorded.version, links: false };
+      if (existsSync(REVIEWED)) {
+        const links = readFileSync(REVIEWED);
+        if (JSON.parse(links.toString('utf8')).translation?.sha256 === sha256) {
+          writeFileSync(join(TARGET, 'translation-links.json'), links);
+          manifest.translation.links = true;
+        } else console.log('course/translation-links.json was made for another version of the translation and was left out.');
+      }
+      console.log(`Translation built in: version ${recorded.version}${manifest.translation.links ? ', with the reviewed links' : ''}.`);
+    }
+  }
   writeFileSync(join(TARGET, 'manifest.json'), JSON.stringify(manifest));
   console.log(`Course built in: ${manifest.counts.vocabulary} words, ${manifest.counts.lessons} lessons, ${manifest.counts.examples} ayah examples (${(manifest.bytes / 1024).toFixed(0)} KB).`);
 }
