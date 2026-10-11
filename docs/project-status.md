@@ -15,8 +15,8 @@ Last updated: 2026-10-11 (America/New_York).
 | M4 Find, understand, manage | Done | Words, report, library, owner-tools tests |
 | M5 Production and offline verification | Done on this Mac | 53 browser tests, 3 configurations |
 | M6 Handoff and activation packet | Done | [morning-report.md](morning-report.md), [approval-queue.md](approval-queue.md) |
-| M7 The Path in steps (0.7.0) | Published 2026-10-11 |
-| M8 The rest of the plan (0.7.1) | Built on `path/plan-remainder`; waiting for the owner | [path-audit-and-spec.md](path-audit-and-spec.md), CHANGELOG 0.7.0, checks in `log.md` |
+| M7 The Path in steps (0.7.0) | Published 2026-10-11 | [path-audit-and-spec.md](path-audit-and-spec.md), CHANGELOG 0.7.0, checks in `log.md` |
+| M8 The rest of the plan (0.7.1) | Built on `path/plan-remainder`; waiting for the owner | CHANGELOG 0.7.1, checks in `log.md` |
 
 ## Completed
 
