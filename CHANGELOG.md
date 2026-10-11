@@ -2,7 +2,7 @@
 
 ## 0.7.1 — 2026-10-11
 
-The last four details of the plan in `docs/path-audit-and-spec.md`, and two faults found while finishing them. On the branch `path/plan-remainder`; not merged and not published.
+The last four details of the plan in `docs/path-audit-and-spec.md`, and two faults found while finishing them.
 
 - **An independent word-by-word gloss supports proposed links** (plan 6.6, step 4). `npm run wbw:fetch` fetches the Quranic Arabic Corpus's word-by-word English, pinned to one commit, one gloss for each of the 77,429 words the grammar file counts. It is never tracked and never an answer. `npm run translation:align` now says, for each proposal, whether a word of that gloss stands where the course meaning was found (2,125 of 2,554), and, where the course meaning is not in the verse, where a word of the gloss stands (1,067 of 1,631). The review screen shows the gloss, offers the agreed place first, and offers the suggested place for the reviewer to judge as "same meaning" or "a different wording".
 - **Every entry the course lists in more than one word is built from word tiles** in the word bank: all 66 usable ones, where 41 were before. The frame is the entry as the course writes it (a slash between alternatives, brackets round a second form, an arrow, a gap) with its words left out.
