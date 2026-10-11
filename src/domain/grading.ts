@@ -37,7 +37,15 @@ function alternatives(meaning: string): string[] {
   return [...out];
 }
 
+// Building the accepted forms of a gloss is the same work every time, and the
+// planner compares every entry with every other when it picks answer choices.
+// The result for a list of meanings is kept. Callers only read the set.
+const acceptedCache = new Map<string, Set<string>>();
+
 export function acceptedAnswers(meanings: string[], extra: string[] = []): Set<string> {
+  const key = extra.length === 0 ? meanings.join('\u0001') : null;
+  const kept = key !== null ? acceptedCache.get(key) : undefined;
+  if (kept) return kept;
   const accepted = new Set<string>();
   for (const meaning of [...meanings, ...extra]) {
     for (const alt of alternatives(meaning)) {
@@ -49,6 +57,10 @@ export function acceptedAnswers(meanings: string[], extra: string[] = []): Set<s
         if (stripped) accepted.add(stripped);
       }
     }
+  }
+  if (key !== null) {
+    if (acceptedCache.size > 5000) acceptedCache.clear();
+    acceptedCache.set(key, accepted);
   }
   return accepted;
 }
@@ -64,7 +76,9 @@ export function gradeTyped(input: string, meanings: string[], extra: string[] = 
 /** Do two entries share an accepted answer? Used to keep answer choices unambiguous. */
 export function meaningsOverlap(a: string[], b: string[]): boolean {
   const sa = acceptedAnswers(a);
-  for (const x of acceptedAnswers(b)) if (sa.has(x)) return true;
+  const sb = acceptedAnswers(b);
+  const [small, large] = sa.size <= sb.size ? [sa, sb] : [sb, sa];
+  for (const x of small) if (large.has(x)) return true;
   return false;
 }
 
