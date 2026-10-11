@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Button, Dialog, Field, inputClass, Notice } from '@/components/ui';
 import { useLive } from '@/lib/use-live';
 import { CloudError } from '@/services/cloud';
 import { logError } from '@/services/logs';
+import { filesNow, subscribeFiles, type FilesState } from '@/services/private-files';
 import { currentSyncCode, linkDevice, looksLikeSyncCode, SyncCodeRefusedError, syncNow, syncStatus, turnOffSync, turnOnSync, type SyncResult } from '@/services/sync';
 import { describeStorageError } from '@/storage/db';
 
@@ -28,7 +29,20 @@ function summary(r: SyncResult): string {
   const sent = r.pushed === 1 ? '1 answer sent' : `${r.pushed} answers sent`;
   const got = r.pulled === 1 ? '1 received' : `${r.pulled} received`;
   const waiting = r.pullDeferred ? ' Answers from your other devices will be fetched when the open study session is finished.' : '';
-  return `Synced: ${sent}, ${got}.${waiting}`;
+  const links = r.decisionsPushed + r.decisionsPulled > 0 ? ` Decisions about translation links: ${r.decisionsPushed} sent, ${r.decisionsPulled} received.` : '';
+  return `Synced: ${sent}, ${got}.${links}${waiting}`;
+}
+
+/** Where the owner's own files stand on this device, in a line. */
+function filesLine(f: FilesState): string {
+  const pdfs = f.manifest?.pdfs.filter((p) => !p.onRequest).length ?? 0;
+  const what = [f.manifest?.translation ? 'the verse translation' : null, pdfs > 0 ? `${pdfs} course ${pdfs === 1 ? 'PDF' : 'PDFs'}` : null].filter(Boolean).join(' and ');
+  if (f.phase === 'working') return f.doing ? `Arriving: ${f.doing.name}, ${Math.min(100, Math.round((f.doing.received / Math.max(1, f.doing.total)) * 100))}%.` : 'Asking your private storage what it holds.';
+  if (f.phase === 'ready') return what ? `On this device: ${what}.` : 'Your private storage holds nothing yet.';
+  if (f.phase === 'empty') return 'Your private storage holds nothing yet. On the Mac that has the files: npm run files:upload.';
+  if (f.phase === 'refused') return 'Your file storage does not accept this device’s sync code.';
+  if (f.phase === 'offline' || f.phase === 'failed') return f.problems[0] ?? 'They could not be fetched. The app tries again the next time it is opened.';
+  return 'Not asked yet.';
 }
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -36,6 +50,7 @@ const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyl
 /** Sync between the owner's devices with a one-time code. No account. */
 export function SyncPanel() {
   const status = useLive(() => syncStatus(), []).data;
+  const files = useSyncExternalStore(subscribeFiles, filesNow, filesNow);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
   const [entered, setEntered] = useState('');
@@ -111,8 +126,9 @@ export function SyncPanel() {
   return (
     <div className="space-y-4">
       <p className="text-sm text-ink-soft">
-        Keeps your answers and study plans the same on every device you link. There is no account: one device makes a sync code and you paste it into the others, once.
-        Notes, favourites, settings, typed answers and library files stay on each device.
+        Keeps your answers, study plans and decisions about translation links the same on every device you link, and brings your verse translation and course PDFs from your private storage.
+        There is no account: one device makes a sync code and you paste it into the others, once.
+        Notes, favourites, settings, typed answers and PDFs you add to the library yourself stay on each device.
       </p>
 
       {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
@@ -128,6 +144,13 @@ export function SyncPanel() {
               <dt className="font-semibold">Waiting to be sent</dt>
               <dd className="text-ink-soft">
                 {status.pending === 0 ? (status.lastOkAt ? 'Nothing. Every answer on this device is in the cloud copy.' : 'Nothing yet') : `${status.pending} ${status.pending === 1 ? 'answer' : 'answers'}, saved on this device`}
+                {status.pendingDecisions > 0 ? ` ${status.pendingDecisions} ${status.pendingDecisions === 1 ? 'decision' : 'decisions'} about translation links.` : ''}
+              </dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="font-semibold">Your translation and course PDFs</dt>
+              <dd className="text-ink-soft">
+                <span role="status">{filesLine(files)}</span>
               </dd>
             </div>
           </dl>
@@ -148,7 +171,7 @@ export function SyncPanel() {
 
           {shown ? (
             <div className="space-y-2">
-              <Field label="Your sync code" hint="Paste this into Settings → Sync on your other device. Keep it private: anyone who has it can read and add to your study history.">
+              <Field label="Your sync code" hint="Paste this into Settings → Sync on your other device. Keep it private: anyone who has it can read and add to your study history and download your course files.">
                 {({ id, describedBy }) => (
                   <input id={id} aria-describedby={describedBy} className={`${inputClass} font-mono text-sm`} readOnly value={shown} onFocus={(e) => e.currentTarget.select()} />
                 )}
@@ -216,7 +239,7 @@ export function SyncPanel() {
         }
       >
         <p className="text-sm">
-          Your progress stays on this device and in the cloud copy; nothing is deleted. This device forgets the sync code, so copy it first if no other device has it. Without the code, sync cannot be turned on again here.
+          Your progress stays on this device and in the cloud copy; nothing is deleted. The verse translation and course PDFs already on this device stay too; nothing more is fetched. This device forgets the sync code, so copy it first if no other device has it. Without the code, sync cannot be turned on again here.
         </p>
         {status.pending > 0 ? <p className="mt-2 text-sm font-semibold">{status.pending} answers on this device have not been sent yet.</p> : null}
       </Dialog>

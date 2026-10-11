@@ -58,6 +58,10 @@ const TYPES = {
 
 // Next.js inlines small bootstrap scripts, so scripts and styles allow inline.
 // Everything else is locked to this origin; blob: is for locally stored PDFs.
+// frame-ancestors is 'self', not 'none': a stored PDF is shown in a frame from
+// a blob: address, which takes on this page's policy, and WebKit (every browser
+// on an iPhone) then refuses to show it in the Library if no page at all may
+// frame it. No other site can frame the app either way.
 const CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
@@ -71,7 +75,7 @@ const CSP = [
   "manifest-src 'self'",
   "base-uri 'self'",
   "form-action 'self'",
-  "frame-ancestors 'none'",
+  "frame-ancestors 'self'",
 ].join('; ');
 
 const SECURITY = {

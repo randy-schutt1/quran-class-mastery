@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { useLive } from '@/lib/use-live';
 import { syncQuietly } from '@/services/sync';
+import { storedDecisions } from '@/services/translation';
 import { getDb } from '@/storage/db';
 
 const MIN_GAP_MS = 30_000;
@@ -10,12 +11,14 @@ const AFTER_ANSWER_MS = 5_000;
 
 /**
  * Runs sync in the background when it is turned on: at launch, when the
- * connection or the tab comes back, and shortly after new answers are saved.
+ * connection or the tab comes back, and shortly after new answers or decisions
+ * about translation links are saved.
  * It does nothing, and makes no request, on a device where sync is off.
  */
 export function useAutoSync(ready: boolean): void {
   const lastRun = useRef(0);
-  const answers = useLive(() => getDb().events.count(), []).data;
+  // Answers only ever grow in number; a decision can also be changed or taken back, which shows in its time.
+  const answers = useLive(async () => `${await getDb().events.count()}:${(await storedDecisions()).map((d) => d.reviewedAt).sort().pop() ?? ''}`, []).data;
 
   useEffect(() => {
     if (!ready) return;
@@ -36,7 +39,7 @@ export function useAutoSync(ready: boolean): void {
     };
   }, [ready]);
 
-  const seen = useRef<number | undefined>(undefined);
+  const seen = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!ready || answers === undefined) return;
     // The count at launch is covered by the run above; only a change counts.

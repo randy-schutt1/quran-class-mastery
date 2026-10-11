@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { existsSync, readFileSync } from 'node:fs';
 
 // Browser tests run against the exported production build served by the local
 // launcher on a separate port. Committed tests use a synthetic course pack;
@@ -14,6 +15,14 @@ const HOSTED = process.env.E2E_BASE_URL;
 
 // Sync tests talk to a stand-in database started by tests/e2e/global-setup.ts.
 const CLOUD_PORT = Number(process.env.E2E_CLOUD_PORT ?? 3047);
+
+// Against the live site, the tests that need the owner's own files (the verse
+// translation, the course PDFs) read them with a code that can read those
+// files and nothing else. On the owner's Mac it is in .env.local.
+if (HOSTED && !process.env.QCM_FILES_CODE && existsSync('.env.local')) {
+  const code = /^QCM_FILES_CODE=["']?([A-Za-z0-9_-]{40,128})/m.exec(readFileSync('.env.local', 'utf8'))?.[1];
+  if (code) process.env.QCM_FILES_CODE = code;
+}
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -42,7 +51,7 @@ export default defineConfig({
       },
   projects: [
     { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
-    { name: 'phone-chromium', use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } }, testMatch: /(core|layout|updates|exercises)\.spec\.ts/ },
-    { name: 'phone-webkit', use: { ...devices['iPhone 14'] }, testMatch: /(core|layout|updates|sync|exercises)\.spec\.ts/ },
+    { name: 'phone-chromium', use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } }, testMatch: /(core|layout|updates|exercises|files|own-files)\.spec\.ts/ },
+    { name: 'phone-webkit', use: { ...devices['iPhone 14'] }, testMatch: /(core|layout|updates|sync|exercises|files|own-files)\.spec\.ts/ },
   ],
 });

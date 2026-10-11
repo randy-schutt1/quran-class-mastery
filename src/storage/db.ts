@@ -24,7 +24,7 @@ import type {
 // localStorage only mirrors the theme choice to avoid a flash on load.
 
 export const DB_NAME = 'quran-class-mastery';
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export interface MetaRow {
   key: string;
@@ -86,6 +86,22 @@ export interface SyncedEventRow {
   id: string;
 }
 
+// v4 adds the owner's own files that reach a device from private storage once
+// it has the sync code: the verse translation and the proposals for reviewing
+// links into it. Each is kept exactly as it was downloaded, under the checksum
+// it was checked against. They can be fetched again, so no backup holds them.
+const STORES_V4 = {
+  ...STORES_V3,
+  privateFiles: 'name',
+};
+
+export interface PrivateFileRow {
+  name: 'translation' | 'translation-candidates';
+  sha256: string;
+  text: string;
+  fetchedAt: string;
+}
+
 export class AppDb extends Dexie {
   meta!: Table<MetaRow, string>;
   profile!: Table<ProfileRow, string>;
@@ -108,6 +124,7 @@ export class AppDb extends Dexie {
   contentHistory!: Table<ContentHistoryRow, number>;
   snapshots!: Table<SnapshotRow, number>;
   syncedEvents!: Table<SyncedEventRow, string>;
+  privateFiles!: Table<PrivateFileRow, string>;
 
   constructor(name = DB_NAME) {
     super(name);
@@ -127,6 +144,7 @@ export class AppDb extends Dexie {
         await tx.table('meta').put({ key: 'migratedFrom', value: 1 });
       });
     this.version(3).stores(STORES_V3);
+    this.version(4).stores(STORES_V4);
     this.on('populate', (tx) => {
       void tx.table('meta').put({ key: 'createdAt', value: new Date().toISOString() });
     });

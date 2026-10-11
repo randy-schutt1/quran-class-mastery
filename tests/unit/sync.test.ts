@@ -6,6 +6,8 @@ import { CloudError, setCloudTransportForTest, type CloudTransport } from '@/ser
 import { savePlan } from '@/services/plans';
 import { startSession, submitAnswer } from '@/services/study';
 import { currentSyncCode, linkDevice, looksLikeSyncCode, newSyncCode, SyncCodeRefusedError, syncNow, syncQuietly, syncStatus, turnOffSync, turnOnSync } from '@/services/sync';
+import { clearMappingReview, mappingReviews, saveMappingReview, storedDecisions } from '@/services/translation';
+import type { MappingReview } from '@/domain/alignment';
 import { type AppDb, setDbForTest } from '@/storage/db';
 import { CloudCallError, createFakeCloud, type FakeCloud } from '../shared/fake-cloud';
 import { at, freshDb } from './fixtures';
@@ -302,5 +304,195 @@ describe('sync and the other data tools', () => {
       expect(planForDate(await phone.plans.toArray(), date)?.id, date).toBe(planForDate(await mac.plans.toArray(), date)?.id);
     }
     expect(planForDate(await phone.plans.toArray(), '2026-10-06')?.dailyMinutes).toBe(20);
+  });
+});
+
+/** A decision about one link, as the review screen saves it. Ids and positions only. */
+const decided = (n: number, at: string, extra: Partial<MappingReview> = {}): MappingReview => ({
+  id: `2:255:${n}:word-${n}`,
+  vocabId: `word-${n}`,
+  exampleId: 'quran:2:255',
+  segmentIndex: 0,
+  token: n,
+  status: 'reviewed',
+  english: { start: 4, end: 9 },
+  reviewedBy: 'owner',
+  reviewedAt: at,
+  translationVersion: '9.9',
+  translationSha256: 'f'.repeat(64),
+  ...extra,
+});
+const cloudDecisions = async () => (await cloud.admin<{ n: number }>('select count(*)::int as n from quran_mastery.link_decisions'))[0].n;
+const standing = async (device: AppDb) => {
+  switchTo(device);
+  return (await mappingReviews()).map((d) => `${d.id} ${d.status}${d.glossMatch ? ` ${d.glossMatch}` : ''}`).sort();
+};
+
+describe('decisions about translation links', () => {
+  it('stay on a device where sync is off, and are sent once it is turned on', async () => {
+    switchTo(mac);
+    await saveMappingReview(decided(1, '2026-10-11T12:00:00.000Z'));
+    expect((await syncStatus()).pendingDecisions).toBe(0);
+    expect(await syncQuietly()).toMatchObject({ ran: false });
+    expect(await cloudDecisions()).toBe(0);
+    await turnOnSync(at('2026-10-11'));
+    expect(await cloudDecisions()).toBe(1);
+    expect((await syncStatus()).pendingDecisions).toBe(0);
+  });
+
+  it('made on one device are there on the other, in both directions', async () => {
+    switchTo(mac);
+    await saveMappingReview(decided(1, '2026-10-11T12:00:00.000Z'));
+    await saveMappingReview(decided(2, '2026-10-11T12:01:00.000Z', { glossMatch: 'divergent' }));
+    const code = await turnOnSync(at('2026-10-11'));
+    switchTo(phone);
+    expect(await linkDevice(code, at('2026-10-11'))).toMatchObject({ decisionsPulled: 2, decisionsPushed: 0 });
+    expect(await standing(phone)).toEqual(['2:255:1:word-1 reviewed', '2:255:2:word-2 reviewed divergent']);
+    // The phone decides a third link; the Mac receives it.
+    switchTo(phone);
+    await saveMappingReview(decided(3, '2026-10-11T12:05:00.000Z', { status: 'rejected', english: null }));
+    expect((await syncStatus()).pendingDecisions).toBe(1);
+    expect(await syncNow(at('2026-10-11'))).toMatchObject({ decisionsPushed: 1, decisionsPulled: 0 });
+    switchTo(mac);
+    expect(await syncNow(at('2026-10-11'))).toMatchObject({ decisionsPulled: 1, decisionsPushed: 0 });
+    expect(await standing(mac)).toEqual(await standing(phone));
+    expect(await cloudDecisions()).toBe(3);
+    // Nothing is sent or fetched twice.
+    for (const device of [mac, phone]) {
+      switchTo(device);
+      expect(await syncNow(at('2026-10-11'))).toMatchObject({ decisionsPushed: 0, decisionsPulled: 0 });
+      expect((await syncStatus()).pendingDecisions).toBe(0);
+    }
+  });
+
+  it('for one link decided on both devices, the later decision stands on both', async () => {
+    switchTo(mac);
+    const code = await turnOnSync(at('2026-10-11'));
+    switchTo(phone);
+    await linkDevice(code, at('2026-10-11'));
+    // Both decide the same link before either has synced: the phone later.
+    switchTo(mac);
+    await saveMappingReview(decided(1, '2026-10-11T12:00:00.000Z'));
+    switchTo(phone);
+    await saveMappingReview(decided(1, '2026-10-11T12:30:00.000Z', { status: 'rejected', english: null }));
+    await syncNow(at('2026-10-11'));
+    switchTo(mac);
+    await syncNow(at('2026-10-11'));
+    switchTo(phone);
+    await syncNow(at('2026-10-11'));
+    expect(await standing(mac)).toEqual(['2:255:1:word-1 rejected']);
+    expect(await standing(phone)).toEqual(['2:255:1:word-1 rejected']);
+    // The database keeps both decisions; nothing was overwritten there.
+    expect(await cloudDecisions()).toBe(2);
+    for (const device of [mac, phone]) {
+      switchTo(device);
+      expect((await syncStatus()).pendingDecisions).toBe(0);
+    }
+  });
+
+  it('a decision taken back on one device is taken back on the other', async () => {
+    switchTo(mac);
+    await saveMappingReview(decided(1, '2026-10-11T12:00:00.000Z'));
+    await saveMappingReview(decided(2, '2026-10-11T12:00:30.000Z'));
+    const code = await turnOnSync(at('2026-10-11'));
+    switchTo(phone);
+    await linkDevice(code, at('2026-10-11'));
+    expect((await standing(phone)).length).toBe(2);
+    switchTo(mac);
+    await clearMappingReview('2:255:1:word-1', new Date('2026-10-11T13:00:00.000Z'));
+    expect(await standing(mac)).toEqual(['2:255:2:word-2 reviewed']);
+    await syncNow(at('2026-10-11'));
+    switchTo(phone);
+    await syncNow(at('2026-10-11'));
+    expect(await standing(phone)).toEqual(['2:255:2:word-2 reviewed']);
+    // What was taken back is not in a backup either.
+    const { text } = await exportBackup({ content: false, library: false }, at('2026-10-11'));
+    expect((JSON.parse(text).data.mappingReviews as { id: string }[]).map((d) => d.id)).toEqual(['2:255:2:word-2']);
+    // Decided again later, it stands again everywhere.
+    await saveMappingReview(decided(1, '2026-10-11T14:00:00.000Z'));
+    await syncNow(at('2026-10-11'));
+    switchTo(mac);
+    await syncNow(at('2026-10-11'));
+    expect(await standing(mac)).toEqual(['2:255:1:word-1 reviewed', '2:255:2:word-2 reviewed']);
+  });
+
+  it('waits offline and is sent later; a lost reply does not store it twice', async () => {
+    switchTo(mac);
+    await turnOnSync(at('2026-10-11'));
+    online = false;
+    await saveMappingReview(decided(1, '2026-10-11T12:00:00.000Z'));
+    expect(await syncQuietly()).toBeNull();
+    expect((await syncStatus()).pendingDecisions).toBe(1);
+    online = true;
+    // The database stores it and the answer is lost on the way back.
+    const real = transport;
+    let lose = true;
+    setCloudTransportForTest(async (fn, args, code) => {
+      const result = await real(fn, args, code);
+      if (fn === 'push_decisions' && lose) {
+        lose = false;
+        throw new CloudError('offline', 'The answer was lost on the way back.');
+      }
+      return result;
+    });
+    expect(await syncQuietly()).toBeNull();
+    expect(await cloudDecisions()).toBe(1);
+    expect((await syncStatus()).pendingDecisions).toBe(1);
+    expect(await syncNow(at('2026-10-11'))).toMatchObject({ ran: true });
+    expect(await cloudDecisions()).toBe(1);
+    expect((await syncStatus()).pendingDecisions).toBe(0);
+    setCloudTransportForTest(transport);
+  });
+
+  it('are not fetched under an open study session, like answers', async () => {
+    switchTo(mac);
+    await saveMappingReview(decided(1, '2026-10-11T12:00:00.000Z'));
+    const code = await turnOnSync(at('2026-10-11'));
+    await study(phone, '2026-10-11', 'phone', 3, { finish: false });
+    switchTo(phone);
+    expect(await linkDevice(code, at('2026-10-11'))).toMatchObject({ pullDeferred: true, decisionsPulled: 0 });
+    expect(await standing(phone)).toEqual([]);
+  });
+
+  it('do not stop answers syncing when the database has no place for them yet', async () => {
+    await study(mac, '2026-10-11', 'mac');
+    switchTo(mac);
+    await saveMappingReview(decided(1, '2026-10-11T12:00:00.000Z'));
+    setCloudTransportForTest(async (fn, args, code) => {
+      if (fn.endsWith('_decisions')) throw new CloudError('rejected', `Could not find the function quran_mastery.${fn}`, 'PGRST202');
+      return transport(fn, args, code);
+    });
+    await turnOnSync(at('2026-10-11'));
+    const status = await syncStatus();
+    expect(status).toMatchObject({ on: true, pending: 0, lastError: null, pendingDecisions: 1 });
+    expect(await cloudEvents()).toBe(3);
+    // Once the database has caught up, the decision goes.
+    setCloudTransportForTest(transport);
+    expect(await syncNow(at('2026-10-11'))).toMatchObject({ decisionsPushed: 1 });
+    expect(await cloudDecisions()).toBe(1);
+  });
+
+  it('ignores a record in the database that is not a decision, and still takes the ones that are', async () => {
+    switchTo(mac);
+    const code = await turnOnSync(at('2026-10-11'));
+    const good = decided(1, '2026-10-11T12:00:00.000Z');
+    const odd = { id: '2:255:9:word-9', status: 'reviewed', reviewedAt: '2026-10-11T12:00:01.000Z' };
+    await cloud.call('push_decisions', { decisions: [odd, good] }, code);
+    expect(await syncNow(at('2026-10-11'))).toMatchObject({ decisionsPulled: 1 });
+    expect(await standing(mac)).toEqual(['2:255:1:word-1 reviewed']);
+  });
+
+  it('turning sync off keeps the decisions here and in the cloud copy; linking again sends nothing twice', async () => {
+    switchTo(mac);
+    await saveMappingReview(decided(1, '2026-10-11T12:00:00.000Z'));
+    const code = await turnOnSync(at('2026-10-11'));
+    await turnOffSync();
+    expect((await storedDecisions()).length).toBe(1);
+    expect(await cloudDecisions()).toBe(1);
+    await saveMappingReview(decided(2, '2026-10-11T12:10:00.000Z'));
+    await linkDevice(code, at('2026-10-11'));
+    expect(await cloudDecisions()).toBe(2);
+    expect(await standing(mac)).toEqual(['2:255:1:word-1 reviewed', '2:255:2:word-2 reviewed']);
+    expect((await syncStatus()).pendingDecisions).toBe(0);
   });
 });

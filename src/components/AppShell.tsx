@@ -14,8 +14,10 @@ import { bootApp } from '@/services/bootstrap';
 import { probeLocalSeed } from '@/services/content-admin';
 import { autoAddLocalMaterials } from '@/services/library';
 import { logError } from '@/services/logs';
-import { syncIsRunning } from '@/services/sync';
+import { filesAreRunning, refreshPrivateFiles } from '@/services/private-files';
+import { currentSyncCode, syncIsRunning } from '@/services/sync';
 import { describeStorageError } from '@/storage/db';
+import { useLive } from '@/lib/use-live';
 
 const TABS = [
   { href: '/', label: 'Today', Icon: House },
@@ -90,7 +92,7 @@ function useLatestBuild(studying: boolean): void {
     let looking = false;
     let looks = 0;
     const go = async () => {
-      if (done || looking || syncIsRunning() || somethingUnsavedOnScreen()) return;
+      if (done || looking || syncIsRunning() || filesAreRunning() || somethingUnsavedOnScreen()) return;
       // Only once the server is really sending the new page; otherwise the old build would come straight back.
       // A few looks that still see the old page are enough waiting: after them it loads itself again regardless.
       looking = true;
@@ -99,7 +101,7 @@ function useLatestBuild(studying: boolean): void {
       looks += 1;
       if (done || (!served && looks < PAGE_LOOKS_BEFORE_LOADING_ANYWAY)) return;
       // What was true before the look may have changed while it was under way.
-      if (syncIsRunning() || somethingUnsavedOnScreen()) return;
+      if (syncIsRunning() || filesAreRunning() || somethingUnsavedOnScreen()) return;
       done = true;
       window.location.reload();
     };
@@ -219,19 +221,29 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (booted) router.prefetch('/session/');
   }, [booted, router]);
 
-  // On the owner's Mac, put the reference PDFs in the Library once, in the
-  // background, so source-page links work without a manual step.
+  // The reference PDFs and the verse translation, without the owner adding
+  // anything by hand. On the owner's Mac the local launcher offers the PDFs,
+  // once. On every device that has the sync code, the owner's private storage
+  // offers them and the translation; that is asked again when sync is turned
+  // on and when the connection comes back. The Mac's own copies go first, so
+  // that the same file is never added from both.
   const packId = data?.pack?.id;
+  const linked = useLive(async () => !!(await currentSyncCode()), []).data;
   useEffect(() => {
     if (!packId || !data?.pack) return;
-    if ((window as unknown as { __qcmSkipBundledCourse?: boolean }).__qcmSkipBundledCourse) return;
     const sources = data.pack.sources;
-    probeLocalSeed()
-      .then((seed) => (seed.materials.length ? autoAddLocalMaterials(seed.materials, sources) : 0))
-      .catch((err) => void logError('library.auto-add', err));
-    // Once per installed course.
+    const fromThisMac = (window as unknown as { __qcmSkipBundledCourse?: boolean }).__qcmSkipBundledCourse
+      ? Promise.resolve(0)
+      : probeLocalSeed()
+          .then((seed) => (seed.materials.length ? autoAddLocalMaterials(seed.materials, sources) : 0))
+          .catch((err) => void logError('library.auto-add', err));
+    const fromStorage = () => void refreshPrivateFiles(sources);
+    void fromThisMac.then(fromStorage);
+    window.addEventListener('online', fromStorage);
+    return () => window.removeEventListener('online', fromStorage);
+    // Once per installed course, and again when this device is linked or unlinked.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [packId]);
+  }, [packId, linked]);
 
   const onWelcome = pathname.startsWith('/welcome');
   const onHealth = pathname.startsWith('/health');

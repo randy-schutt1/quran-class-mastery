@@ -6,6 +6,7 @@ import { eventSchema, rebuildDays } from './backup';
 import { CloudError, cloudTransport, type CloudProblem, type CloudTransport } from './cloud';
 import { audit } from './logs';
 import { policyOf } from './study';
+import { forgetDecisionsSent, markDecisionsSent, restoreMappingReviews, unsentDecisions, type StoredDecision } from './translation';
 
 // Sync between the owner's devices, without an account.
 //
@@ -13,11 +14,17 @@ import { policyOf } from './study';
 // database accepts only that code (it keeps a hash of it), so the code is the
 // whole of the access control: treat it like a password.
 //
-// What travels: review events and plan versions. Events are the source of
-// truth, so each device rebuilds its schedules and day totals from the merged
-// history, exactly as a merged backup restore does. What stays on each device:
-// typed answers, notes and favourites, settings, sessions in progress, the
-// library.
+// What travels: review events, plan versions, and the owner's decisions about
+// links into the verse translation. Events are the source of truth, so each
+// device rebuilds its schedules and day totals from the merged history, exactly
+// as a merged backup restore does. For a link, the newest decision stands on
+// every device. What stays on each device: typed answers, notes and
+// favourites, settings, sessions in progress, and files added to the library
+// by hand.
+//
+// The same code also lets a device download the owner's own files from private
+// storage (services/private-files.ts). That is a separate step, so that a slow
+// or failed download never holds up or fails a sync of answers.
 //
 // Honest states: an answer counts as "in the cloud copy" only after the
 // database has confirmed it, or after it has been read back from there.
@@ -29,6 +36,7 @@ const KEY = {
   lastError: 'sync.lastError',
   linkedAt: 'sync.linkedAt',
   rebuildNeeded: 'sync.rebuildNeeded',
+  decisionsCursor: 'sync.decisionsCursor',
 } as const;
 
 const PUSH_BATCH = 200;
@@ -42,6 +50,8 @@ export interface SyncStatus {
   on: boolean;
   /** Answers saved on this device that the database has not confirmed yet. */
   pending: number;
+  /** Decisions about translation links made on this device that the database has not confirmed yet. */
+  pendingDecisions: number;
   lastOkAt: string | null;
   lastError: { at: string; problem: CloudProblem; message: string } | null;
   linkedAt: string | null;
@@ -54,6 +64,9 @@ export interface SyncResult {
   pending: number;
   /** Other devices' answers were left for later because a study session is open here. */
   pullDeferred: boolean;
+  /** Decisions about translation links sent and received. */
+  decisionsPushed: number;
+  decisionsPulled: number;
 }
 
 /** The database is already linked to a different sync code. */
@@ -100,6 +113,7 @@ export async function syncStatus(): Promise<SyncStatus> {
     available: cloudTransport() !== null,
     on: !!code,
     pending: code ? (await pendingEventIds()).length : 0,
+    pendingDecisions: code ? (await unsentDecisions()).length : 0,
     lastOkAt: lastOkAt ?? null,
     lastError: lastError ?? null,
     linkedAt: linkedAt ?? null,
@@ -122,7 +136,8 @@ export async function linkDevice(codeText: string, now = new Date()): Promise<Sy
   const db = getDb();
   await db.transaction('rw', db.meta, db.syncedEvents, async () => {
     await db.syncedEvents.clear();
-    await db.meta.bulkDelete([KEY.cursor, KEY.lastOkAt, KEY.lastError]);
+    await forgetDecisionsSent();
+    await db.meta.bulkDelete([KEY.cursor, KEY.decisionsCursor, KEY.lastOkAt, KEY.lastError]);
     await db.meta.bulkPut([
       { key: KEY.code, value: code },
       { key: KEY.linkedAt, value: now.toISOString() },
@@ -145,6 +160,7 @@ export async function turnOffSync(): Promise<void> {
   await db.transaction('rw', db.meta, db.syncedEvents, async () => {
     await db.meta.bulkDelete(Object.values(KEY));
     await db.syncedEvents.clear();
+    await forgetDecisionsSent();
   });
   await audit('sync.unlink', 'device', 'ok');
 }
@@ -247,6 +263,65 @@ async function pullEvents(transport: CloudTransport, code: string): Promise<numb
   return added;
 }
 
+const decisionSchema = z.union([
+  z.object({ id: z.string().min(1), status: z.literal('cleared'), reviewedAt: z.string().min(1) }),
+  z.object({
+    id: z.string().min(1),
+    vocabId: z.string().min(1),
+    exampleId: z.string().min(1),
+    segmentIndex: z.number(),
+    token: z.number(),
+    status: z.enum(['reviewed', 'rejected']),
+    english: z.object({ start: z.number(), end: z.number() }).nullable(),
+    reviewedAt: z.string().min(1),
+    translationVersion: z.string(),
+    translationSha256: z.string(),
+  }),
+]);
+
+/** The database has no place for decisions yet: it is older than this copy of the app. */
+const noSuchFunction = (err: unknown) => err instanceof CloudError && err.code === 'PGRST202';
+
+/**
+ * Send the decisions about translation links made here, and fetch the ones made
+ * elsewhere. Every decision is kept by the database; for one link, each device
+ * keeps the newest. Fetching waits while a study session is open, like answers.
+ */
+async function syncDecisions(transport: CloudTransport, code: string, pull: boolean): Promise<{ pushed: number; pulled: number }> {
+  const db = getDb();
+  let pushed = 0;
+  let pulled = 0;
+  try {
+    const mine = await unsentDecisions();
+    for (let i = 0; i < mine.length; i += PUSH_BATCH) {
+      const batch = mine.slice(i, i + PUSH_BATCH);
+      await transport('push_decisions', { decisions: batch }, code);
+      await markDecisionsSent(batch);
+      pushed += batch.length;
+    }
+    if (!pull) return { pushed, pulled };
+    let cursor = Number((await meta<number>(KEY.decisionsCursor)) ?? 0);
+    for (;;) {
+      const rows = await transport('pull_decisions', { after_seq: cursor, max_rows: PULL_BATCH }, code);
+      if (!Array.isArray(rows)) throw new CloudError('rejected', 'The database sent decisions in a form this app does not understand.');
+      if (rows.length === 0) break;
+      const page = rows as { seq: number | string; body: unknown }[];
+      const theirs = page.map((r) => r.body).filter((b): b is StoredDecision => decisionSchema.safeParse(b).success);
+      // In arrival order, so that of two decisions about one link in a page the later one stands.
+      pulled += await restoreMappingReviews(theirs);
+      // What was just read is in the database, whichever side's decision stands here.
+      const here = new Map((await db.meta.bulkGet(theirs.map((d) => `mapping:${d.id}`))).map((row) => [(row?.value as StoredDecision | undefined)?.id, (row?.value as StoredDecision | undefined)?.reviewedAt]));
+      await markDecisionsSent(theirs.filter((d) => here.get(d.id) === d.reviewedAt));
+      cursor = Math.max(cursor, ...page.map((r) => Number(r.seq)));
+      await db.meta.put({ key: KEY.decisionsCursor, value: cursor });
+      if (page.length < PULL_BATCH) break;
+    }
+  } catch (err) {
+    if (!noSuchFunction(err)) throw err;
+  }
+  return { pushed, pulled };
+}
+
 /** Recompute schedules and day totals from the merged history, as a merged backup restore does. */
 async function rebuildIfNeeded(): Promise<void> {
   const db = getDb();
@@ -265,7 +340,7 @@ async function run(now: Date): Promise<SyncResult> {
   const db = getDb();
   const transport = cloudTransport();
   const code = await meta<string>(KEY.code);
-  if (!transport || !code) return { ran: false, pushed: 0, pulled: 0, pending: 0, pullDeferred: false };
+  if (!transport || !code) return { ran: false, pushed: 0, pulled: 0, pending: 0, pullDeferred: false, decisionsPushed: 0, decisionsPulled: 0 };
   try {
     const pushed = await pushEvents(transport, code);
     // Schedules are not rebuilt under a session that is in progress here: the
@@ -274,12 +349,14 @@ async function run(now: Date): Promise<SyncResult> {
     await syncPlans(transport, code, !pullDeferred);
     const pulled = pullDeferred ? 0 : await pullEvents(transport, code);
     if (!pullDeferred) await rebuildIfNeeded();
+    const decisions = await syncDecisions(transport, code, !pullDeferred);
     await db.transaction('rw', db.meta, async () => {
       await db.meta.put({ key: KEY.lastOkAt, value: now.toISOString() });
       await db.meta.delete(KEY.lastError);
     });
     if (pushed > 0 || pulled > 0) await audit('sync.run', 'events', 'ok', `${pushed} sent, ${pulled} received`);
-    return { ran: true, pushed, pulled, pending: (await pendingEventIds()).length, pullDeferred };
+    if (decisions.pushed > 0 || decisions.pulled > 0) await audit('sync.run', 'link decisions', 'ok', `${decisions.pushed} sent, ${decisions.pulled} received`);
+    return { ran: true, pushed, pulled, pending: (await pendingEventIds()).length, pullDeferred, decisionsPushed: decisions.pushed, decisionsPulled: decisions.pulled };
   } catch (err) {
     const problem: CloudProblem = err instanceof CloudError ? err.problem : 'rejected';
     await db.meta.put({ key: KEY.lastError, value: { at: now.toISOString(), problem, message: String((err as Error)?.message ?? err).slice(0, 200) } });

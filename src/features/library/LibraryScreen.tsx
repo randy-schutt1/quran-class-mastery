@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button, Dialog, EmptyState, Field, inputClass, Loading, Notice, PageTitle, Panel } from '@/components/ui';
 import type { LibraryFileRow } from '@/domain/types';
 import { useLive } from '@/lib/use-live';
@@ -10,6 +10,7 @@ import { formatDateShort, studyDateOf } from '@/lib/time';
 import { probeLocalSeed, type LocalSeedStatus } from '@/services/content-admin';
 import { addLibraryFile, fetchLocalMaterial, LARGE_FILE_BYTES, openLibraryBlob, removeLibraryFile, setLibrarySource } from '@/services/library';
 import { logError } from '@/services/logs';
+import { fetchPdfOnRequest, filesNow, refreshPrivateFiles, subscribeFiles, type PrivatePdf } from '@/services/private-files';
 import { describeStorageError, getDb } from '@/storage/db';
 import { useStudyData } from '../data';
 
@@ -92,6 +93,9 @@ function Library() {
   const fileParam = params.get('file');
   const pageParam = Number(params.get('page')) || null;
 
+  // The owner's course PDFs in private storage: what is there, and what is arriving now.
+  const storage = useSyncExternalStore(subscribeFiles, filesNow, filesNow);
+
   useEffect(() => {
     void probeLocalSeed().then(setSeed);
   }, []);
@@ -125,17 +129,98 @@ function Library() {
     if (inputRef.current) inputRef.current.value = '';
   };
 
+  const offered = storage.manifest?.pdfs ?? [];
+  const arriving = storage.doing;
+  const fetchOne = async (pdf: PrivatePdf) => {
+    setBusy(pdf.name);
+    const r = await fetchPdfOnRequest(pdf.sha256, sources);
+    setMessages([{ tone: r.ok ? 'good' : 'error', text: r.message }]);
+    setBusy(null);
+  };
+  const wantedOffered = !!wanted && offered.some((p) => p.sha256 === wanted.sha256 || p.name === wanted.fileName);
+
   return (
     <div>
-      <PageTitle title="Library" lead="Your own reference PDFs, stored in this browser and never uploaded. Source links on words and lessons open here at the right page." />
+      <PageTitle title="Library" lead="Your reference PDFs, kept in this browser. Your course PDFs arrive from your private storage once this device has your sync code. A file you add here yourself stays on this device and is never uploaded. Source links on words and lessons open here at the right page." />
 
       {wantedMissing ? (
         <Notice tone="warn" className="mb-4" title={`“${wanted?.title}” is not in your library yet`}>
-          The link points to {pageParam ? `PDF page ${pageParam} of ` : ''}the file <strong>{wanted?.fileName}</strong>. Add that PDF below and the link will open it at the page.
+          The link points to {pageParam ? `PDF page ${pageParam} of ` : ''}the file <strong>{wanted?.fileName}</strong>.{' '}
+          {wantedOffered
+            ? arriving
+              ? 'It is arriving from your storage now, and the link will open it at the page when it is here.'
+              : 'It is in your storage: use Download below and the link will open it at the page.'
+            : storage.phase === 'off'
+              ? 'Turn on sync in Settings and it arrives by itself, or add that PDF below. The link will then open it at the page.'
+              : 'Add that PDF below and the link will open it at the page.'}
         </Notice>
       ) : null}
 
       {open ? <div className="mb-4"><Viewer key={`${open.id}:${openPage}`} file={open} page={openPage} onClose={() => setOpenId(null)} /></div> : null}
+
+      {storage.phase !== 'unavailable' && storage.phase !== 'idle' ? (
+        <Panel className="mb-4">
+          <h2 className="font-semibold">Your course PDFs</h2>
+          {storage.phase === 'off' && offered.length === 0 ? (
+            <p className="mt-1 text-sm text-ink-soft">
+              Your course PDFs are kept in your private storage and arrive here by themselves once this device has your sync code. Nothing else can fetch them.{' '}
+              <Link className="underline underline-offset-2" href="/settings/#sync">
+                Turn on sync in Settings
+              </Link>
+              .
+            </p>
+          ) : storage.phase === 'refused' ? (
+            <Notice tone="error" className="mt-2">
+              Your file storage does not accept this device&rsquo;s sync code, so nothing can be fetched here. Files already in your library are unchanged.
+            </Notice>
+          ) : storage.phase === 'empty' ? (
+            <p className="mt-1 text-sm text-ink-soft">
+              Your private storage holds no files yet. On the Mac that has them, run <code>npm run files:upload</code>; they then arrive here by themselves.
+            </p>
+          ) : (
+            <>
+              <p className="mt-1 text-sm text-ink-soft">
+                From your private storage, which hands them only to a device that has your sync code.{storage.phase === 'off' ? ' Sync is off on this device, so nothing more can be fetched until it is turned on.' : ''}
+              </p>
+              <ul className="mt-1 divide-y divide-line">
+                {offered.map((p) => {
+                  const have = files.some((f) => f.sha256 === p.sha256);
+                  const now = arriving?.name === p.name ? arriving : null;
+                  return (
+                    <li key={p.sha256} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                      <span className="min-w-0 break-all">
+                        {p.name} <span className="text-ink-soft">({mb(p.bytes)})</span>
+                        {p.onRequest && !have ? <span className="block text-ink-soft">Fetched only when you ask. It is large: it takes a while, and a phone may refuse to store it.</span> : null}
+                      </span>
+                      {have ? (
+                        <span className="text-ink-soft">In library</span>
+                      ) : now ? (
+                        <span role="status">Arriving: {Math.min(100, Math.round((now.received / Math.max(1, now.total)) * 100))}%</span>
+                      ) : storage.phase === 'working' && !p.onRequest ? (
+                        <span className="text-ink-soft">Waiting its turn</span>
+                      ) : (
+                        <Button busy={busy === p.name} disabled={(busy !== null && busy !== p.name) || storage.phase === 'working' || storage.phase === 'off'} onClick={() => void fetchOne(p)}>
+                          Download
+                        </Button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              {storage.problems.length > 0 ? (
+                <Notice tone={storage.phase === 'offline' ? 'warn' : 'error'} className="mt-2">
+                  {storage.problems.map((text) => (
+                    <p key={text}>{text}</p>
+                  ))}
+                  <Button className="mt-2" onClick={() => void refreshPrivateFiles(sources)}>
+                    Try again
+                  </Button>
+                </Notice>
+              ) : null}
+            </>
+          )}
+        </Panel>
+      ) : null}
 
       <Panel>
         <h2 className="font-semibold">Add PDFs</h2>
@@ -172,7 +257,7 @@ function Library() {
 
       <h2 className="mb-2 mt-5 font-semibold">In your library ({files.length})</h2>
       {files.length === 0 ? (
-        <EmptyState title="Add your reference PDFs">Choose the course workbook and any other PDFs you study from. They stay on this device. Until the workbook is here, source-page links can only tell you the page number to look up.</EmptyState>
+        <EmptyState title="No PDFs here yet">With sync on, your course PDFs arrive here by themselves. You can also choose PDFs from this device; those stay on it. Until the workbook is here, source-page links can only tell you the page number to look up.</EmptyState>
       ) : (
         <ul className="space-y-2">
           {[...files].sort((a, b) => a.name.localeCompare(b.name)).map((f) => {

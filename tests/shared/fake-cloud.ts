@@ -15,6 +15,7 @@ import { PGlite } from '@electric-sql/pglite';
 
 const MIGRATIONS = join(process.cwd(), 'supabase', 'migrations');
 const SCHEMA = 'quran_mastery';
+const BUCKET = 'quran-mastery';
 
 const SUPABASE_STUB = `
   create role anon nologin;
@@ -28,6 +29,23 @@ const SUPABASE_STUB = `
     as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema auth to anon, authenticated, project_owner;
   grant references on auth.users to project_owner;
+
+  -- Supabase's file storage keeps one row per bucket and one per stored file
+  -- in its own schema, with row level security on, and lets the project owner
+  -- add buckets and access rules. Only the columns the migration and the app
+  -- rely on are here. The storage service itself is not: tests read these rows
+  -- as the anon role, which is what that service does on a download.
+  create schema storage;
+  create table storage.buckets (id text primary key, name text not null unique, public boolean not null default false);
+  create table storage.objects (id bigint generated always as identity primary key, bucket_id text not null references storage.buckets (id), name text not null, unique (bucket_id, name));
+  alter table storage.buckets enable row level security;
+  alter table storage.objects enable row level security;
+  alter table storage.objects force row level security;
+  grant usage on schema storage to anon, authenticated, project_owner;
+  grant select on storage.buckets, storage.objects to anon, authenticated;
+  -- On Supabase the project owner may add rules to these tables; here that takes owning them.
+  alter table storage.buckets owner to project_owner;
+  alter table storage.objects owner to project_owner;
 `;
 
 export class CloudCallError extends Error {
@@ -48,6 +66,21 @@ export interface FakeCloud {
   asAnon<T = Record<string, unknown>>(syncKey: string | null, sql: string, params?: unknown[]): Promise<T[]>;
   /** Run SQL as the project owner would from the dashboard. */
   admin<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
+  /** The private bucket, as the storage service treats it. */
+  files: {
+    /** Put a file in the bucket, as the project owner does from the Mac. */
+    put(path: string, data: Uint8Array): Promise<void>;
+    /** Download a file with the given code in the request header. Null when the storage's rules show this caller no such file. */
+    get(path: string, syncKey: string | null): Promise<Uint8Array | null>;
+    /** Record that a file is in the bucket without holding its bytes here (a large file served from disk by the caller). */
+    register(path: string): Promise<void>;
+    /** Whether the storage's rules show this caller the file at this path. */
+    visible(path: string, syncKey: string | null): Promise<boolean>;
+    /** Tell the database what the bucket holds, as the upload script does last. */
+    list(list: unknown): Promise<void>;
+    /** Register the files-only code, as the project owner does once. */
+    reader(code: string): Promise<void>;
+  };
   close(): Promise<void>;
 }
 
@@ -96,8 +129,43 @@ export async function createFakeCloud(): Promise<FakeCloud> {
     throw new CloudCallError(e.code ?? 'XX000', e.message ?? String(error));
   };
 
+  // What the storage service does on a download: look the file up as the
+  // caller, under the bucket's rules, and hand over the bytes only if that
+  // finds it. The bytes themselves are kept here, not in Postgres.
+  const stored = new Map<string, Uint8Array>();
+  const asOwner = async <T>(sql: string, params: unknown[] = []): Promise<T[]> => {
+    await db.exec('set role project_owner');
+    try {
+      return (await db.query<T>(sql, params)).rows;
+    } finally {
+      await db.exec('reset role');
+    }
+  };
+
   return {
     db,
+    files: {
+      async put(path, data) {
+        stored.set(path, data);
+        await asOwner('insert into storage.objects (bucket_id, name) values ($1, $2) on conflict do nothing', [BUCKET, path]);
+      },
+      async get(path, syncKey) {
+        return (await this.visible(path, syncKey)) ? (stored.get(path) ?? null) : null;
+      },
+      async register(path) {
+        await asOwner('insert into storage.objects (bucket_id, name) values ($1, $2) on conflict do nothing', [BUCKET, path]);
+      },
+      async visible(path, syncKey) {
+        const seen = await withRole(syncKey, async (tx) => (await tx.query('select 1 from storage.objects where bucket_id = $1 and name = $2', [BUCKET, path])).rows);
+        return seen.length > 0;
+      },
+      async list(list) {
+        await asOwner(`insert into ${SCHEMA}.file_list (slot, body) values (1, $1) on conflict (slot) do update set body = excluded.body, updated_at = now()`, [JSON.stringify(list)]);
+      },
+      async reader(code) {
+        await asOwner(`insert into ${SCHEMA}.file_reader (slot, key_hash) values (1, encode(sha256(convert_to($1, 'UTF8')), 'hex')) on conflict (slot) do update set key_hash = excluded.key_hash`, [code]);
+      },
+    },
     async call(fn, args, syncKey) {
       const info = functions.get(fn);
       if (!info) throw new CloudCallError('PGRST202', `Could not find the function ${SCHEMA}.${fn}`);

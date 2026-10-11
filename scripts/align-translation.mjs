@@ -163,5 +163,5 @@ if (process.argv.includes('--check')) {
 } else {
   mkdirSync(dirname(OUT), { recursive: true });
   writeFileSync(OUT, text);
-  console.log(`work/translation-candidates.json: ${(Buffer.byteLength(text) / 1024).toFixed(0)} KB. Build with QCM_BUNDLE_TRANSLATION=1 to carry it to the review screen.`);
+  console.log(`work/translation-candidates.json: ${(Buffer.byteLength(text) / 1024).toFixed(0)} KB. npm run files:upload carries it, without the gloss's words, to the review screen on the owner's devices.`);
 }

@@ -425,13 +425,18 @@ export interface ResetOptions {
 export async function resetData(opts: ResetOptions, now = new Date()): Promise<{ snapshotId: number | null }> {
   const db = getDb();
   const snapshotId = opts.progress ? await takeSnapshot('Before reset', now) : null;
-  await db.transaction('rw', [db.profile, db.settings, db.plans, db.days, db.events, db.schedules, db.sessions, db.annotations, db.milestones, db.packs, db.lessons, db.vocab, db.examples, db.contentHistory, db.libraryFiles, db.libraryBlobs, db.meta, db.syncedEvents], async () => {
+  await db.transaction('rw', [db.profile, db.settings, db.plans, db.days, db.events, db.schedules, db.sessions, db.annotations, db.milestones, db.packs, db.lessons, db.vocab, db.examples, db.contentHistory, db.libraryFiles, db.libraryBlobs, db.meta, db.syncedEvents, db.privateFiles], async () => {
     if (opts.progress) {
       await Promise.all([db.profile.clear(), db.settings.clear(), db.plans.clear(), db.days.clear(), db.events.clear(), db.schedules.clear(), db.sessions.clear(), db.annotations.clear(), db.milestones.clear(), db.syncedEvents.clear()]);
       await db.meta.delete('lastBackupAt');
       // A reset also unlinks this device from sync. Otherwise the next sync
       // would bring everything straight back from the cloud copy.
-      await db.meta.bulkDelete(['sync.code', 'sync.cursor', 'sync.lastOkAt', 'sync.lastError', 'sync.linkedAt', 'sync.rebuildNeeded']);
+      await db.meta.bulkDelete(['sync.code', 'sync.cursor', 'sync.lastOkAt', 'sync.lastError', 'sync.linkedAt', 'sync.rebuildNeeded', 'sync.decisionsCursor']);
+      await db.meta.bulkDelete(await db.meta.where('key').startsWith('mappingSent:').primaryKeys());
+      // The verse translation and the list of the owner's files came with the sync code and go with it.
+      // PDFs already in the Library are the Library's own choice, below.
+      await db.privateFiles.clear();
+      await db.meta.bulkDelete(['files.manifest', 'files.fetched']);
     }
     if (opts.content) {
       await Promise.all([db.packs.clear(), db.lessons.clear(), db.vocab.clear(), db.examples.clear(), db.contentHistory.clear()]);
