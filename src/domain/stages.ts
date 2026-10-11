@@ -1,12 +1,12 @@
 import { baseLetters } from '@/lib/arabic';
 import { shuffled } from '@/lib/random';
 import { studyDateOf } from '@/lib/time';
+import { cardMaker, spellingKey } from './cards';
 import { isVocabEligible } from './content';
-import { itemShape } from './formats';
 import { meaningsOverlap } from './grading';
 import { type StepState } from './path';
 import { PATH } from './path-config';
-import { contextOptionsFor, exampleOf, lookAlikes, pickDistractors, sameSpelling, spellingKey, type ContextOption, type CourseData } from './planner';
+import type { CourseData } from './planner';
 import { buildPools, draw, type PoolName, type Pools } from './selection';
 import type { EventRow, Format, ItemReason, ScheduleRow, SessionItem, SessionKind, SettingsRow, StageId, StageTag, VocabRow } from './types';
 
@@ -27,6 +27,8 @@ export interface StageInput {
   recentWords: string[];
   /** Words the learner has met: introduced in a step, or already on a schedule. */
   known: Set<string>;
+  /** Words an earlier step went forward without. They are mixed in ahead of everything else. */
+  carried?: string[];
   settings: Pick<SettingsRow, 'recallInput' | 'pathDepth' | 'arabicInput'>;
   now: Date;
   tz: string;
@@ -77,102 +79,28 @@ export function buildStage(input: StageInput): StageSession {
   const today = studyDateOf(input.now, input.tz);
   const depth = settings.pathDepth;
   const tagOf = (s: StageTag) => ({ unitId: step.unitId, stage: s });
-  const item = (v: VocabRow, format: Format, reason: ItemReason, extra: Partial<SessionItem> = {}): SessionItem => ({ key: '', ...itemShape(v.id, format), reason, state: 'pending', ...extra });
-
-  /** One representative per written form, in course order: entries spelled alike are one prompt. */
-  const reps = (words: VocabRow[]): VocabRow[] => {
-    const seen = new Set<string>();
-    return words.filter((v) => (seen.has(spellingKey(v)) ? false : (seen.add(spellingKey(v)), true)));
-  };
-  const twinsOf = (v: VocabRow) => sameSpelling(course.vocab, v).filter((t) => isVocabEligible(t) && known(t.id));
-  /** Entries written differently that the course lists with the same meaning, one per spelling. */
-  const partnersOf = (v: VocabRow) => reps(course.vocab.filter((o) => o.id !== v.id && isVocabEligible(o) && known(o.id) && spellingKey(o) !== spellingKey(v) && meaningsOverlap(o.meanings, v.meanings)));
-
-  const recallFormat: Format = settings.recallInput === 'self' ? 'flash-meaning' : 'typed-meaning';
-  const recall = (v: VocabRow, reason: ItemReason, tags: Partial<SessionItem>, format: Format = recallFormat): SessionItem => {
-    const twins = twinsOf(v);
-    const wrong = pickDistractors(course, v, `${seed}:down:${v.id}`, 'meaning', 3);
-    return item(v, format, reason, {
-      ...tags,
-      ...(twins.length > 0 ? { group: [v.id, ...twins.map((t) => t.id)] } : {}),
-      // A missed typed answer comes back first as a choice. Not for a spelling with several meanings: that is a "choose all".
-      ...(twins.length === 0 && wrong.length > 0 ? { stepDown: { format: 'mc-meaning' as Format, choices: shuffled([v.id, ...wrong], `${seed}:downo:${v.id}`) } } : {}),
-    });
-  };
-
-  const chooseMeaning = (v: VocabRow, tags: Partial<SessionItem>): SessionItem => {
-    const twins = twinsOf(v);
-    const wrong = pickDistractors(course, v, `${seed}:m:${v.id}`, 'meaning', 3);
-    if (twins.length > 0) {
-      const group = [v.id, ...twins.map((t) => t.id)];
-      return item(v, 'contrast', 'step', { ...tags, ask: 'meaning', group, choices: shuffled([...group, ...wrong.slice(0, Math.max(2, 4 - group.length))], `${seed}:mo:${v.id}`) });
-    }
-    return item(v, 'mc-meaning', 'step', { ...tags, choices: shuffled([v.id, ...wrong], `${seed}:mo:${v.id}`) });
-  };
-
-  const chooseArabic = (v: VocabRow, format: 'mc-arabic' | 'bank-arabic', wrongCount: number, tags: Partial<SessionItem>): SessionItem => {
-    const partners = partnersOf(v);
-    const wrong = pickDistractors(course, v, `${seed}:a:${format}:${v.id}`, 'arabic', wrongCount);
-    if (partners.length > 0) {
-      const group = [v.id, ...partners.map((p) => p.id)];
-      return item(v, 'contrast', 'step', { ...tags, ask: 'arabic', group, choices: shuffled([...group, ...wrong.slice(0, Math.max(2, wrongCount + 1 - group.length))], `${seed}:ao:${format}:${v.id}`) });
-    }
-    // Nothing plausible to choose between: fall back to saying it aloud and grading oneself.
-    if (wrong.length === 0) return item(v, 'say-arabic', 'step', tags);
-    return item(v, format, 'step', { ...tags, choices: shuffled([v.id, ...wrong], `${seed}:ao:${format}:${v.id}`) });
-  };
+  const make = cardMaker({ course, seed, known, recallInput: settings.recallInput });
+  const { item, reps, recallFormat } = make;
+  const recall = (v: VocabRow, reason: ItemReason, tags: Partial<SessionItem>, format: Format = recallFormat) => make.recall(v, reason, tags, format);
+  const chooseMeaning = (v: VocabRow, tags: Partial<SessionItem>) => make.chooseMeaning(v, 'step', tags);
+  const chooseArabic = (v: VocabRow, format: 'mc-arabic' | 'bank-arabic', wrongCount: number, tags: Partial<SessionItem>) => make.chooseArabic(v, format, wrongCount, 'step', tags);
 
   // ----- words in ayahs -----
-  const segmentText = (o: ContextOption): string | null => exampleOf(course, o.exampleId)?.segments[o.segmentIndex]?.text ?? null;
-  /** Ayahs for a word, those where it stands alone (no particle written onto it) first. */
-  const ayahsFor = (v: VocabRow): ContextOption[] => {
-    const all = contextOptionsFor(course, v.id).slice(0, 6);
-    const plain = all.filter((o) => baseLetters(segmentText(o) ?? '') === baseLetters(v.arabic));
-    const rest = all.filter((o) => !plain.includes(o));
-    return [...shuffled(plain, `${seed}:ay:${v.id}`), ...shuffled(rest, `${seed}:ay2:${v.id}`)];
-  };
-  const spot = (v: VocabRow, o: ContextOption, tags: Partial<SessionItem>): SessionItem => item(v, 'spot-form', 'step', { ...tags, exampleId: o.exampleId, segmentIndex: o.segmentIndex });
-  const cloze = (v: VocabRow, o: ContextOption, tags: Partial<SessionItem>): SessionItem | null => {
-    const target = segmentText(o);
-    if (!target) return null;
-    const wrong = pickDistractors(course, v, `${seed}:c:${v.id}`, 'arabic', 6);
-    // Every choice is a word as it stands in the Qur'an text, so the style of writing gives nothing away.
-    const fromText: { id: string; text: string }[] = [];
-    for (const id of wrong) {
-      if (fromText.length >= 3) break;
-      const other = byId.get(id);
-      const first = other ? contextOptionsFor(course, id)[0] : undefined;
-      const text = first ? segmentText(first) : null;
-      if (!text || baseLetters(text) === baseLetters(target) || fromText.some((p) => baseLetters(p.text) === baseLetters(text))) continue;
-      fromText.push({ id, text });
-    }
-    // Failing that, every choice (the right one too) is shown as the course writes it.
-    const pairs = fromText.length >= 2 ? [{ id: v.id, text: target }, ...fromText] : [v.id, ...wrong.slice(0, 3)].map((id) => ({ id, text: (byId.get(id) as VocabRow).arabic }));
-    if (pairs.length < 2) return null;
-    const order = shuffled(pairs, `${seed}:co:${v.id}`);
-    return item(v, 'cloze-ar', 'step', { ...tags, exampleId: o.exampleId, segmentIndex: o.segmentIndex, choices: order.map((p) => p.id), options: order.map((p) => p.text) });
-  };
-  /** Told apart from the entries written with the same letters. */
-  const lookAlikeDrill = (v: VocabRow, tags: Partial<SessionItem>): SessionItem | null => {
-    const alike = reps(lookAlikes(course.vocab, v).filter((o) => isVocabEligible(o) && spellingKey(o) !== spellingKey(v) && !meaningsOverlap(o.meanings, v.meanings)));
-    if (alike.length === 0) return null;
-    return item(v, 'contrast', 'step', { ...tags, ask: 'arabic', group: [v.id], choices: shuffled([v.id, ...alike.slice(0, 3).map((o) => o.id)], `${seed}:la:${v.id}`) });
-  };
   const inAyah = (v: VocabRow, tags: Partial<SessionItem>, both: boolean): SessionItem[] => {
     const out: SessionItem[] = [];
-    const ayahs = twinsOf(v).length > 0 ? [] : ayahsFor(v);
+    const ayahs = make.ayahsFor(v);
     const two = input.bilingual?.(v, `${seed}:bi:${v.id}`);
-    if (ayahs[0]) out.push(spot(v, ayahs[0], tags));
+    if (ayahs[0]) out.push(make.spot(v, ayahs[0], 'step', tags));
     if (both) {
       if (two) out.push({ ...two, ...tags });
       else if (ayahs[0]) {
         // The same ayah the word was just found in, now with the word left out. Which of several words fits an
         // unseen ayah cannot be worked out by a learner; which word stood in an ayah read a moment ago can be recalled.
-        const c = cloze(v, ayahs[0], tags);
+        const c = make.cloze(v, ayahs[0], 'step', tags);
         if (c) out.push(c);
       }
     }
-    if (out.length === 0) out.push(lookAlikeDrill(v, tags) ?? recall(v, 'step', tags));
+    if (out.length === 0) out.push(make.lookAlikeDrill(v, 'step', tags) ?? recall(v, 'step', tags));
     return out;
   };
 
@@ -181,7 +109,7 @@ export function buildStage(input: StageInput): StageSession {
   const taken = new Set<string>([...stepWords.map((v) => v.id), ...stepWords.map(spellingKey)]);
   const reviews = (count: number, order: PoolName[]): SessionItem[] => {
     if (count <= 0) return [];
-    pools ??= buildPools({ course, schedules: input.schedules, exclude: inStep, recentWords: new Set(input.recentWords), carried: new Set(), now: input.now, tz: input.tz });
+    pools ??= buildPools({ course, schedules: input.schedules, exclude: inStep, recentWords: new Set(input.recentWords), carried: new Set(input.carried ?? []), now: input.now, tz: input.tz });
     return draw(pools, order, count, taken).map(({ vocab, from }) => recall(vocab, REASON[from], { stage: 'review' }));
   };
 
@@ -319,9 +247,99 @@ export function buildStage(input: StageInput): StageSession {
       const a = chooseArabic(v, 'mc-arabic', 3, tags);
       if (a.format === 'mc-arabic') rest.push(a);
     }
-    pools ??= buildPools({ course, schedules: input.schedules, exclude: inStep, recentWords: new Set(input.recentWords), carried: new Set(), now: input.now, tz: input.tz });
+    pools ??= buildPools({ course, schedules: input.schedules, exclude: inStep, recentWords: new Set(input.recentWords), carried: new Set(input.carried ?? []), now: input.now, tz: input.tz });
     rest.push(...draw(pools, ['recent', 'weak', 'due', 'older'], PATH.check.recentTyped, taken).map(({ vocab }) => item(vocab, 'typed-meaning', 'recent', tags)));
   }
   const all = [...typed, ...shuffled(rest, `${seed}:rest`)];
   return { items: all.map((it) => ({ ...it, runSize: all.length })), exam: true, kind: 'check', stage: tag };
+}
+
+// ---------- Checks and mixes across more than one step ----------
+
+export interface WideInput {
+  course: CourseData;
+  schedules: ScheduleRow[];
+  settings: Pick<SettingsRow, 'recallInput'>;
+  now: Date;
+  tz: string;
+  seed: string;
+}
+
+/** Take one from each list in turn until there are enough. */
+function roundRobin<T>(lists: T[][], count: number): T[] {
+  const out: T[] = [];
+  for (let round = 0; out.length < count && lists.some((l) => l.length > round); round += 1) for (const l of lists) if (l[round] !== undefined && out.length < count) out.push(l[round]);
+  return out;
+}
+
+/**
+ * The check across a whole lesson, taken on a later day than its last step.
+ * No hints and results at the end. Words come evenly from every step.
+ */
+export function buildLessonCheck(input: WideInput & { lessonId: string; steps: string[][] }): SessionItem[] {
+  const { course, seed } = input;
+  const introduced = new Set(input.schedules.filter((s) => s.skill === 'recall').map((s) => s.vocabId));
+  const make = cardMaker({ course, seed, known: (id) => introduced.has(id), recallInput: 'typed' });
+  const tags = { unitId: `${input.lessonId}#check`, stage: 'lesson-check' as const };
+  const lists = input.steps.map((ids) => shuffled(make.reps(ids.map((id) => make.byId.get(id)).filter((v): v is VocabRow => !!v && isVocabEligible(v))), `${seed}:${ids[0]}`));
+  const words = roundRobin(lists, PATH.lessonCheckItems);
+  const items = shuffled(words, `${seed}:order`).map((v, i) => {
+    // About one in three is asked from the meaning.
+    const arabic = i % 3 === 2 ? make.chooseArabic(v, 'mc-arabic', 3, 'quiz', tags) : null;
+    return arabic?.format === 'mc-arabic' ? arabic : make.item(v, 'typed-meaning', 'quiz', tags);
+  });
+  return items.map((it) => ({ ...it, runSize: items.length }));
+}
+
+/**
+ * The checkpoint for a part of the course: words from every lesson of it,
+ * the weak ones and the ones never yet recalled on a later day first.
+ */
+export function buildPartCheck(input: WideInput & { partId: string; lessonIds: string[] }): SessionItem[] {
+  const { course, seed } = input;
+  const rows = new Map(input.schedules.filter((s) => s.skill === 'recall').map((s) => [s.vocabId, s]));
+  const make = cardMaker({ course, seed, known: (id) => rows.has(id), recallInput: 'typed' });
+  const tags = { unitId: `${input.partId}#check`, stage: 'part-check' as const };
+  const need = (v: VocabRow): number => {
+    const r = rows.get(v.id) as ScheduleRow;
+    return r.stats.lastResult === 'fail' || (r.stats.recent.match(/[fh]/g) ?? []).length >= 2 ? 0 : r.stats.delayedCorrect === 0 ? 1 : 2;
+  };
+  const lists = input.lessonIds.map((lessonId) => {
+    const words = make.reps(course.vocab.filter((v) => v.lessonId === lessonId && isVocabEligible(v) && rows.has(v.id)));
+    return shuffled(words, `${seed}:${lessonId}`).sort((a, b) => need(a) - need(b) || (rows.get(a.id) as ScheduleRow).fsrs.stability - (rows.get(b.id) as ScheduleRow).fsrs.stability);
+  });
+  const words = roundRobin(lists, PATH.partCheckItems);
+  const items = shuffled(words, `${seed}:order`).map((v, i) => {
+    const turn = i % 4;
+    if (turn === 1) return make.chooseMeaning(v, 'quiz', tags).format === 'mc-meaning' ? make.chooseMeaning(v, 'quiz', tags) : make.item(v, 'typed-meaning', 'quiz', tags);
+    if (turn === 3) {
+      const arabic = make.chooseArabic(v, 'mc-arabic', 3, 'quiz', tags);
+      if (arabic.format === 'mc-arabic') return arabic;
+    }
+    return make.item(v, 'typed-meaning', 'quiz', tags);
+  });
+  return items.map((it) => ({ ...it, runSize: items.length }));
+}
+
+/**
+ * The weekly mix: a spread across everything introduced, older words above
+ * all. It is ordinary practice with feedback; what is missed shows up as weak.
+ */
+export function buildWeekly(input: WideInput): SessionItem[] {
+  const { course, seed } = input;
+  const introduced = new Set(input.schedules.filter((s) => s.skill === 'recall').map((s) => s.vocabId));
+  const make = cardMaker({ course, seed, known: (id) => introduced.has(id), recallInput: input.settings.recallInput });
+  const pools = buildPools({ course, schedules: input.schedules, exclude: new Set(), recentWords: new Set(), carried: new Set(), now: input.now, tz: input.tz });
+  const taken = new Set<string>();
+  const half = Math.ceil(PATH.weeklyItems / 2);
+  const picked = [...draw(pools, ['older'], half, taken), ...draw(pools, ['weak', 'due'], Math.ceil(half / 2), taken), ...draw(pools, ['recent'], PATH.weeklyItems, taken)];
+  picked.push(...draw(pools, ['older', 'due', 'weak', 'recent'], PATH.weeklyItems - picked.length, taken));
+  const tags = { unitId: 'weekly#mix', stage: 'weekly' as const };
+  return shuffled(picked.slice(0, PATH.weeklyItems), `${seed}:order`).map(({ vocab, from }, i) => {
+    const turn = i % 5;
+    const ayah = turn === 3 ? make.ayahsFor(vocab)[0] : undefined;
+    if (ayah) return make.spot(vocab, ayah, REASON[from], tags);
+    if (turn === 1) return make.chooseArabic(vocab, 'bank-arabic', 5, REASON[from], tags);
+    return make.recall(vocab, REASON[from], tags);
+  });
 }

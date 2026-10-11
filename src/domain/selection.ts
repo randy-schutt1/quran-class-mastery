@@ -2,7 +2,8 @@ import { addDays, studyDateOf } from '@/lib/time';
 import { isVocabEligible } from './content';
 import { isWeak } from './mastery';
 import { PATH } from './path-config';
-import { spellingKey, type CourseData } from './planner';
+import { spellingKey } from './cards';
+import type { CourseData } from './planner';
 import { isDue } from './scheduler';
 import type { ScheduleRow, VocabRow } from './types';
 

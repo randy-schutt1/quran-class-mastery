@@ -7,13 +7,14 @@ import { WordArabic } from '@/components/arabic';
 import { Bar, Button, EmptyState, LinkButton, Loading, Notice, PageTitle, Panel, StageBadge, StatusBadge } from '@/components/ui';
 import { isVocabEligible } from '@/domain/content';
 import { stageOf } from '@/domain/mastery';
+import { PATH } from '@/domain/path-config';
 import { lessonProgress } from '@/domain/reports';
 import { useNow } from '@/lib/use-live';
 import { logError } from '@/services/logs';
 import { unlockLesson } from '@/services/plans';
 import { policyOf } from '@/services/study';
 import { usePathEvents, useStudyData } from '../data';
-import { pathOf, startLesson, startQuiz } from '../session-start';
+import { pathOf, startLesson, startLessonCheck, startQuiz } from '../session-start';
 import { StepRow } from './StepParts';
 import { StartFeedback } from '../shared/OpenSessionDialog';
 import { useStart } from '../shared/useStart';
@@ -156,6 +157,25 @@ function Lesson() {
               <StepRow key={step.unitId} data={data} path={path} events={pathEvents} step={step} total={realSteps.length} current={access.current?.unitId === step.unitId} s={s} />
             ))}
           </ol>
+        </Panel>
+      ) : null}
+
+      {access?.unlocked && access.ready && realSteps.length > 0 ? (
+        <Panel className="mt-3" aria-label="Lesson check">
+          <h2 className="font-semibold">Lesson check</h2>
+          <p className="mt-1 text-sm text-ink-soft">
+            Every step of this lesson together, on a later day than the last of them. No hints, results at the end. Passing at {Math.round(PATH.passShare * 100)}% shows the lesson is holding.
+            {access.check.lastScore !== null ? ` Last taken: ${Math.round(access.check.lastScore * 100)}%${access.check.passed ? ', passed' : ''}.` : ''}
+          </p>
+          {access.check.passed ? (
+            <p className="mt-2 text-sm font-semibold text-emerald-strong">Holding.</p>
+          ) : access.check.available ? (
+            <Button className="mt-3" variant="primary" busy={s.busy} onClick={() => s.start((replace) => startLessonCheck(data, path, id, replace))}>
+              Take the lesson check
+            </Button>
+          ) : (
+            <p className="mt-2 text-sm">It opens the day after the last step became ready.</p>
+          )}
         </Panel>
       ) : null}
 

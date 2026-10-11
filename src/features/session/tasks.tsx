@@ -125,6 +125,12 @@ function hintsFor(vocab: VocabRow): string[] {
   return [`It is in the list “${vocab.category}”.`, `Starts like this: ${pattern}`];
 }
 
+/** Hints are support, and support fades: a word at its retention milestone is asked without them. */
+export function hintsAllowed(item: SessionItem, data: StudyData): boolean {
+  if (!data.settings.hintsEnabled) return false;
+  return stageOf(data.scheduleByCard.get(item.cardId), new Date(), data.profile.timezone, policyOf(data.settings)) !== 'maintaining';
+}
+
 export function HintBar({ vocab, enabled, hints, onHint }: { vocab: VocabRow; enabled: boolean; hints: number; onHint: () => void }) {
   const all = useMemo(() => hintsFor(vocab), [vocab]);
   if (!enabled) return null;
@@ -320,7 +326,7 @@ export function FlashTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
       ) : null}
 
       {!turned ? (
-        !production ? <HintBar vocab={vocab} enabled={data.settings.hintsEnabled} hints={hints} onHint={() => { setHints((h) => h + 1); onInteract(); }} /> : null
+        !production ? <HintBar vocab={vocab} enabled={hintsAllowed(item, data)} hints={hints} onHint={() => { setHints((h) => h + 1); onInteract(); }} /> : null
       ) : (
         <div aria-live="polite">
           {production && attempt.trim() ? (
@@ -471,7 +477,7 @@ export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
 
       {result === null ? (
         <>
-          <HintBar vocab={vocab} enabled={data.settings.hintsEnabled && !example} hints={hints} onHint={() => { setHints((h) => h + 1); onInteract(); }} />
+          <HintBar vocab={vocab} enabled={hintsAllowed(item, data) && !example} hints={hints} onHint={() => { setHints((h) => h + 1); onInteract(); }} />
           <button type="button" className="mt-2 inline-flex min-h-11 items-center text-sm text-ink-soft underline underline-offset-2" onClick={() => { setResult('gave-up'); onInteract(); }}>
             I don&rsquo;t know, show me
           </button>

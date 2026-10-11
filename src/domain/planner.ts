@@ -1,11 +1,12 @@
-import { baseLetters } from '@/lib/arabic';
 import { shuffled } from '@/lib/random';
-import { isVocabEligible, usableSegmentIndex } from './content';
-import { meaningsOverlap } from './grading';
-import { isWeak } from './mastery';
-import { ayahByExampleId, contextChoices, exampleFromAyah, quranExampleId, type QuranIndex } from './quran';
+import { cardMaker, contextOptionsFor, contextReviewed, pickDistractors, spellingKey } from './cards';
+import { isVocabEligible } from './content';
+import { isWeak, stageOf } from './mastery';
+import type { QuranIndex } from './quran';
 import { isDue } from './scheduler';
 import { cardIdOf, type ExampleRow, type ItemReason, type LessonRow, type PlanRow, type ProfileRow, type ScheduleRow, type SessionItem, type SettingsRow, type Skill, type TaskType, type VocabRow } from './types';
+
+export { contextExampleFor, contextOptionsFor, contextReviewed, exampleOf, lookAlikes, pickDistractors, sameSpelling, spellingKey, type ContextOption } from './cards';
 
 // Session planning. Priority: overdue and due reviews, observed weak words,
 // the class assignment, new words within the time budget, then transfer to
@@ -22,17 +23,6 @@ export interface CourseData {
   quran?: QuranIndex | null;
   /** Word-in-ayah links a person has confirmed, as `exampleId|vocabId`. Only these may move a context schedule. */
   reviewedLinks?: Set<string>;
-}
-
-/**
- * Has a person confirmed that this word in this ayah is the course entry, in
- * its listed sense? The course's own example links count once the owner has
- * approved them. Links made by rule across the Qur'an say only that the word
- * is a form of the entry, so a meaning question on one of them is practice.
- */
-export function contextReviewed(course: CourseData, option: ContextOption, vocabId: string): boolean {
-  if (course.reviewedLinks?.has(`${option.exampleId}|${vocabId}`)) return true;
-  return course.examples.find((e) => e.id === option.exampleId)?.segments[option.segmentIndex]?.linkStatus === 'source-checked';
 }
 
 export interface LessonAccess {
@@ -76,80 +66,6 @@ export function inScope(plan: Pick<PlanRow, 'scope'>, lesson: LessonRow): boolea
   if (plan.scope.mode === 'parts') return plan.scope.partIds.includes(lesson.partId);
   if (plan.scope.mode === 'lessons') return plan.scope.lessonIds.includes(lesson.id);
   return true;
-}
-
-/** Entries that share this entry's exact spelling (the prompt alone cannot tell them apart). */
-export function sameSpelling(vocab: VocabRow[], v: VocabRow): VocabRow[] {
-  return vocab.filter((o) => o.id !== v.id && !o.retired && o.arabic.normalize('NFC') === v.arabic.normalize('NFC'));
-}
-
-/** Entries with the same consonant letters: easy to confuse, useful to contrast. */
-export function lookAlikes(vocab: VocabRow[], v: VocabRow): VocabRow[] {
-  const letters = baseLetters(v.arabic);
-  if (!letters) return [];
-  return vocab.filter((o) => o.id !== v.id && !o.retired && baseLetters(o.arabic) === letters);
-}
-
-/** One key per written form: entries that share it cannot be told apart by the Arabic alone. */
-export const spellingKey = (v: Pick<VocabRow, 'arabic'>): string => v.arabic.normalize('NFC');
-
-/**
- * Plausible wrong choices that cannot also be right. A choice is left out if
- * its meaning is one the course lists for the target's spelling (under the
- * target or under an entry spelled the same), or if it is written with the
- * target's letters. So neither direction can offer two acceptable answers.
- */
-export function pickDistractors(course: CourseData, target: VocabRow, seed: string, mode: 'meaning' | 'arabic' = 'meaning', count = 3): string[] {
-  const lessonPart = new Map(course.lessons.map((l) => [l.id, l.partId]));
-  const targetLetters = baseLetters(target.arabic);
-  const acceptable = [...target.meanings, ...sameSpelling(course.vocab, target).flatMap((t) => t.meanings)];
-  // When the choices are Arabic, a word written like any entry that carries the target's meaning would be a second right answer.
-  const lettersWithMeaning = new Set(mode === 'arabic' ? course.vocab.filter((v) => !v.retired && meaningsOverlap(v.meanings, target.meanings)).map((v) => baseLetters(v.arabic)) : []);
-  lettersWithMeaning.add(targetLetters);
-  const usable = course.vocab.filter((v) => v.id !== target.id && isVocabEligible(v) && !meaningsOverlap(v.meanings, acceptable) && !lettersWithMeaning.has(baseLetters(v.arabic)));
-  const tiers = [
-    usable.filter((v) => v.lessonId === target.lessonId),
-    usable.filter((v) => v.lessonId !== target.lessonId && lessonPart.get(v.lessonId) === lessonPart.get(target.lessonId)),
-    usable.filter((v) => lessonPart.get(v.lessonId) !== lessonPart.get(target.lessonId)),
-  ];
-  const chosen: VocabRow[] = [];
-  for (const tier of tiers) {
-    for (const cand of shuffled(tier, `${seed}:${mode}:${tier.length}`)) {
-      if (chosen.length >= count) break;
-      // Two choices must not read the same either: not the same meaning, not the same letters.
-      const clash = chosen.some((c) => meaningsOverlap(c.meanings, cand.meanings) || baseLetters(c.arabic) === baseLetters(cand.arabic));
-      if (!clash) chosen.push(cand);
-    }
-    if (chosen.length >= count) break;
-  }
-  return chosen.map((c) => c.id);
-}
-
-export interface ContextOption {
-  exampleId: string;
-  segmentIndex: number;
-}
-
-/** Every ayah in which this entry can be asked: the course's own examples, then short ayahs from the rest of the Qur'an. */
-export function contextOptionsFor(course: CourseData, vocabId: string): ContextOption[] {
-  const own = course.examples.map((e) => ({ exampleId: e.id, segmentIndex: usableSegmentIndex(e, vocabId), ayah: quranExampleId(e) })).filter((o) => o.segmentIndex >= 0);
-  const taken = new Set(own.map((o) => o.ayah));
-  const wider = course.quran ? contextChoices(course.quran, vocabId).filter((o) => !taken.has(o.exampleId)) : [];
-  return [...own.map(({ exampleId, segmentIndex }) => ({ exampleId, segmentIndex })), ...wider.map(({ exampleId, segmentIndex }) => ({ exampleId, segmentIndex }))];
-}
-
-export function contextExampleFor(course: CourseData, vocabId: string, seed: string): ContextOption | null {
-  const options = contextOptionsFor(course, vocabId);
-  if (options.length === 0) return null;
-  return shuffled(options, seed)[0];
-}
-
-/** The example behind an id: one of the course's own, or an ayah of the whole Qur'an. */
-export function exampleOf(course: CourseData, exampleId: string): ExampleRow | undefined {
-  const own = course.examples.find((e) => e.id === exampleId);
-  if (own || !course.quran) return own;
-  const ayah = ayahByExampleId(course.quran, exampleId);
-  return ayah ? exampleFromAyah(ayah) : undefined;
 }
 
 const taskForSkill = (skill: Skill): TaskType => (skill === 'recall' ? 'flashcard' : skill === 'produce' ? 'production' : 'context');
@@ -196,7 +112,7 @@ export interface DailyPlanInput {
    * come only through it: the session is today's reviews followed by these
    * cards. `held` says why the Path is not adding anything, when it is not.
    */
-  path?: { items: SessionItem[]; held: string | null };
+  path?: { items: SessionItem[]; held: string | null; /** Words a step went forward without. They open the session until they hold. */ carried?: string[] };
 }
 
 export interface DailyPlan {
@@ -345,6 +261,13 @@ export function buildDailyPlan(input: DailyPlanInput): DailyPlan {
     return true;
   };
 
+  // 0. Words a Path step went forward without: asked first, due or not.
+  const recallRows = new Map(schedules.filter((s) => s.skill === 'recall').map((s) => [s.vocabId, s]));
+  for (const id of input.path?.carried ?? []) {
+    const row = recallRows.get(id);
+    if (row && live.includes(row)) take(row, 'weak');
+  }
+
   // 1. Due reviews, most overdue first, bounded by the time budget.
   let dueIncluded = 0;
   for (const s of due) {
@@ -433,7 +356,36 @@ export function buildDailyPlan(input: DailyPlanInput): DailyPlan {
     transfer += 1;
   }
 
-  const ordered = [...interleave(shuffledKeepingOverdueFirst(reviews, seed), introductions), ...pathItems];
+  // With the Path, a review is asked in the form that suits how well the word is held.
+  let before: SessionItem[] = [];
+  let after: SessionItem[] = [];
+  if (input.path) {
+    const make = cardMaker({ course, seed, known: (id) => introducedIds.has(id), recallInput: input.settings.recallInput });
+    const policy = { minDays: input.settings.masteryMinDays, minGapDays: input.settings.masteryMinGapDays };
+    for (let i = 0; i < reviews.length; i += 1) {
+      const it = reviews[i];
+      const v = vocabById.get(it.vocabId);
+      const row = recallRows.get(it.vocabId);
+      if (!v || it.skill !== 'recall') continue;
+      // Learning: recall, typed. A miss returns as a choice and then typed again, which is also what a lapsed word needs.
+      reviews[i] = make.recall(v, it.reason, { stage: 'review' });
+      const stage = stageOf(row, now, profile.timezone, policy);
+      if (stage !== 'strengthening' && stage !== 'maintaining') continue;
+      if (spent + DEFAULT_SECONDS.support > budgetSeconds) continue;
+      // Held words are also met in an ayah, or asked for from the meaning, alongside the recall that keeps their schedule.
+      const ayah = make.ayahsFor(v)[0];
+      const turn = (row?.fsrs.reps ?? 0) % 3;
+      const extra = turn === 0 && enabled.has('produce') ? make.chooseArabic(v, 'bank-arabic', 5, it.reason, { stage: 'review' }) : ayah ? make.spot(v, ayah, it.reason, { stage: 'review' }) : turn === 1 ? make.chooseArabic(v, 'bank-arabic', 5, it.reason, { stage: 'review' }) : null;
+      if (!extra) continue;
+      spent += DEFAULT_SECONDS.support;
+      // Once a word is at its milestone the ayah comes first and the bare prompt after it.
+      if (stage === 'maintaining' && extra.format === 'spot-form') before.push(extra);
+      else after.push(extra);
+    }
+    before = shuffled(before, `${seed}:before`);
+    after = shuffled(after, `${seed}:after`);
+  }
+  const ordered = [...before, ...interleave(shuffledKeepingOverdueFirst(reviews, seed), introductions), ...after, ...pathItems];
   const nextDue = live.filter((s) => !isDue(s, now)).sort((a, b) => a.due.localeCompare(b.due))[0]?.due ?? null;
   return info(ordered, {
     dueTotal: dueDistinct,

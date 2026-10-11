@@ -5,10 +5,11 @@ import { Button, EmptyState, Field, inputClass, LinkButton, Loading, Notice, Pag
 import { ayahOverview } from '@/domain/ayahs';
 import { quranOverview } from '@/domain/quran';
 import { isWeak } from '@/domain/mastery';
+import { PATH } from '@/domain/path-config';
 import type { QuizMode } from '@/domain/planner';
 import { knowsOf } from '../ayahs/QuranAyahs';
-import { useStudyData } from '../data';
-import { quizItems, startQuiz, startRepair } from '../session-start';
+import { usePathEvents, useStudyData } from '../data';
+import { quizItems, startQuiz, startRepair, startWeekly, weeklyDue } from '../session-start';
 import { StartFeedback } from '../shared/OpenSessionDialog';
 import { useStart } from '../shared/useStart';
 
@@ -31,6 +32,7 @@ const MODES: ModeInfo[] = [
 
 export function PracticeScreen() {
   const { data } = useStudyData();
+  const pathEvents = usePathEvents();
   const s = useStart();
   const [mode, setMode] = useState<QuizMode>('flashcard');
   const [scope, setScope] = useState('all');
@@ -163,6 +165,26 @@ export function PracticeScreen() {
           {(wide ? wide.open.length : ayahs.open.length) === 0 ? 'See how it works' : 'Read your ayahs'}
         </LinkButton>
       </Panel>
+
+      {pathEvents ? (
+        <Panel className="mt-3" aria-label="Weekly mix">
+          <h2 className="font-semibold">Weekly mix</h2>
+          {(() => {
+            const w = weeklyDue(data, pathEvents);
+            return (
+              <>
+                <p className="mt-1 text-sm text-ink-soft">
+                  {PATH.weeklyItems} cards spread across everything you have started, older words above all. Ordinary practice with feedback; what you miss shows up as weak.
+                  {data.recallByVocab.size < PATH.weeklyItems ? ` It opens once ${PATH.weeklyItems} words have been started (${data.recallByVocab.size} so far).` : w.due ? ` It is due: ${w.daysSince} study ${w.daysSince === 1 ? 'day' : 'days'} and ${w.wordsSince} new ${w.wordsSince === 1 ? 'word' : 'words'} since the last one.` : w.lastDate ? ` Last done ${w.lastDate}.` : ''}
+                </p>
+                <Button className="mt-3" variant={w.due ? 'primary' : 'secondary'} busy={s.busy} disabled={data.recallByVocab.size < PATH.weeklyItems} onClick={() => s.start((replace) => startWeekly(data, replace))}>
+                  Start the weekly mix
+                </Button>
+              </>
+            );
+          })()}
+        </Panel>
+      ) : null}
 
       <Panel className="mt-3">
         <h2 className="font-semibold">Weak-word repair</h2>

@@ -14,7 +14,7 @@ import { ActiveSessionExistsError, endSession, policyOf } from '@/services/study
 import { describeStorageError, getDb } from '@/storage/db';
 import { usePathEvents, useStudyData } from '../data';
 import { ContinuePath } from '../path/StepParts';
-import { dailyPlanFor, pathOf, startDaily, startExtra, syncMilestones } from '../session-start';
+import { dailyPlanFor, pathOf, startDaily, startExtra, syncMilestones, weeklyDue } from '../session-start';
 import { ImportPanel } from '../shared/ImportPanel';
 import { StartFeedback } from '../shared/OpenSessionDialog';
 import { useStart } from '../shared/useStart';
@@ -267,6 +267,27 @@ export function TodayScreen() {
             <LinkButton href={`/lesson/?id=${encodeURIComponent(currentLesson.id)}`} variant="quiet" className="mt-2 px-0">
               Open this lesson
             </LinkButton>
+          </Panel>
+        ) : null}
+        {path && pathEvents && (path.lessonChecksWaiting.length > 0 || weeklyDue(data, pathEvents).due) ? (
+          <Panel aria-label="Checks waiting">
+            <h2 className="font-semibold">Worth doing soon</h2>
+            <ul className="mt-1 space-y-1 text-sm">
+              {path.lessonChecksWaiting.map((lessonId) => (
+                <li key={lessonId}>
+                  <a className="font-medium text-emerald-strong underline underline-offset-2" href={`/lesson/?id=${encodeURIComponent(lessonId)}`}>
+                    Lesson check: {data.lessonById.get(lessonId)?.title}
+                  </a>
+                </li>
+              ))}
+              {weeklyDue(data, pathEvents).due ? (
+                <li>
+                  <a className="font-medium text-emerald-strong underline underline-offset-2" href="/practice/">
+                    Weekly mix
+                  </a>
+                </li>
+              ) : null}
+            </ul>
           </Panel>
         ) : null}
         {readiness ? (

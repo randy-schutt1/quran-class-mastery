@@ -3,6 +3,7 @@ import { diffDays, studyDateOf } from '@/lib/time';
 import { isVocabEligible } from './content';
 import { isRecallFormat } from './formats';
 import { meaningsOverlap } from './grading';
+import { needsAnotherApproach } from './mastery';
 import { PATH } from './path-config';
 import { isDue } from './scheduler';
 import type { EventRow, LessonRow, PlanRow, ProfileRow, ScheduleRow, SettingsRow, StageId, VocabRow } from './types';
@@ -62,10 +63,48 @@ export interface LessonPath {
   ready: boolean;
   /** The step to work on, when the lesson is open and not finished. */
   current: StepState | null;
+  /** The check across the whole lesson, taken on a later day than its last step. Passing it is "holding". */
+  check: LessonCheck;
+}
+
+export interface LessonCheck {
+  /** Ready to be taken: every step is ready, a day has passed, and it has not been passed yet. */
+  available: boolean;
+  passed: boolean;
+  lastScore: number | null;
+  lastAt: string | null;
+}
+
+export const lessonCheckId = (lessonId: string): string => `${lessonId}#check`;
+export const partCheckId = (partId: string): string => `${partId}#check`;
+export const WEEKLY_ID = 'weekly#mix';
+
+export interface CheckRun {
+  answered: number;
+  size: number;
+  correct: number;
+  at: string;
+  /** Every question was answered. */
+  complete: boolean;
+}
+
+/** The sittings of a check, oldest first. A sitting is all the answers saved from one session. */
+export function checkRuns(events: EventRow[]): CheckRun[] {
+  const runs = new Map<string, CheckRun>();
+  for (const e of events) {
+    const id = e.sessionId ?? e.id;
+    const r = runs.get(id) ?? { answered: 0, size: e.runSize ?? Number.POSITIVE_INFINITY, correct: 0, at: e.happenedAt, complete: false };
+    r.answered += 1;
+    if (e.outcome === 'correct') r.correct += 1;
+    if (e.happenedAt > r.at) r.at = e.happenedAt;
+    r.complete = r.answered >= r.size;
+    runs.set(id, r);
+  }
+  return [...runs.values()].sort((a, b) => a.at.localeCompare(b.at));
 }
 
 export interface PathHold {
-  kind: 'unconfirmed' | 'reviews' | 'away' | 'daily-limit';
+  kind: 'unconfirmed' | 'reviews' | 'away' | 'daily-limit' | 'lesson-checks';
   text: string;
 }
 
@@ -79,6 +118,10 @@ export interface PathState {
   unconfirmed: number;
   stepsReady: number;
   stepsTotal: number;
+  /** Words a step went forward without, until each has been recalled unaided on two separate days. */
+  carried: string[];
+  /** Lessons whose check is ready to be taken. */
+  lessonChecksWaiting: string[];
 }
 
 export interface PathInput {
@@ -142,7 +185,7 @@ const blankUnmet = (words: string[]): Record<StageId, string[]> => ({ s1: [...wo
 const RECOGNISED = new Set(['mc-meaning', 'match', 'contrast']);
 const PRODUCED = new Set(['bank-arabic', 'typed-arabic', 'say-arabic', 'contrast']);
 
-function evaluate(step: StepState, vocabById: Map<string, VocabRow>, events: EventRow[], tz: string): void {
+function evaluate(step: StepState, vocabById: Map<string, VocabRow>, events: EventRow[], tz: string, stuck: Set<string>): void {
   const words = step.words;
   // Entries of this step spelled alike are one prompt, so what one of them has earned the others have too.
   const mates = new Map<string, string[]>();
@@ -174,25 +217,17 @@ function evaluate(step: StepState, vocabById: Map<string, VocabRow>, events: Eve
   };
 
   // A check run is one sitting of the check, or of a re-check. It counts once every question in it was answered.
-  const runs = new Map<string, { answered: number; size: number; correct: number; at: string; full: boolean }>();
-  for (const e of events) {
-    if (e.stage !== 's6' && e.stage !== 's6r') continue;
-    const id = e.sessionId ?? e.id;
-    const r = runs.get(id) ?? { answered: 0, size: e.runSize ?? Number.POSITIVE_INFINITY, correct: 0, at: e.happenedAt, full: e.stage === 's6' };
-    r.answered += 1;
-    if (e.outcome === 'correct') r.correct += 1;
-    if (e.happenedAt > r.at) r.at = e.happenedAt;
-    runs.set(id, r);
-  }
-  const complete = [...runs.values()].filter((r) => r.answered >= r.size).sort((a, b) => a.at.localeCompare(b.at));
+  const sittings = checkRuns(events.filter((e) => e.stage === 's6' || e.stage === 's6r'));
+  const complete = sittings.filter((r) => r.complete);
   const lastRunAt = complete.length ? complete[complete.length - 1].at : null;
-  const firstFull = complete.find((r) => r.full);
+  const firstFull = checkRuns(events.filter((e) => e.stage === 's6')).find((r) => r.complete);
   const missed = complete.length ? step.unmet.s6 : [];
   const repaired = new Set(events.filter((e) => e.stage === 'repair' && recallAnswer(e) && e.outcome === 'correct' && lastRunAt !== null && e.happenedAt > lastRunAt).map((e) => e.vocabId));
 
-  const passed = step.unmet.s6.length === 0;
+  // A word that keeps being missed everywhere does not hold the step: it is carried and flagged for another approach.
+  const passed = step.unmet.s6.length === 0 || (complete.length > 0 && step.unmet.s6.every((w) => stuck.has(w)));
   step.ready = passed || complete.length >= PATH.maxCheckRuns;
-  step.carried = step.ready && !passed ? [...step.unmet.s6] : [];
+  step.carried = step.ready ? [...step.unmet.s6] : [];
   step.check = {
     runs: complete.length,
     lastRunAt,
@@ -235,6 +270,7 @@ export function buildPath(input: PathInput): PathState {
   }
 
   const recall = new Map(schedules.filter((s) => s.skill === 'recall').map((s) => [s.vocabId, s]));
+  const stuck = new Set([...recall.values()].filter((s) => needsAnotherApproach(s, { misses: PATH.leechMisses, lapses: PATH.leechLapses })).map((s) => s.vocabId));
   const jumps = new Set([...profile.unlocks.map((u) => u.lessonId), ...plan.assignmentLessonIds]);
   const byLesson = new Map<string, VocabRow[]>();
   for (const v of vocab) if (!v.retired) byLesson.set(v.lessonId, [...(byLesson.get(v.lessonId) ?? []), v]);
@@ -257,7 +293,7 @@ export function buildPath(input: PathInput): PathState {
       stepWords.forEach((id) => inStep.add(id));
       if (stepWords.length === 0) continue;
       const step: StepState = { unitId, lessonId: l.id, index: Number(unitId.split('#')[1]) || steps.length + 1, kind: 'step', words: stepWords, started: true, stages: blankStages('locked'), unmet: blankUnmet(stepWords), nextStage: 's1', ready: false, carried: [], check: { runs: 0, lastRunAt: null, missed: [], needsRepair: false, firstScore: null }, lastDate: null };
-      evaluate(step, vocabById, byUnit.get(unitId) ?? [], tz);
+      evaluate(step, vocabById, byUnit.get(unitId) ?? [], tz, stuck);
       steps.push(step);
     }
     // Words introduced before steps existed are never taught again and never lock anything.
@@ -300,8 +336,16 @@ export function buildPath(input: PathInput): PathState {
     }
     stepsReady += steps.filter((s) => s.ready).length;
     stepsTotal += steps.length;
-    out.set(l.id, { lessonId: l.id, unlocked, reason, eligible: eligible.length, quarantined: words.length - eligible.length, steps, ready, current });
+    // The lesson check: across every step, on a later day than the last of them.
+    const real = steps.filter((s) => s.kind === 'step');
+    const sat = checkRuns(byUnit.get(lessonCheckId(l.id)) ?? []).filter((r) => r.complete);
+    const last = sat[sat.length - 1];
+    const passedCheck = sat.some((r) => r.correct / r.answered >= PATH.passShare);
+    const readyAt = real.length > 0 && real.every((s) => s.ready) ? (real.map((s) => s.check.lastRunAt ?? '').sort().pop() ?? '') : '';
+    const check: LessonCheck = { available: !!readyAt && !passedCheck && studyDateOf(readyAt, tz) < today, passed: passedCheck, lastScore: last ? last.correct / last.answered : null, lastAt: last?.at ?? null };
+    out.set(l.id, { lessonId: l.id, unlocked, reason, eligible: eligible.length, quarantined: words.length - eligible.length, steps, ready, current, check });
   }
+  const lessonChecksWaiting = ordered.filter((l) => out.get(l.id)?.check.available).map((l) => l.id);
 
   // Where "continue" goes: the class assignment first, then the course in order.
   const assignment = new Set(plan.assignmentLessonIds);
@@ -330,10 +374,16 @@ export function buildPath(input: PathInput): PathState {
       hold = { kind: 'unconfirmed', text: `${unconfirmed} words are waiting for their first recall on a later day. Review them as they come due, then the next step opens.` };
     } else if (enteredToday > 0 && enteredToday + current.step.words.length > plan.newPerDay) {
       hold = { kind: 'daily-limit', text: `Today's limit of ${plan.newPerDay} new words is reached. The next step opens tomorrow, or raise the limit in your plan.` };
+    } else if (!(out.get(current.lesson.id)?.steps.some((s) => s.started) ?? false) && lessonChecksWaiting.length > PATH.maxOpenLessonChecks) {
+      hold = { kind: 'lesson-checks', text: `${lessonChecksWaiting.length} lesson checks are waiting. Take one, then the next lesson opens.` };
     }
   }
 
-  return { lessons: out, current, hold, unconfirmed, stepsReady, stepsTotal };
+  // Carried words stay carried until each has been recalled unaided on two separate days.
+  const held = (id: string) => (recall.get(id)?.stats.successDates.length ?? 0) >= 2 && recall.get(id)?.stats.lastResult === 'success';
+  const carried = [...new Set([...out.values()].flatMap((l) => l.steps.flatMap((s) => s.carried)))].filter((id) => !held(id));
+
+  return { lessons: out, current, hold, unconfirmed, stepsReady, stepsTotal, carried, lessonChecksWaiting };
 }
 
 /** Roughly how long a stage takes, for the button that starts it. */

@@ -3,13 +3,14 @@
 import { BookOpen, Check, Lock } from 'lucide-react';
 import Link from 'next/link';
 import { Bar, Button, EmptyState, LinkButton, Loading, PageTitle, Panel } from '@/components/ui';
+import { PATH } from '@/domain/path-config';
 import { lessonProgress } from '@/domain/reports';
 import type { OutlineSlot } from '@/domain/types';
 import { useNow } from '@/lib/use-live';
 import { formatDateShort, studyDateOf } from '@/lib/time';
 import { policyOf } from '@/services/study';
 import { useEvents, useSessions, useStudyData } from '../data';
-import { pathOf, startQuiz } from '../session-start';
+import { pathOf, startPartCheck } from '../session-start';
 import { ContinuePath, StageDots, stepSummary } from './StepParts';
 import { StartFeedback } from '../shared/OpenSessionDialog';
 import { useStart } from '../shared/useStart';
@@ -80,6 +81,7 @@ export function PathScreen() {
               {lesson.id === firstOpen ? <span className="rounded-full bg-emerald px-2 py-0.5 text-xs font-semibold text-on-emerald">You are here</span> : null}
               {a.reason === 'class' ? <span className="rounded-full border border-gold px-2 py-0.5 text-xs font-semibold">Opened for class</span> : null}
               {p.due > 0 ? <span className="rounded-full border border-emerald px-2 py-0.5 text-xs font-semibold text-emerald-strong">{p.due} due</span> : null}
+              {a.check.passed ? <span className="rounded-full border border-gold bg-gold-wash px-2 py-0.5 text-xs font-semibold">Holding</span> : a.check.available ? <span className="rounded-full border border-gold px-2 py-0.5 text-xs font-semibold">Lesson check ready</span> : null}
             </span>
             <span className="block text-sm text-ink-soft">
               {state === 'locked'
@@ -128,6 +130,8 @@ export function PathScreen() {
           const held = rows.reduce((n, r) => n + r.quarantined, 0);
           const lastCheck = (sessions ?? []).filter((x) => x.kind === 'exam' && x.status === 'completed' && x.scope?.partId === part.id).sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''))[0];
           const checkEvents = lastCheck ? (events ?? []).filter((e) => e.sessionId === lastCheck.id) : [];
+          const checkRight = checkEvents.filter((e) => e.outcome === 'correct').length;
+          const checkPassed = checkEvents.length > 0 && checkRight / checkEvents.length >= PATH.passShare;
           return (
             <Panel key={part.id} aria-labelledby={`part-${part.id}`}>
               <h2 id={`part-${part.id}`} className="text-xl font-bold">
@@ -155,11 +159,11 @@ export function PathScreen() {
               <div className="mt-3 border-t border-line pt-3">
                 <h3 className="font-semibold">{part.title} checkpoint</h3>
                 <p className="text-sm text-ink-soft">
-                  A mixed exam on words you have started in this part. No hints, and results only at the end.
-                  {lastCheck ? ` Last taken ${formatDateShort(studyDateOf(lastCheck.endedAt ?? lastCheck.updatedAt, tz))}: ${checkEvents.filter((e) => e.outcome === 'correct').length} of ${checkEvents.length} correct.` : ' Not taken yet.'}
+                  A mixed exam on words you have started in this part: some from every lesson, the weak ones and the ones not yet recalled on a later day first. No hints, and results only at the end.
+                  {lastCheck ? ` Last taken ${formatDateShort(studyDateOf(lastCheck.endedAt ?? lastCheck.updatedAt, tz))}: ${checkRight} of ${checkEvents.length} correct${checkPassed ? ', passed' : `, below the ${Math.round(PATH.passShare * 100)}% mark`}.` : ' Not taken yet.'}
                 </p>
                 {introduced >= CHECKPOINT_MIN_WORDS ? (
-                  <Button className="mt-2" busy={s.busy} onClick={() => s.start((replace) => startQuiz(data, { mode: 'mixed', count: 15, lessonIds, includeNew: false, exam: true, title: `${part.title} checkpoint`, kind: 'exam', partId: part.id }, replace))}>
+                  <Button className="mt-2" busy={s.busy} onClick={() => s.start((replace) => startPartCheck(data, part.id, lessonIds, `${part.title} checkpoint`, replace))}>
                     Take the checkpoint
                   </Button>
                 ) : (

@@ -6,7 +6,7 @@ import { isVocabEligible } from '@/domain/content';
 import type { SessionItem, SessionRow } from '@/domain/types';
 import { buildPath, STAGE_INFO, type PathState, type StepState } from '@/domain/path';
 import { PATH } from '@/domain/path-config';
-import { buildStage, type StageKind, type StageSession } from '@/domain/stages';
+import { buildLessonCheck, buildPartCheck, buildStage, buildWeekly, type StageKind, type StageSession } from '@/domain/stages';
 import type { EventRow, LessonRow } from '@/domain/types';
 import { tabId } from '@/lib/use-live';
 import { studyDateOf } from '@/lib/time';
@@ -45,7 +45,39 @@ export function stageOf(data: StudyData, path: PathState, events: EventRow[], un
   const at = steps.findIndex((s) => s.unitId === unitId);
   const recentWords = steps.slice(Math.max(0, at - PATH.recentSteps), at).flatMap((s) => s.words);
   const known = new Set<string>([...data.recallByVocab.keys(), ...events.filter((e) => e.taskType === 'teach').map((e) => e.vocabId)]);
-  return buildStage({ course: courseOf(data), step: found.step, stage, schedules: data.schedules, unitEvents: events.filter((e) => e.unitId === unitId), recentWords, known, settings: data.settings, now, tz: data.profile.timezone, seed });
+  return buildStage({ course: courseOf(data), step: found.step, stage, schedules: data.schedules, unitEvents: events.filter((e) => e.unitId === unitId), recentWords, known, carried: path.carried, settings: data.settings, now, tz: data.profile.timezone, seed });
+}
+
+/** The check across a lesson, once every step of it is ready and a day has passed. */
+export async function startLessonCheck(data: StudyData, path: PathState, lessonId: string, replaceOpen = false): Promise<SessionRow> {
+  const lesson = data.lessonById.get(lessonId);
+  const steps = (path.lessons.get(lessonId)?.steps ?? []).map((s) => s.words);
+  const items = buildLessonCheck({ course: courseOf(data), schedules: data.schedules, settings: data.settings, now: new Date(), tz: data.profile.timezone, seed: `${lessonId}:check:${Date.now()}`, lessonId, steps });
+  return begin({ kind: 'check', title: `${lesson?.title ?? 'Lesson'}: lesson check`, exam: true, items, budgetMinutes: null, scope: { lessonIds: [lessonId], label: lesson?.title, stage: 'lesson-check' } }, replaceOpen);
+}
+
+/** The checkpoint for a part: every lesson of it, weak and never-delayed words first. */
+export async function startPartCheck(data: StudyData, partId: string, lessonIds: string[], title: string, replaceOpen = false): Promise<SessionRow> {
+  const items = buildPartCheck({ course: courseOf(data), schedules: data.schedules, settings: data.settings, now: new Date(), tz: data.profile.timezone, seed: `${partId}:check:${Date.now()}`, partId, lessonIds });
+  return begin({ kind: 'exam', title, exam: true, items, budgetMinutes: null, scope: { lessonIds, partId, label: title, stage: 'part-check' } }, replaceOpen);
+}
+
+export async function startWeekly(data: StudyData, replaceOpen = false): Promise<SessionRow> {
+  const items = buildWeekly({ course: courseOf(data), schedules: data.schedules, settings: data.settings, now: new Date(), tz: data.profile.timezone, seed: `weekly:${Date.now()}` });
+  return begin({ kind: 'quiz', title: 'Weekly mix', exam: false, items, budgetMinutes: null, scope: { label: 'Weekly mix', stage: 'weekly' } }, replaceOpen);
+}
+
+/**
+ * Is the weekly mix due? After seven study days, or forty new words, since
+ * the last one (or since the start, once there are enough words to mix).
+ */
+export function weeklyDue(data: StudyData, events: EventRow[]): { due: boolean; lastDate: string | null; daysSince: number; wordsSince: number } {
+  const lastDate = events.filter((e) => e.stage === 'weekly').map((e) => e.studyDate).sort().pop() ?? null;
+  const studyDays = data.days.filter((d) => d.attempts > 0 && (!lastDate || d.studyDate > lastDate)).length;
+  const tz = data.profile.timezone;
+  const wordsSince = [...data.recallByVocab.values()].filter((s) => !lastDate || studyDateOf(s.introducedAt, tz) > lastDate).length;
+  const enough = data.recallByVocab.size >= PATH.weeklyItems;
+  return { due: enough && (studyDays >= PATH.weeklyEveryDays || wordsSince >= PATH.weeklyEveryWords), lastDate, daysSince: studyDays, wordsSince };
 }
 
 export async function startStage(data: StudyData, path: PathState, events: EventRow[], unitId: string, stage: StageKind, replaceOpen = false): Promise<SessionRow> {
@@ -69,6 +101,7 @@ export function dailyPlanFor(data: StudyData, now: Date, observedSeconds: number
     else if (path.hold) stage = { items: [], held: path.hold.text };
     else if (cur.stage === 's6') stage = { items: [], held: 'Your step check is ready. It is taken on its own, from the Path.' };
     else stage = { items: stageOf(data, path, events, cur.step.unitId, cur.stage, now, `${today}:${cur.step.unitId}:${cur.stage}:${salt}`)?.items ?? [], held: null };
+    stage.carried = path.carried;
   }
   return buildDailyPlan({
     path: stage,
