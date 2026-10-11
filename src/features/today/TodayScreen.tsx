@@ -54,7 +54,7 @@ export function TodayScreen() {
     if (!data) return;
     let cancelled = false;
     (async () => {
-      await syncMilestones(data, new Date());
+      await syncMilestones(data, new Date(), path);
       const rows = await getDb().milestones.toArray();
       if (!cancelled) setUnseen(rows.filter((m) => !m.seenAt).sort((a, b) => a.achievedAt.localeCompare(b.achievedAt)));
     })().catch((err) => void logError('today.milestones', err));
@@ -63,7 +63,7 @@ export function TodayScreen() {
     };
     // Recompute when the amount of study changes, not on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data?.schedules.length, data?.days.length]);
+  }, [data?.schedules.length, data?.days.length, path?.stepsReady]);
 
   if (!data) return <Loading />;
 

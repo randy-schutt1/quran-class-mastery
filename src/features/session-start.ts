@@ -190,7 +190,7 @@ export async function startExtra(data: StudyData, replaceOpen = false): Promise<
 }
 
 /** Record any milestones the data now supports. Safe to call often. */
-export async function syncMilestones(data: StudyData, now: Date) {
+export async function syncMilestones(data: StudyData, now: Date, path?: PathState | null) {
   const today = studyDateOf(now, data.profile.timezone);
   const access = lessonAccess(courseOf(data), data.schedules, data.profile);
   const studyDates = data.days.filter((d) => d.attempts > 0).map((d) => d.studyDate);
@@ -202,6 +202,8 @@ export async function syncMilestones(data: StudyData, now: Date) {
     introduced: data.recallByVocab.size,
     retentionCards: data.schedules.filter((s) => s.stats.milestoneAt).length,
     coveredLessons: data.lessons.filter((l) => access.get(l.id)?.covered).map((l) => ({ id: l.id, title: l.title })),
+    // Only lessons worked in steps: a lesson made up of words introduced earlier was never checked.
+    readyLessons: path ? data.lessons.filter((l) => path.lessons.get(l.id)?.ready && path.lessons.get(l.id)?.steps.some((x) => x.kind === 'step')).map((l) => ({ id: l.id, title: l.title })) : [],
     firstDelayedSuccess: data.schedules.some((s) => s.stats.delayedCorrect >= 1),
   });
 }
