@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AyahText, ayahRef, WordArabic } from '@/components/arabic';
 import { Button, Field, inputClass, Notice, Panel, Segmented } from '@/components/ui';
 import { candidatesFor, glossMatchOf, spanHasGloss, translationCredit, versePieces, type Candidate, type GlossMatch, type MappingReview, type MappingsFile, type Span } from '@/domain/alignment';
@@ -9,7 +10,9 @@ import { formatDateShort, studyDateOf } from '@/lib/time';
 import { useLive } from '@/lib/use-live';
 import { downloadText } from '@/services/backup';
 import { logError } from '@/services/logs';
-import { clearMappingReview, loadCandidates, mappingReviews, saveMappingReview } from '@/services/translation';
+import { filesNow, refreshPrivateFiles, subscribeFiles } from '@/services/private-files';
+import { syncStatus } from '@/services/sync';
+import { clearMappingReview, loadCandidates, mappingReviews, saveMappingReview, subscribeTranslation, translationAbsence } from '@/services/translation';
 import type { StudyData } from '../data';
 import { VerseText } from '../session/verse';
 
@@ -78,6 +81,8 @@ function CandidateCard({ c, review, data }: { c: Candidate; review: MappingRevie
               Word-by-word gloss of this word: &ldquo;{c.gloss}&rdquo;
               {c.supported && c.supported.length > 0 ? ', which agrees with the place marked' : ''}
             </span>
+          ) : c.supported && c.supported.length > 0 ? (
+            <span className="mt-0.5 block text-ink-soft">A second, word-by-word source agrees with the place marked.</span>
           ) : null}
         </p>
         <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${review?.status === 'reviewed' ? 'border-emerald text-emerald-strong' : review?.status === 'rejected' ? 'border-danger text-danger' : 'border-line text-ink-soft'}`}>
@@ -153,13 +158,13 @@ function CandidateCard({ c, review, data }: { c: Candidate; review: MappingRevie
             <p className="mb-2 text-sm text-ink-soft">
               The translators used other words here than your course lists.{' '}
               {suggestion
-                ? 'The word marked is where a word of the word-by-word gloss stands. If that is what renders the Arabic word, say whether it means the same as your course’s meaning; or mark other words, or reject the link.'
+                ? `The word marked is where a word of ${c.gloss ? 'the word-by-word gloss' : 'a second, word-by-word source’s gloss'} stands. If that is what renders the Arabic word, say whether it means the same as your course’s meaning; or mark other words, or reject the link.`
                 : 'You can mark their words and then say whether they mean the same, or reject the link.'}
             </p>
           ) : null}
           {suggestion && (c.suggested?.length ?? 0) > 1 ? (
             <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
-              <span>The gloss&rsquo;s words stand in more than one place:</span>
+              <span>That gloss&rsquo;s words stand in more than one place:</span>
               {(c.suggested ?? []).map((sp, i) => (
                 <button key={sp.start} type="button" aria-pressed={choice === i} onClick={() => setChoice(i)} className={`min-h-11 rounded-[var(--radius-control)] border px-3 ${choice === i ? 'border-emerald bg-emerald-wash font-semibold' : 'border-line'}`}>
                   {i + 1}
@@ -194,8 +199,91 @@ function CandidateCard({ c, review, data }: { c: Candidate; review: MappingRevie
   );
 }
 
+const pct = (received: number, total: number) => Math.min(100, Math.round((received / Math.max(1, total)) * 100));
+
+/**
+ * Why the translation is not on this device, and what brings it. The owner may
+ * use it for personal study only, so it is not in the hosted app: it comes from
+ * the owner's private storage, to a device that has the sync code.
+ */
+function TranslationAbsent({ data }: { data: StudyData }) {
+  const storage = useSyncExternalStore(subscribeFiles, filesNow, filesNow);
+  const why = useSyncExternalStore(subscribeTranslation, translationAbsence, () => null);
+  const sources = data.pack?.sources ?? [];
+  const again = (
+    <Button className="mt-2" onClick={() => void refreshPrivateFiles(sources)}>
+      Try again
+    </Button>
+  );
+  const offered = storage.manifest?.translation ?? null;
+  let body: ReactNode;
+  if (!data.quran) {
+    body = <p>The ayahs of the Qur&rsquo;an linked to your course are not loaded in this copy, and translation links are made on those. They come with the built-in course.</p>;
+  } else if (why === 'not-expected') {
+    body = <p>This copy of the app was built without naming a translation, so it accepts none. A copy built from the project with the course built in names one.</p>;
+  } else if (storage.phase === 'unavailable') {
+    body = <p>This copy of the app is not connected to your database, so it has nowhere to fetch the translation from. The copy at your hosted address is.</p>;
+  } else if (storage.phase === 'off') {
+    body = (
+      <p>
+        It is kept in your private storage, for your personal use, and reaches a device once the device has your sync code. Nobody without the code can fetch it.{' '}
+        <Link className="underline underline-offset-2" href="/settings/#sync">
+          In Settings, turn on sync
+        </Link>{' '}
+        on your first device, or paste your code on this one. The translation then arrives by itself.
+      </p>
+    );
+  } else if (storage.phase === 'idle' || storage.phase === 'working') {
+    body = (
+      <p role="status">
+        {storage.doing ? `Arriving from your private storage: ${storage.doing.name}, ${pct(storage.doing.received, storage.doing.total)}%.` : 'Asking your private storage for it.'}
+      </p>
+    );
+  } else if (storage.phase === 'refused') {
+    body = <p>Your file storage does not accept this device&rsquo;s sync code, so the translation cannot be fetched here.</p>;
+  } else if (storage.phase === 'offline' || storage.phase === 'failed') {
+    body = (
+      <>
+        {storage.problems.map((text) => (
+          <p key={text}>{text}</p>
+        ))}
+        {again}
+      </>
+    );
+  } else if (!offered) {
+    body = (
+      <p>
+        Your private storage holds no translation yet. On the Mac that holds the project, run <code>npm run translation:fetch</code> and then <code>npm run files:upload</code>. It then arrives here by itself.
+      </p>
+    );
+  } else if (why === 'other-version') {
+    body = (
+      <>
+        <p>
+          Your private storage holds version {offered.version} of the translation, which is not the version this copy of the app was made for. Links count positions in one exact text, so no other is used. On the Mac that holds the project, run <code>npm run files:upload</code> to store the version the app names.
+        </p>
+        {again}
+      </>
+    );
+  } else {
+    body = (
+      <>
+        <p>It should be here by now and is not.</p>
+        {again}
+      </>
+    );
+  }
+  return (
+    <Notice tone={storage.phase === 'refused' || storage.phase === 'failed' ? 'error' : 'info'} title="The English verse translation is not on this device yet">
+      {body}
+      <p className="mt-2">Until it is here, every stage uses exercises that need no translation, and nothing is shown as a translation of an ayah.</p>
+    </Notice>
+  );
+}
+
 export function TranslationReview({ data }: { data: StudyData }) {
   const reviews = useLive(mappingReviews, []).data;
+  const sync = useLive(syncStatus, []).data;
   const firstOpen = data.lessons.find((l) => data.vocab.some((v) => v.lessonId === l.id && data.recallByVocab.has(v.id)))?.id ?? data.lessons[0]?.id ?? '';
   const [lessonId, setLessonId] = useState(firstOpen);
   const [filter, setFilter] = useState<Filter>('todo');
@@ -232,22 +320,7 @@ export function TranslationReview({ data }: { data: StudyData }) {
       .sort((a, b) => rank[a.kind] - rank[b.kind]);
   }, [data.vocab, lessonId, quran, translation, scripted]);
 
-  if (!translation || !quran) {
-    return (
-      <Notice tone="info" title="This copy of the app does not carry an English verse translation">
-        <p>Two-language exercises need one, and none is built in by default. On the Mac that holds the project:</p>
-        <ol className="mt-1 list-decimal pl-5">
-          <li>
-            <code>npm run translation:fetch</code> downloads the translation from QuranEnc.com and records its version and checksum.
-          </li>
-          <li>
-            Build with <code>QCM_BUNDLE_TRANSLATION=1</code> to carry it in that copy.
-          </li>
-        </ol>
-        <p className="mt-2">It is left out of the hosted copy until the publisher’s permission is settled. Until then every stage uses exercises that need no translation, and nothing is shown as a translation of an ayah.</p>
-      </Notice>
-    );
-  }
+  if (!translation || !quran) return <TranslationAbsent data={data} />;
 
   const byId = new Map((reviews ?? []).map((r) => [r.id, r]));
   const counts = { unique: 0, ambiguous: 0, divergent: 0 };
@@ -287,6 +360,14 @@ export function TranslationReview({ data }: { data: StudyData }) {
           </a>
           , as evidence for these decisions only. They are never an answer and never shown in an exercise.
         </p>
+      ) : candidates.some((c) => (c.supported?.length ?? 0) > 0 || (c.suggested?.length ?? 0) > 0) ? (
+        <p className="mt-1 text-sm text-ink-soft">
+          Second source for some proposals: the word-by-word English of the{' '}
+          <a className="underline" href="https://corpus.quran.com" target="_blank" rel="noreferrer">
+            Quranic Arabic Corpus
+          </a>
+          . It was read on the Mac where the proposals were made, and only the places it points at are here, not its words. It is evidence for these decisions only, never an answer and never shown in an exercise.
+        </p>
       ) : null}
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -324,7 +405,13 @@ export function TranslationReview({ data }: { data: StudyData }) {
       <Panel className="mt-5">
         <h3 className="font-semibold">Carry your decisions to every copy</h3>
         <p className="mt-1 text-sm text-ink-soft">
-          Decisions are saved on this device and included in backups. To build them into the app, download them and run <code>npm run translation:links -- --apply translation-links.json</code> in the project. {(reviews ?? []).length} {(reviews ?? []).length === 1 ? 'decision' : 'decisions'} on this device.
+          Decisions are saved on this device and travel to your other devices with sync.{' '}
+          {sync?.on
+            ? sync.pendingDecisions > 0
+              ? `${sync.pendingDecisions} ${sync.pendingDecisions === 1 ? 'is' : 'are'} waiting to be sent.`
+              : 'All of them are in the cloud copy.'
+            : 'Sync is off on this device, so they stay here until it is turned on.'}{' '}
+          {(reviews ?? []).length} {(reviews ?? []).length === 1 ? 'decision' : 'decisions'} on this device. To build them into the app as well, download them and run <code>npm run translation:links -- --apply translation-links.json</code> in the project.
         </p>
         <Button className="mt-3" disabled={(reviews ?? []).length === 0} onClick={exportAll}>
           Download decisions

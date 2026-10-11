@@ -2,8 +2,9 @@
 // Checks that no private course material or secret reached a place it must
 // not be: the build output, or the files Git tracks or has staged.
 //
-//   node scripts/scan-artifacts.mjs out      scan the exported build
-//   node scripts/scan-artifacts.mjs --git    scan tracked + staged files
+//   node scripts/scan-artifacts.mjs out               scan the exported build
+//   node scripts/scan-artifacts.mjs out --published   the same, for a copy that is or will be published
+//   node scripts/scan-artifacts.mjs --git             scan tracked + staged files
 //
 // It looks for forbidden file types, for distinctive strings taken from the
 // course pack (Arabic entries, ayah text, longer glosses), and for credential
@@ -12,6 +13,15 @@
 // The course itself is meant to be in two places: the course/ folder in the
 // repository and the course/ folder of a build. Finding its text
 // anywhere else (a test, a doc, a source file, a stray copy) is a problem.
+//
+// The owner's own files are meant to be in neither: the course PDFs, the
+// English verse translation and the proposals made with the word-by-word gloss
+// may be used by the owner for personal study only. They travel from this Mac
+// to private storage and from there to a device that has the sync code
+// (scripts/private-files.mjs), never through Git or a published build. A build
+// made on this Mac with QCM_BUNDLE_TRANSLATION=1 does carry the translation;
+// with --published that is a problem, so such a build cannot be passed off as
+// one to publish.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -20,8 +30,9 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const target = process.argv[2];
+const published = process.argv.includes('--published');
 if (!target) {
-  console.error('Usage: node scripts/scan-artifacts.mjs <directory> | --git');
+  console.error('Usage: node scripts/scan-artifacts.mjs <directory> [--published] | --git');
   process.exit(2);
 }
 
@@ -31,9 +42,12 @@ const FORBIDDEN_PATH = /(^|\/)(private-(materials|content|reference)|work|eviden
 // its tracked source in the repository.
 const BUNDLED_COURSE = /(^|\/)course\/(pack\.json|manifest\.json|ayah-links\.json|quran-uthmani\.txt|translation-en\.json|translation-links\.json|translation-candidates\.json)$/;
 const TRACKED_COURSE = /^course\/(pack|link-rules|ayah-links|translation-links)\.json$/;
-// The English verse translation is fetched to quran/translation/ and stays out
-// of Git until permission to republish it is settled (quran/README.md).
+// The English verse translation and the word-by-word gloss are fetched to
+// quran/translation/ and quran/wbw/ on this Mac and are never committed: the
+// owner's permission is for personal use (quran/README.md).
 const UNTRACKED_ONLY = /^quran\/(translation\/.+\.(json|txt)|wbw\/.+)$/;
+// In a build: the translation's text, and the proposals as the alignment script wrote them (which carry gloss text).
+const OWNER_ONLY_IN_BUILD = /(^|\/)course\/(translation-en|translation-candidates)\.json$/;
 // Reference copies of the Qur'an text and its grammar (quran/README.md). They
 // are meant to hold ayah text, so the course-text check does not apply to them;
 // forbidden file types and credentials are still checked.
@@ -86,18 +100,26 @@ if (packPath) {
 }
 const unique = [...new Set(fingerprints)].filter((s) => s.length >= 5);
 
+// The code that reads the owner's files for the tests lives in .env.local only.
+const envFile = join(ROOT, '.env.local');
+const filesCode = existsSync(envFile) ? (/^QCM_FILES_CODE=["']?([A-Za-z0-9_-]{40,128})/m.exec(readFileSync(envFile, 'utf8'))?.[1] ?? null) : null;
+
 const findings = [];
 const bundled = [];
 let scannedText = 0;
 for (const file of files) {
   const rel = relative(ROOT, file);
+  if (published && OWNER_ONLY_IN_BUILD.test(rel)) {
+    findings.push({ file: rel, problem: 'the verse translation or its proposals in a copy meant to be published; they belong in private storage only' });
+    continue;
+  }
   if (target === '--git' ? TRACKED_COURSE.test(rel) : BUNDLED_COURSE.test(rel)) {
     bundled.push(rel);
     continue;
   }
   const ext = extname(file).toLowerCase();
   if (FORBIDDEN_EXT.has(ext)) findings.push({ file: rel, problem: `forbidden file type ${ext}` });
-  if (target === '--git' && UNTRACKED_ONLY.test(rel)) findings.push({ file: rel, problem: 'the translation text must not be committed' });
+  if (target === '--git' && UNTRACKED_ONLY.test(rel)) findings.push({ file: rel, problem: 'the translation and the word-by-word gloss must not be committed' });
   if (target === '--git' ? FORBIDDEN_PATH.test(rel) : /(^|\/)__local(\/|$)/.test(rel)) findings.push({ file: rel, problem: 'private or local-only path' });
   if (!TEXT_EXT.has(ext) || statSync(file).size > 20 * 1024 * 1024) continue;
   const text = readFileSync(file, 'utf8');
@@ -106,6 +128,7 @@ for (const file of files) {
   if (!(target === '--git' && QURAN_REFERENCE.test(rel))) for (const fp of unique) if (text.includes(fp)) hits += 1;
   if (hits > 0) findings.push({ file: rel, problem: `${hits} string(s) from the course pack` });
   for (const [name, re] of SECRET_PATTERNS) if (re.test(text)) findings.push({ file: rel, problem: `looks like a ${name}` });
+  if (filesCode && text.includes(filesCode)) findings.push({ file: rel, problem: 'holds the files-only code from .env.local' });
 }
 
 console.log(`Scanned ${files.length} files (${scannedText} as text) in ${label}; ${unique.length} course fingerprints${packPath ? '' : ' (no course pack found, content check skipped)'}.`);

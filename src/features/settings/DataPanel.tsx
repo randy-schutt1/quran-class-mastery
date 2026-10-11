@@ -8,6 +8,7 @@ import { formatDateShort, studyDateOf } from '@/lib/time';
 import { downloadText, exportBackup, inspectBackup, listSnapshots, rebuildProjections, resetData, restoreBackup, restoreSnapshot, type BackupInspection, type RestoreMode } from '@/services/backup';
 import { bootApp } from '@/services/bootstrap';
 import { logError } from '@/services/logs';
+import { forgetPrivateFiles } from '@/services/private-files';
 import { describeStorageError, getDb } from '@/storage/db';
 
 const CONTENT_ACTION: Record<string, string> = {
@@ -73,6 +74,7 @@ export function DataPanel({ tz }: { tz: string }) {
   const doReset = () =>
     guard('data.reset', async () => {
       await resetData({ progress: true, content: resetCourse, library: resetLibrary });
+      await forgetPrivateFiles();
       setResetOpen(false);
       setResetText('');
       // Recreate the empty profile (and the built-in course, if it was removed) so the app returns to setup.

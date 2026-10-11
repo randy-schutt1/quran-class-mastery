@@ -5,7 +5,9 @@
 // (ignored by Git), confirms the built-in course on the host is byte-for-byte
 // the tracked course/pack.json, and runs the same scan the build uses: no
 // course text outside the course files, no PDFs or other private files, no
-// credentials.
+// credentials. It also confirms that the host has none of the owner's own
+// files: the verse translation and its proposals are for personal use and
+// reach a device from private storage, never from the published copy.
 //
 //   node scripts/scan-hosted.mjs https://quran-class-mastery.vercel.app
 
@@ -80,5 +82,23 @@ for (const [served, tracked] of [['/course/ayah-links.json', 'course/ayah-links.
   if (!same) failed += 1;
 }
 
-const scan = spawnSync(process.execPath, [join(ROOT, 'scripts', 'scan-artifacts.mjs'), TARGET], { stdio: 'inherit' });
+// The owner's own files must not be on the host, and the build must name the translation recorded in the project.
+const hosted = hostedManifest.status === 200 ? await (await fetch(`${base}/course/manifest.json`, { cache: 'no-store' })).json() : {};
+const recorded = JSON.parse(readFileSync(join(ROOT, 'quran', 'sources.json'), 'utf8')).files.find((f) => f.path === 'quran/translation/en-saheeh.json');
+for (const path of ['/course/translation-en.json', '/course/translation-candidates.json']) {
+  const res = await fetch(base + path, { cache: 'no-store', redirect: 'manual' });
+  const absent = res.status === 404;
+  console.log(`${path}: ${absent ? 'not on the host' : `ON THE HOST (${res.status}). It belongs in private storage only`}.`);
+  if (!absent) failed += 1;
+}
+if (hosted.translation) {
+  console.log('The published build says it carries the verse translation. It must not.');
+  failed += 1;
+} else if (recorded) {
+  const same = hosted.translationPinned?.sha256 === recorded.sha256;
+  console.log(`Translation the published build accepts from private storage: ${same ? `version ${hosted.translationPinned.version}, the one recorded in quran/sources.json` : 'NOT the one recorded in quran/sources.json'}.`);
+  if (!same) failed += 1;
+}
+
+const scan = spawnSync(process.execPath, [join(ROOT, 'scripts', 'scan-artifacts.mjs'), TARGET, '--published'], { stdio: 'inherit' });
 process.exit(failed > 0 || scan.status !== 0 ? 1 : 0);
