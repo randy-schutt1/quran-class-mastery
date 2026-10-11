@@ -623,3 +623,27 @@ Owner: "I need to start my own profile so that way whenever I leave and come bac
 - `./out` and the copy on port 3036 were not touched.
 
 Next: the owner's yes for the database change and the merge (approval queue item 14). Then the steps in `supabase/README.md`, "Putting the profile in place", the read-back, the merge, `npm run scan:hosted`, `npm run e2e:hosted` and `npm run files:check`.
+
+## 2026-10-11 13:30 to 14:10 America/New_York — the profile's database change applied; 0.9.0 merged and published; live checks pass
+
+Asked whether to change the database and publish, the owner first left it without a choice ("No preference"), which is not a yes for a change to the database, so the question was put again by itself: "Yes, apply and publish".
+
+- **Final checks before the merge**, on the last commit of the branch (`e90e781`), in the scratch copy: `npm run check` (typecheck, lint, 316 unit tests, build, scan) and the browser suite in three configurations, **92 passed, 1 skipped (the keyboard test in WebKit), 0 failed**, 14.6 minutes.
+- **The real database, read only, before:** `is_owner()` exactly as the second migration wrote it; no table or function with one of the new names; 1 code, 44 answers (last arrival number 73), 1 plan, 0 decisions, 1 file list, 1 files-only code, 9 stored files, 1 storage rule; the API's role has `safeupdate` loaded, which refuses a delete with no condition (the one delete in the migration's functions has one).
+- **Migration:** applied in one transaction with `supabase db query --linked -f` and recorded as `20261011150000`. Read back: eight tables in `quran_mastery`, each with row level security on and forced; seventeen functions, none with more rights than its caller, callable by the anonymous role only; the grants on the two new tables as written; `passphrase_keys` and `profile_docs` empty; every count above, the code's hash and the exposed-schema list unchanged.
+- **Through the public API**, as no code, a code never registered, and the files-only code: `profile_state` all false; `summary` zeros; `pull_docs` nothing; `push_docs` and `set_passphrase` refused (42501); `passphrase_keys` and `profile_docs` read directly give no rows, and adding to either is refused (42501). The two tables were still empty afterwards. So the API serves the new functions and the rules hold for everyone who is not the owner.
+- `npm run files:check`: every line ok.
+- **Merge:** the host's preview had passed; [pull request 9](https://github.com/randy-schutt1/quran-class-mastery/pull/9) was squash-merged as `0c7b0e3`. Production answered as 0.9.0 (build `mv43ufn2`) about three minutes later.
+- `npm run scan:hosted`: clean. `npm run e2e:hosted`, three configurations: **52 passed, 8 skipped, 0 failed**, 9.9 minutes; the 8 are the same as before. The test of a device that has not opened the profile passed in all three with the new wording, and that browser asked nothing of any address but the app's own.
+
+**A code shown that should not have been, and replaced.** In the first run of the direct-table checks a header was spliced into another header's value. The API answered "invalid schema" and quoted the value back, files-only code included, into this session's output. The code reads the owner's files and nothing else, and went only to the owner's own project. The check was run again with the headers passed separately and printing counts only. Told, the owner said "Yes, replace it": the old code was taken out of `.env.local`, `npm run files:reader` made a new one, its checksum replaced the old one in `file_reader`, and then the old code got `false` from `can_read_files` and no list from `files`, and `npm run files:check` passed in full with the new one (9 of 9 objects, 186.6 MB). `CLAUDE.md` now says how to call the API by hand without this happening.
+
+**The copy on this Mac.** Asked, the owner said "Yes, update it", and after 0.9.0 was live, asked again for that version, "Yes, update it to 0.9.0". Each time the published `main` was built in a scratch folder and its `out` copied over `./out`; port 3036 answered as 0.8.1 and then as 0.9.0 (build `mv44d131`). A clean headless browser opened it: the first screen offers the profile, the health page says 0.9.0, no errors, and nothing asked of any other address. The 0.5.0 `out` that was there is kept in the session's scratch folder only; it can be built again from `8fb5030`. Two commands for this were declined along the way (once before the owner had been asked, once in a form that began by deleting a scratch folder); neither was run again as it stood.
+
+**Not seen, and why**
+
+- **The sync code, or a passphrase's key, opening the new tables on the real service.** No test holds either, on purpose. At the time of writing no device had synced under 0.9.0: `profile_docs` held 0 rows and `passphrase_keys` 0. It is first seen when the owner opens a copy that has the code, and when the owner chooses a passphrase.
+- The live site in the session's own browser: opening it there was refused, so the live screens were seen only through the browser tests.
+- A physical phone; the Home Screen copy moving off 0.5.0; a phone's password store offering to keep the passphrase.
+
+**State.** The citation lines are gone (0.8.1), an old installed copy moves over by itself (0.8.1), and the profile is live (0.9.0). Left for the owner: choose a passphrase on a device that has the sync code, then open the profile on each other copy. This entry is a push to `main` with no change to the app.

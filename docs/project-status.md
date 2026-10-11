@@ -2,7 +2,7 @@
 
 Last updated: 2026-10-11 (America/New_York).
 
-**Phase:** 0.9.0 is built on the branch `profile` and **not published**: a profile the owner opens with a passphrase, carrying settings, notes and favourites as well as answers. It needs one database change first (`supabase/migrations/20261011150000_profile.sql`), which waits for the owner's yes, as does the merge (approval queue item 14). 0.8.1 is what is on `main` and live at https://quran-class-mastery.vercel.app since 2026-10-11. **Status:** the branch passes its checks against the in-process database and the stand-in (log.md, 2026-10-11); nothing of it has run against the real database. The copy on http://localhost:3036 is still the 0.5.0 build in `./out` and was not touched.
+**Phase:** 0.9.0 is on `main` and published at https://quran-class-mastery.vercel.app since 2026-10-11: a profile the owner opens with a passphrase, carrying settings, notes and favourites as well as answers. Its database change is applied (`supabase/README.md`). **Status:** the live site answers as 0.9.0; its files and the browser tests against it were checked, and the real database was read back after the change (log.md, 2026-10-11). **No passphrase is set yet:** that is the owner's first step. The copy on http://localhost:3036 was brought up to 0.9.0 the same day at the owner's yes.
 
 ## Milestones
 
@@ -18,7 +18,7 @@ Last updated: 2026-10-11 (America/New_York).
 | M7 The Path in steps (0.7.0) | Published 2026-10-11 | [path-audit-and-spec.md](path-audit-and-spec.md), CHANGELOG 0.7.0, checks in `log.md` |
 | M8 The rest of the plan (0.7.1) | Published 2026-10-11 | CHANGELOG 0.7.1, checks in `log.md` |
 | M9 The owner's files on every device (0.8.0) | Published 2026-10-11 | CHANGELOG 0.8.0, `supabase/README.md`, checks in `log.md` |
-| M10 The owner's profile, opened with a passphrase (0.9.0) | Built on `profile`; waits for the owner's yes | CHANGELOG 0.9.0, `supabase/README.md`, checks in `log.md` |
+| M10 The owner's profile, opened with a passphrase (0.9.0) | Published 2026-10-11 | CHANGELOG 0.9.0, `supabase/README.md`, checks in `log.md` |
 
 ## Completed
 
@@ -26,7 +26,8 @@ All P0 (FR01–FR14) and P1 (FR15–FR21) requirements, traced in [requirements-
 
 ## Open
 
-- **Owner:** the profile (0.9.0) waits for a yes: approval queue item 14. Until it is published a device shares progress only if it holds the sync code (Settings → Sync).
+- **Owner:** choose a passphrase (Settings → Your profile, on a device that has the sync code), then open the profile on each other copy. Until then a copy shares progress only if it holds the sync code.
+- Not seen on the real service: the sync code or a passphrase opening the new tables (known issue V9). First seen when the owner's device syncs under 0.9.0.
 - Confirming translation links (approval queue item 11): possible on any device that has the code. 0 confirmed. Two-language exercises and the "notice the wording" card appear for a word once it has confirmed links.
 - What Safari on the iPhone does with a stored PDF in the Library is not known (known issue L58). Needs the phone.
 - 0.7.x and 0.8.0 have not run on a physical phone or across real days (known issues V7, V8).
@@ -43,13 +44,12 @@ None for local use.
 
 Owner:
 
-1. Say yes or no to approval queue item 14: the database change for the profile, and the merge that publishes 0.9.0.
-2. Once it is published: on a device that already has your sync code, Settings → Your profile → "Choose a passphrase" (at least four words). On every other copy (the Home Screen app, Safari on the phone, a browser on the Mac), Settings → Your profile → type it → "Open my profile".
-3. On the iPhone, open the Home Screen copy. If it still shows the old exercises, swipe it closed and open it again; it then loads itself as the current version, once, with its progress kept.
+1. On a device that already has your sync code (the one you have been studying on): Settings → Your profile → "Choose a passphrase". At least four words.
+2. On every other copy (the Home Screen app, Safari on the phone, a browser on the Mac, http://localhost:3036): Settings → Your profile → type the passphrase → "Open my profile". What each copy had is added together.
+3. If the Home Screen copy still shows the old exercises, swipe it closed and open it again; it then loads itself as the current version, once, with its progress kept.
 4. Owner tools → Translation: confirm links, lesson by lesson (approval queue item 11). Two per word are enough.
-5. Say whether the copy on this Mac (http://localhost:3036, still 0.5.0) should be brought up to the published version.
 
-After 0.9.0 what stays on each device is: answers as typed, a session in progress, corrections made in Owner tools, and PDFs you add to the Library yourself.
+What stays on each device: answers as typed, a session in progress, corrections made in Owner tools, and PDFs you add to the Library yourself.
 
 ## Resume notes for an agent
 

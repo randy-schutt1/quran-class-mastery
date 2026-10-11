@@ -2,7 +2,7 @@
 
 ## 0.9.0 — 2026-10-11 — your profile, opened with a passphrase
 
-Built on the branch `profile`. Not published yet: it needs one change to your database first, which waits for your yes (approval queue item 14).
+Published on 2026-10-11, on your "Yes, apply and publish". The change to your database was made first and read back: your answers, plan, sync code and files are as they were.
 
 **What changes for you**
 
@@ -12,7 +12,7 @@ Built on the branch `profile`. Not published yet: it needs one change to your da
 - **The Home Screen copy and the browser copy stop being two different things.** Open your profile in each and they show the same progress. What each had before is added together; nothing is thrown away.
 - **No more reminders to back up** on a device that has your profile open.
 
-**What you do, once it is published**
+**What you do now**
 
 1. On a device that already has your sync code (the one you have been studying on): Settings → Your profile → "Choose a passphrase". At least four words.
 2. On every other copy (the Home Screen app, Safari on the phone, a browser on the Mac): Settings → Your profile → type the passphrase → "Open my profile". On a copy that is brand new, it is the first thing on the screen.

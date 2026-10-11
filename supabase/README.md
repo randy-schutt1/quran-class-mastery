@@ -2,12 +2,19 @@
 
 The owner's study history and choices on every device (the profile), and, since 0.8.0, the owner's own files on every device. There is no account. A device opens the profile by presenting a key: the long random **sync code** that the first device registered on 2026-10-10, or, from 0.9.0, the key the device makes from the owner's **passphrase**.
 
-## State of the profile (0.9.0): built, NOT applied
+## State of the profile (0.9.0): live since 2026-10-11
+
+Done at the owner's "Yes, apply and publish" on 2026-10-11.
 
 | Piece | State |
 |---|---|
-| `migrations/20261011150000_profile.sql` (the passphrase's key, and settings, notes and the other small records) | **Not applied.** Written and checked on the in-process database. Applying it is the owner's to approve at the time; see "Putting the profile in place" |
-| The app that uses it | On the branch `profile`. With a database that does not have the migration it syncs answers as before and says passphrases are not there yet |
+| `migrations/20261011150000_profile.sql` (the passphrase's key, and settings, notes and the other small records) | **Applied** in one transaction and recorded in the migration history as `20261011150000`. Read back afterwards: eight tables in `quran_mastery`, every one with row level security on and forced; seventeen functions, none running with more rights than its caller, callable by the API's anonymous role only; the 44 answers, the plan, the sync code's hash, the file list, the files-only code, the 9 stored files, the one storage rule and the exposed-schema list all exactly as before |
+| A passphrase | **Not set yet.** `passphrase_keys` is empty until the owner chooses one in Settings → Your profile, on a device that has the profile open |
+| The app that uses it | Published as 0.9.0 |
+
+Through the public API, right after applying, as three callers (no code, a code never registered, the files-only code): `profile_state` answers all false; `pull_docs` hands back nothing; `push_docs` and `set_passphrase` are refused (42501); reading `passphrase_keys` and `profile_docs` directly gives no rows and adding to either is refused (42501). Afterwards the two tables were still empty. `npm run files:check`: every line ok, so the files-only code still reads the files and nothing else.
+
+**Not seen on the real service:** the sync code or a passphrase's key opening the new tables. No test holds either, on purpose. It is covered by the same migration on the in-process database, and is first seen when the owner's device syncs under 0.9.0 (`profile_docs` then gains rows) and when the owner sets a passphrase (`passphrase_keys` gains one).
 
 ## State on 2026-10-10: live
 
@@ -30,7 +37,7 @@ Each step was done at the owner's "Yes, all of it" on 2026-10-11.
 |---|---|
 | The migration | **Applied** in one transaction and recorded in the migration history as `20261011120000`. Afterwards: six tables in `quran_mastery`, every one with row level security on and forced; twelve functions, none running with more rights than its caller; the 30 answers, the plan and the sync code that were there, untouched; the exposed-schema list unchanged |
 | The bucket `quran-mastery` | **Exists, private.** It is the project's only bucket. One rule on `storage.objects`: `quran_mastery_files_read`, for reading, for the API's anonymous role |
-| The files-only code for the browser tests | **Registered** (its SHA-256 only). The code is in `.env.local` on this Mac |
+| The files-only code for the browser tests | **Registered** (its SHA-256 only). The code is in `.env.local` on this Mac. **Replaced on 2026-10-11** at the owner's yes, after the first one appeared in a session's output: the old code now reads nothing, and `npm run files:check` passed with the new one |
 | The files | **Uploaded:** 9 objects, 186.6 MB. The verse translation version 1.1.2 (1.1 MB), the proposals without gloss text (757 KB), the workbook and two word lists (27 MB), the scanned mushaf in four pieces (158 MB) |
 
 What `npm run files:check` printed, through the public API with the files-only code, on 2026-10-11:
