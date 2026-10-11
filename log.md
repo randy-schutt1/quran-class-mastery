@@ -382,3 +382,26 @@ Not touched: `./out` and the copy on port 3036 (still the 0.5.0 build); the clou
 
 This entry is itself a push to `main`. Whether Vercel builds it, and whether a copy held open on the live site then moves to the new build by itself, is being watched and is recorded in the next entry.
 
+## 2026-10-11 08:15 America/New_York — a newer build reaching a copy held open on the live site: first observation
+
+The push of the entry above was built by Vercel (build `mv3s6965` replaced `mv3rqwi8`). Two copies of the live site had been opened beforehand at phone size, one in WebKit (iPhone 14) and one in Chromium (Pixel 7), each past first launch with the course installed, and each was brought to the front a few seconds after the new build was announced.
+
+- Before the new build: coming to the front loaded nothing again, in both.
+- After it: each loaded itself again once, was not blank, showed Today, and still had its 467 words.
+- Brought to the front a second time: Chromium did nothing more. **WebKit loaded itself again a second time.**
+
+So the new build arrives by itself and nothing is lost, but in WebKit the first load after a deployment did not always bring the new build. Whether that is the host still answering with the old page for a few seconds after a deployment, or something in how WebKit loads the page again, is not known yet. This entry is another push to `main`; four copies are being watched through it, two of them brought to the front a minute after the new build is announced, with what the server sent for each load written down. The result goes in the next entry.
+
+## 2026-10-11 08:25 America/New_York — the same, second observation: once, in all four copies
+
+The push of the entry above was built too (build `mv3set8j`). Four copies were held open at phone size: WebKit and Chromium, each brought to the front as soon as the new build was announced and, in another copy, a minute later.
+
+- All four loaded themselves again exactly once, and did nothing more when brought to the front a second time. Each showed Today afterwards.
+- The page each of them received was the new one (status 200, the same new ETag, from the same Vercel region).
+
+So the second load seen once in WebKit in the first observation did not happen again in four further copies. Taken together: in five copies watched through two deployments, the new build arrived by itself every time, nothing was lost and no page was blank; four loaded once and one loaded twice. The likeliest reading of the one is that its first load, three seconds after the build was announced, was still answered with the old page; that was not confirmed. The cost in that case is one more load the next time the app comes to the front, never during a session.
+
+A guard for it is being added on the follow-up branch (before loading itself again, the app checks that the page the server now sends is a different build from the one running). It is not published.
+
+This entry is one more push to `main`, with no change to the app.
+
