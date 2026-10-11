@@ -7,7 +7,8 @@
 //
 // A link is a person's decision. This script never makes one: it only checks
 // that each decision still points at real text, and files it. The tracked file
-// holds positions, never translation text.
+// holds positions, never translation text. Proposals for a person to decide on
+// are made by scripts/align-translation.mjs and are never filed here.
 
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -36,6 +37,7 @@ const ayahIndex = new Map(lines.map((l, i) => [l.split('|').slice(0, 2).join(':'
 function problem(m) {
   if (!m || typeof m.id !== 'string' || typeof m.vocabId !== 'string' || !/^quran:\d+:\d+$/.test(m.exampleId ?? '')) return 'not a link record';
   if (m.status !== 'reviewed' && m.status !== 'rejected') return 'unknown status';
+  if (m.glossMatch !== undefined && !['exact', 'synonym', 'divergent'].includes(m.glossMatch)) return 'unknown judgement about the wording';
   if (m.translationSha256 !== sha256) return 'made on another version of the translation';
   const key = m.exampleId.slice('quran:'.length);
   const index = ayahIndex.get(key);
@@ -54,9 +56,26 @@ function problem(m) {
 
 const current = existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')) : { format: 'qcm-translation-links', version: 1, translation: { key: translation.source.key, version: translation.source.version, sha256 }, mappings: [] };
 if (current.translation.sha256 !== sha256) {
-  console.log(`course/translation-links.json was made for another version of the translation. Its ${current.mappings.length} decisions will go back to review.`);
+  // A newer version of the translation. A decision stays where its verse reads exactly as it did; where the verse
+  // changed, positions in it mean nothing any more and the decision goes back to review. That needs the old text,
+  // which the fetch script keeps beside the new one.
+  const PREVIOUS = join(ROOT, 'quran', 'translation', 'en-saheeh.previous.json');
+  const previousText = existsSync(PREVIOUS) ? readFileSync(PREVIOUS, 'utf8') : null;
+  const kept = [];
+  if (previousText && createHash('sha256').update(previousText).digest('hex') === current.translation.sha256) {
+    const old = new Map(JSON.parse(previousText).ayahs.map(([s, a, text]) => [`${s}:${a}`, text]));
+    for (const m of current.mappings) {
+      const key = String(m.exampleId ?? '').slice('quran:'.length);
+      if (old.has(key) && old.get(key) === verses.get(key)) kept.push({ ...m, translationVersion: translation.source.version, translationSha256: sha256 });
+    }
+    const back = current.mappings.length - kept.length;
+    console.log(`course/translation-links.json was made for version ${current.translation.version}. Of its ${current.mappings.length} decisions, ${kept.length} ${kept.length === 1 ? 'is on a verse that reads' : 'are on verses that read'} the same in version ${translation.source.version} and ${kept.length === 1 ? 'is' : 'are'} kept; ${back} ${back === 1 ? 'goes' : 'go'} back to review.`);
+  } else {
+    console.log(`course/translation-links.json was made for another version of the translation, and that version is not on this machine to compare. Its ${current.mappings.length} decisions go back to review.`);
+  }
   current.translation = { key: translation.source.key, version: translation.source.version, sha256 };
-  current.mappings = [];
+  current.mappings = kept;
+  if (!process.argv.includes('--apply')) writeFileSync(FILE, `${JSON.stringify(current, null, 1)}\n`);
 }
 
 const at = process.argv.indexOf('--apply');
@@ -96,5 +115,6 @@ if (at >= 0) {
 const bad = current.mappings.map((m) => [m, problem(m)]).filter(([, why]) => why);
 for (const [m, why] of bad) console.log(`  ${m.id}: ${why}`);
 const confirmed = current.mappings.filter((m) => m.status === 'reviewed');
-console.log(`${current.mappings.length} decisions (${confirmed.length} confirmed, covering ${new Set(confirmed.map((m) => m.vocabId)).size} entries); ${bad.length} no longer fit the text.`);
+const noted = confirmed.filter((m) => m.glossMatch === 'divergent').length;
+console.log(`${current.mappings.length} decisions (${confirmed.length} confirmed, covering ${new Set(confirmed.map((m) => m.vocabId)).size} entries; ${noted} of them marked as a different wording, which are shown as notes and never scored); ${bad.length} no longer fit the text.`);
 process.exit(bad.length > 0 ? 1 : 0);

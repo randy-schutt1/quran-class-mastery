@@ -1,7 +1,7 @@
 import { baseLetters } from '@/lib/arabic';
 import { shuffled } from '@/lib/random';
 import { studyDateOf } from '@/lib/time';
-import { cardMaker, spellingKey } from './cards';
+import { cardMaker, pickDistractors, spellingKey } from './cards';
 import { isVocabEligible } from './content';
 import { meaningsOverlap } from './grading';
 import { type StepState } from './path';
@@ -14,7 +14,7 @@ import type { EventRow, Format, ItemReason, ScheduleRow, SessionItem, SessionKin
 // The cards are built here; whether the stage is done is decided in path.ts
 // from the answers, never from the fact that a session ended.
 
-export type StageKind = StageId | 'repair' | 's6r';
+export type StageKind = StageId | 'repair' | 's6r' | 'placement';
 
 export interface StageInput {
   course: CourseData;
@@ -34,7 +34,7 @@ export interface StageInput {
   tz: string;
   seed: string;
   /** A two-language exercise for a word, where a mapping a person confirmed exists. */
-  bilingual?: (vocab: VocabRow, seed: string, kind: 'meaning' | 'wording' | 'arabic') => SessionItem | null;
+  bilingual?: (vocab: VocabRow, seed: string, kind: 'meaning' | 'wording' | 'arabic' | 'notice') => SessionItem | null;
 }
 
 export interface StageSession {
@@ -45,6 +45,7 @@ export interface StageSession {
 }
 
 const REASON: Record<PoolName, ItemReason> = { weak: 'weak', due: 'due', recent: 'recent', older: 'older' };
+const STAGE_ORDER: StageId[] = ['s1', 's2', 's3', 's4', 's5', 's6'];
 
 /** Spread `extra` through `base` at even intervals. */
 export function weave<T>(base: T[], extra: T[]): T[] {
@@ -60,13 +61,43 @@ export function weave<T>(base: T[], extra: T[]): T[] {
   return out;
 }
 
-/** The first of several orderings in which no word is asked twice in a row. */
-function unbunched(items: SessionItem[], seed: string): SessionItem[] {
-  for (let t = 0; t < 10; t += 1) {
-    const order = shuffled(items, `${seed}:${t}`);
-    if (order.every((it, i) => i === 0 || order[i - 1].vocabId !== it.vocabId)) return order;
+const wordsOf = (it: SessionItem): string[] => [it.vocabId, ...(it.group ?? [])];
+
+/**
+ * Put cards about the same word apart. One card gives away, or at least
+ * refreshes, the answer to the next about that word, in whichever direction it
+ * asks; so two of them stand `gap` other cards apart wherever the stage is long
+ * enough, and as far apart as it allows where it is not. The order given is
+ * otherwise kept, and two cards about one word never swap places. `before`
+ * are cards already placed ahead of these (a warm-up), counted as history.
+ */
+export function spread(items: SessionItem[], gap: number, before: SessionItem[] = []): SessionItem[] {
+  const out: SessionItem[] = [];
+  // A word with more than one card needs the most room, so its first card is moved up front; everything else keeps its order.
+  const cards = new Map<string, number>();
+  for (const it of items) for (const w of wordsOf(it)) cards.set(w, (cards.get(w) ?? 0) + 1);
+  const opened = new Set<string>();
+  const lead: SessionItem[] = [];
+  const rest: SessionItem[] = [];
+  for (const it of items) {
+    const first = wordsOf(it).some((w) => (cards.get(w) ?? 0) > 1 && !opened.has(w));
+    wordsOf(it).forEach((w) => opened.add(w));
+    (first ? lead : rest).push(it);
   }
-  return shuffled(items, seed);
+  const left = [...lead, ...rest];
+  const lastAt = new Map<string, number>();
+  before.forEach((it, i) => wordsOf(it).forEach((w) => lastAt.set(w, i - before.length)));
+  // How many cards have passed since any word of this card was last asked about.
+  const since = (it: SessionItem) => Math.min(...wordsOf(it).map((w) => (lastAt.has(w) ? out.length - (lastAt.get(w) as number) - 1 : Number.POSITIVE_INFINITY)));
+  while (left.length > 0) {
+    let pick = left.findIndex((it) => since(it) >= gap);
+    // Nothing is far enough yet: take the card whose word was asked about longest ago.
+    if (pick < 0) pick = left.reduce((best, it, i) => (since(it) > since(left[best]) ? i : best), 0);
+    const [it] = left.splice(pick, 1);
+    wordsOf(it).forEach((w) => lastAt.set(w, out.length));
+    out.push(it);
+  }
+  return out;
 }
 
 export function buildStage(input: StageInput): StageSession {
@@ -79,7 +110,9 @@ export function buildStage(input: StageInput): StageSession {
   const today = studyDateOf(input.now, input.tz);
   const depth = settings.pathDepth;
   const tagOf = (s: StageTag) => ({ unitId: step.unitId, stage: s });
-  const make = cardMaker({ course, seed, known, recallInput: settings.recallInput });
+  // Earlier words mixed into a stage that have been recalled on a later day get the harder choices and the longer ayahs.
+  const heldIds = new Set(input.schedules.filter((s) => s.skill === 'recall' && s.stats.delayedCorrect >= 1).map((s) => s.vocabId));
+  const make = cardMaker({ course, seed, known, recallInput: settings.recallInput, seasoned: (id) => heldIds.has(id) });
   const { item, reps, recallFormat } = make;
   const recall = (v: VocabRow, reason: ItemReason, tags: Partial<SessionItem>, format: Format = recallFormat) => make.recall(v, reason, tags, format);
   const chooseMeaning = (v: VocabRow, tags: Partial<SessionItem>) => make.chooseMeaning(v, 'step', tags);
@@ -96,9 +129,10 @@ export function buildStage(input: StageInput): StageSession {
     if (both) {
       if (two) out.push({ ...two, ...tags });
       else if (ayahs[0]) {
-        // The same ayah the word was just found in, now with the word left out. Which of several words fits an
-        // unseen ayah cannot be worked out by a learner; which word stood in an ayah read a moment ago can be recalled.
-        const c = make.cloze(v, ayahs[0], 'step', tags);
+        // A different ayah where the word has one. Which of several words fits an unseen ayah cannot be worked out
+        // from the gap alone, so the card names the missing word by its course meaning: the learner has to know its
+        // form as it stands there. With only one ayah, it is the ayah just read, and the gap is recalled from that.
+        const c = ayahs[1] ? make.cloze(v, ayahs[1], 'step', { ...tags, cue: 'meaning' }) : make.cloze(v, ayahs[0], 'step', tags);
         if (c) out.push(c);
       }
     }
@@ -125,6 +159,19 @@ export function buildStage(input: StageInput): StageSession {
   const pending = (s: StageId): VocabRow[] => {
     const left = vocabOf(step.unmet[s]);
     return left.length > 0 ? left : stepWords;
+  };
+
+  /**
+   * Words carried into this stage from an earlier one they were missed in twice. The stage opens with each of them,
+   * asked the way it was missed and credited to the stage it is still owed in.
+   */
+  const carriedIn = (): SessionItem[] => {
+    const out: SessionItem[] = [];
+    const later = (than: StageId) => STAGE_ORDER.indexOf(stage as StageId) > STAGE_ORDER.indexOf(than);
+    if (later('s1')) for (const v of reps(vocabOf(step.stageCarried.s1))) out.push(chooseMeaning(v, tagOf('s1')));
+    if (later('s2')) for (const v of reps(vocabOf(step.stageCarried.s2))) out.push(recall(v, 'weak', tagOf('s2')));
+    if (later('s3')) for (const v of reps(vocabOf(step.stageCarried.s3))) out.push(chooseArabic(v, 'bank-arabic', 5, tagOf('s3')));
+    return out;
   };
 
   if (stage === 's1') {
@@ -157,7 +204,8 @@ export function buildStage(input: StageInput): StageSession {
     if (first.length > 2 && first.every((v, i) => v.id === words[i].id)) first = [...first.slice(1), first[0]];
     const twice = depth === 'thorough';
     const extra = reviews(Math.min(4, Math.floor((first.length * (twice ? 2 : 1)) / 2.5)), ['weak', 'due', 'recent', 'older']);
-    const make = (second: VocabRow[]) => weave([...first.map((v) => recall(v, 'step', tags)), ...second.map((v) => recall(v, 'step', tags))], extra);
+    const lead = carriedIn();
+    const make = (second: VocabRow[]) => [...lead, ...weave([...first.map((v) => recall(v, 'step', tags)), ...second.map((v) => recall(v, 'step', tags))], extra)];
     if (!twice) return { items: make([]), exam: false, kind: 'stage', stage: 's2' };
     // A word's two recalls need other cards between them; try a few orders before settling for the same order twice.
     const spaced = (seq: SessionItem[]) => words.every((v) => {
@@ -187,8 +235,9 @@ export function buildStage(input: StageInput): StageSession {
       seconds.push(bank);
       if (settings.arabicInput !== 'select' && !v.arabic.includes('...')) seconds.push(item(v, 'typed-arabic', 'step', tags));
     }
-    const seq = weave([...warmUp(), ...shuffled(firsts, `${seed}:f`), ...shuffled(seconds, `${seed}:s`)], reviews(2, ['weak', 'due', 'recent', 'older']));
-    return { items: seq, exam: false, kind: 'stage', stage: 's3' };
+    const warm = [...warmUp(), ...carriedIn()];
+    const seq = spread(weave([...shuffled(firsts, `${seed}:f`), ...shuffled(seconds, `${seed}:s`)], reviews(2, ['weak', 'due', 'recent', 'older'])), PATH.siblingGap, warm);
+    return { items: [...warm, ...seq], exam: false, kind: 'stage', stage: 's3' };
   }
 
   if (stage === 's4') {
@@ -196,7 +245,10 @@ export function buildStage(input: StageInput): StageSession {
     const made = reps(pending('s4')).map((v) => inAyah(v, tags, true));
     // Every word's first exercise, then every word's second, so that the two are apart.
     const seq = [...made.map((m) => m[0]), ...shuffled(made.flatMap((m) => m.slice(1)), `${seed}:s4b`)];
-    return { items: weave([...warmUp(), ...seq], reviews(Math.min(3, Math.floor(seq.length / 3)), ['weak', 'due', 'recent', 'older'])), exam: false, kind: 'stage', stage: 's4' };
+    // Last, and with nothing to answer: a word or two whose rendering in the translation a person marked as differing from the course's meaning.
+    const notes = reps(pending('s4')).map((v) => input.bilingual?.(v, `${seed}:note:${v.id}`, 'notice')).filter((n): n is SessionItem => !!n).slice(0, PATH.maxNotices).map((n) => ({ ...n, ...tags }));
+    const warm = [...warmUp(), ...carriedIn()];
+    return { items: [...warm, ...spread(weave(seq, reviews(Math.min(3, Math.floor(seq.length / 3)), ['weak', 'due', 'recent', 'older'])), PATH.siblingGap, warm), ...notes], exam: false, kind: 'stage', stage: 's4' };
   }
 
   if (stage === 's5') {
@@ -217,7 +269,17 @@ export function buildStage(input: StageInput): StageSession {
     const others = [...reviews(mix.recent, ['recent']), ...reviews(mix.dueOrWeak, ['weak', 'due']), ...reviews(mix.older, ['older'])];
     const wanted = mix.recent + mix.dueOrWeak + mix.older;
     others.push(...reviews(wanted - others.length, ['recent', 'due', 'older', 'weak']));
-    return { items: [...warmUp(), ...unbunched([...own, ...others], `${seed}:order`)], exam: false, kind: 'stage', stage: 's5' };
+    const warm = [...warmUp(), ...carriedIn()];
+    return { items: [...warm, ...spread(shuffled([...own, ...others], `${seed}:order`), PATH.siblingGap, warm)], exam: false, kind: 'stage', stage: 's5' };
+  }
+
+  if (stage === 'placement') {
+    // Words introduced before steps: each asked once, typed, with no hints and results at the end.
+    // A second sitting asks only for what the first left unconfirmed.
+    const tags = tagOf('placement');
+    const targets = reps(vocabOf(step.unmet.s6.length > 0 ? step.unmet.s6 : step.words));
+    const items = shuffled(targets, `${seed}:p`).map((v) => item(v, 'typed-meaning', 'quiz', tags));
+    return { items: items.map((it) => ({ ...it, runSize: items.length })), exam: true, kind: 'check', stage: 'placement' };
   }
 
   if (stage === 'repair') {
@@ -233,15 +295,38 @@ export function buildStage(input: StageInput): StageSession {
       ...spacers.splice(0, PATH.recallSpacing),
       ...shuffled(missed, `${seed}:r2`).map((v) => recall(v, 'weak', tags)),
     ];
-    return { items: seq, exam: false, kind: 'stage', stage: 'repair' };
+    // After a check that went badly (under the hard-step mark), and for any word missed from its meaning, the look
+    // goes as far as the third stage again: the Arabic chosen from the meaning, then picked from the word bank.
+    const hard = step.check.firstScore !== null && step.check.firstScore < PATH.hardStepBelow;
+    const fromMeaning = missed.filter((v) => hard || step.check.needArabic.includes(v.id));
+    const again: SessionItem[] = [];
+    const handled = new Set<string>();
+    for (const v of fromMeaning) {
+      if (handled.has(v.id)) continue;
+      const first = chooseArabic(v, 'mc-arabic', 3, tags);
+      (first.group ?? [v.id]).forEach((id) => handled.add(id));
+      again.push(first);
+      if (first.format === 'mc-arabic') again.push(chooseArabic(v, 'bank-arabic', 5, tags));
+    }
+    return { items: [...seq, ...spread(again, PATH.siblingGap, seq)], exam: false, kind: 'stage', stage: 'repair' };
   }
 
   // The check and its re-check: no hints, results at the end. Always typed, whatever the recall setting.
   const tag = stage === 's6r' ? 's6r' : 's6';
   const tags = tagOf(tag);
-  const targets = reps(stage === 's6r' ? vocabOf(step.unmet.s6) : stepWords);
+  // The re-check asks each missed word the way it was missed: the meaning typed, or the Arabic chosen from the meaning.
+  const targets = reps(stage === 's6r' ? vocabOf(step.check.needTyped.length + step.check.needArabic.length > 0 ? step.check.needTyped : step.unmet.s6) : stepWords);
   const typed = shuffled(targets, `${seed}:t`).map((v) => item(v, 'typed-meaning', 'step', tags));
   const rest: SessionItem[] = [];
+  if (stage === 's6r') {
+    for (const v of reps(vocabOf(step.check.needArabic))) {
+      const a = chooseArabic(v, 'mc-arabic', 3, tags);
+      // Where the word now shares its meaning with another known entry, it is still asked alone: the other entry is never among the choices.
+      const wrong = a.format === 'mc-arabic' ? [] : pickDistractors(course, v, `${seed}:rc:${v.id}`, 'arabic', 3);
+      if (a.format === 'mc-arabic') rest.push(a);
+      else if (wrong.length > 0) rest.push(item(v, 'mc-arabic', 'step', { ...tags, choices: shuffled([v.id, ...wrong], `${seed}:rco:${v.id}`) }));
+    }
+  }
   if (stage === 's6') {
     const misses = (v: VocabRow) => input.unitEvents.filter((e) => e.vocabId === v.id && e.taskType !== 'teach' && e.outcome !== 'correct').length;
     for (const v of [...targets].sort((a, b) => misses(b) - misses(a))) {
@@ -281,7 +366,8 @@ function roundRobin<T>(lists: T[][], count: number): T[] {
 export function buildLessonCheck(input: WideInput & { lessonId: string; steps: string[][] }): SessionItem[] {
   const { course, seed } = input;
   const introduced = new Set(input.schedules.filter((s) => s.skill === 'recall').map((s) => s.vocabId));
-  const make = cardMaker({ course, seed, known: (id) => introduced.has(id), recallInput: 'typed' });
+  const heldIds = new Set(input.schedules.filter((s) => s.skill === 'recall' && s.stats.delayedCorrect >= 1).map((s) => s.vocabId));
+  const make = cardMaker({ course, seed, known: (id) => introduced.has(id), recallInput: 'typed', seasoned: (id) => heldIds.has(id) });
   const tags = { unitId: `${input.lessonId}#check`, stage: 'lesson-check' as const };
   const lists = input.steps.map((ids) => shuffled(make.reps(ids.map((id) => make.byId.get(id)).filter((v): v is VocabRow => !!v && isVocabEligible(v))), `${seed}:${ids[0]}`));
   const words = roundRobin(lists, PATH.lessonCheckItems);
@@ -300,7 +386,7 @@ export function buildLessonCheck(input: WideInput & { lessonId: string; steps: s
 export function buildPartCheck(input: WideInput & { partId: string; lessonIds: string[] }): SessionItem[] {
   const { course, seed } = input;
   const rows = new Map(input.schedules.filter((s) => s.skill === 'recall').map((s) => [s.vocabId, s]));
-  const make = cardMaker({ course, seed, known: (id) => rows.has(id), recallInput: 'typed' });
+  const make = cardMaker({ course, seed, known: (id) => rows.has(id), recallInput: 'typed', seasoned: (id) => (rows.get(id)?.stats.delayedCorrect ?? 0) >= 1 });
   const tags = { unitId: `${input.partId}#check`, stage: 'part-check' as const };
   const need = (v: VocabRow): number => {
     const r = rows.get(v.id) as ScheduleRow;
@@ -330,7 +416,8 @@ export function buildPartCheck(input: WideInput & { partId: string; lessonIds: s
 export function buildWeekly(input: WideInput): SessionItem[] {
   const { course, seed } = input;
   const introduced = new Set(input.schedules.filter((s) => s.skill === 'recall').map((s) => s.vocabId));
-  const make = cardMaker({ course, seed, known: (id) => introduced.has(id), recallInput: input.settings.recallInput });
+  const held = new Set(input.schedules.filter((s) => s.skill === 'recall' && s.stats.delayedCorrect >= 1).map((s) => s.vocabId));
+  const make = cardMaker({ course, seed, known: (id) => introduced.has(id), recallInput: input.settings.recallInput, seasoned: (id) => held.has(id) });
   const pools = buildPools({ course, schedules: input.schedules, exclude: new Set(), recentWords: new Set(), carried: new Set(), now: input.now, tz: input.tz });
   const taken = new Set<string>();
   const half = Math.ceil(PATH.weeklyItems / 2);

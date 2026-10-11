@@ -19,6 +19,8 @@
     "course:update": "cp private-content/quran-class-mastery-pack.v2.json course/pack.json",
     "translation:fetch": "node scripts/fetch-translation.mjs",
     "translation:check": "node scripts/fetch-translation.mjs --check",
+    "translation:align": "node scripts/align-translation.mjs",
+    "translation:compare": "node scripts/compare-translation.mjs",
     "translation:links": "node scripts/translation-links.mjs",
     "scan:hosted": "node scripts/scan-hosted.mjs https://quran-class-mastery.vercel.app",
     "e2e:hosted": "E2E_BASE_URL=https://quran-class-mastery.vercel.app playwright test core updates layout real-pack",

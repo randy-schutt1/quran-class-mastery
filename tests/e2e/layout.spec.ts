@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { finishSession, flipCard, meetAndRecall, nextStage, openFlashcards, setUp, shot, type CurrentCard } from './helpers';
+import { finishSession, flipCard, meetAndRecall, nextStage, openFlashcards, setUp, shot, smallTargets, type CurrentCard } from './helpers';
 
 const ROUTES = ['/', '/ayahs/', '/path/', '/lesson/?id=syn-l01', '/practice/', '/words/', '/word/?id=syn-syn-l01-001', '/progress/', '/report/', '/plan/', '/library/', '/settings/', '/admin/'];
 const WIDTHS = [360, 390, 430, 1440];
@@ -9,29 +9,6 @@ const WIDTHS = [360, 390, 430, 1440];
 async function prepare(page: Page): Promise<void> {
   await setUp(page);
   await meetAndRecall(page, (n) => (n === 1 ? 'Missed it' : 'Good'));
-}
-
-/** Interactive controls smaller than 44px in the direction a finger needs. Inline text links are exempt. */
-async function smallTargets(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const out: string[] = [];
-    const nodes = document.querySelectorAll<HTMLElement>('button, [role="switch"], select, input:not([type="hidden"]), summary, nav a, a[class*="min-h-"]');
-    for (const el of nodes) {
-      const style = getComputedStyle(el);
-      const r = el.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0 || style.visibility === 'hidden' || style.display === 'none') continue;
-      if (el.closest('[hidden], dialog:not([open])')) continue;
-      // Visually hidden native inputs are operated through their 44px label.
-      if (el.classList.contains('sr-only')) continue;
-      let box = r;
-      if (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio' || el.type === 'range')) {
-        const label = el.closest('label');
-        if (label) box = label.getBoundingClientRect();
-      }
-      if (box.height < 43.5 || box.width < 43.5) out.push(`${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''} "${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 40)}" ${Math.round(box.width)}x${Math.round(box.height)}`);
-    }
-    return out;
-  });
 }
 
 test('no horizontal overflow and 44px touch targets at 360, 390, 430 and 1440', async ({ page }, info) => {
@@ -64,7 +41,9 @@ test('active study card fits a 360px phone with large Arabic and keeps its contr
   expect(overflow).toBeLessThanOrEqual(1);
   expect(await smallTargets(page)).toEqual([]);
   await flipCard(page).click();
-  for (const name of ['Missed it', 'Hard', 'Good', 'Easy']) await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 0.9 }).catch(async () => {
+  // A word met today is graded Missed it, Hard or Good. "Easy" is offered from the day after.
+  await expect(page.getByRole('button', { name: 'Easy', exact: true })).toHaveCount(0);
+  for (const name of ['Missed it', 'Hard', 'Good']) await expect(page.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 0.9 }).catch(async () => {
     await page.getByRole('button', { name, exact: true }).scrollIntoViewIfNeeded();
     await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
   });

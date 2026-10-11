@@ -3,10 +3,11 @@
 import { useState } from 'react';
 import { Arabic, AyahSource, AyahText } from '@/components/arabic';
 import { Button, Notice } from '@/components/ui';
+import { spanText } from '@/domain/bilingual';
 import { formatOf } from '@/domain/formats';
 import { Answer, type TaskProps } from './tasks';
-import { AyahGap } from './tasks2';
-import { mappingOf, VerseText } from './verse';
+import { ArabicInputTask, AyahGap } from './tasks2';
+import { mappingOf, noticeOf, VerseText } from './verse';
 
 // Two-language exercises: a word of an ayah beside the words that render it
 // in the published translation, in either direction.
@@ -29,6 +30,33 @@ export function BilingualTask({ item, vocab, data, busy, onAnswer, onInteract }:
           Skip this card
         </Button>
       </Notice>
+    );
+  }
+  // Written, not chosen: the same two texts above, and the letters or the keyboard below.
+  if (formatOf(item) === 'cloze-en-ar-typed') {
+    const word = example.segments[item.segmentIndex ?? 0]?.text ?? vocab.arabic;
+    return (
+      <ArabicInputTask
+        item={item}
+        vocab={vocab}
+        data={data}
+        busy={busy}
+        onAnswer={onAnswer}
+        onInteract={onInteract}
+        inAyah={word}
+        lead={(answered) => (
+          <>
+            <p className="text-center text-sm font-medium text-ink-soft">Read the English. Write the Arabic word that stands where the marked words are. Marks are not needed.</p>
+            <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
+              {answered ? <AyahText example={example} segmentIndex={item.segmentIndex ?? null} /> : <AyahGap example={example} segmentIndex={item.segmentIndex ?? 0} />}
+              <AyahSource example={example} />
+            </div>
+            <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-3">
+              <VerseText translation={translation} exampleId={item.exampleId as string} span={mapping.english} />
+            </div>
+          </>
+        )}
+      />
     );
   }
   const toArabic = formatOf(item) === 'cloze-en-ar';
@@ -69,6 +97,48 @@ export function BilingualTask({ item, vocab, data, busy, onAnswer, onInteract }:
           </Button>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * Nothing to answer. Where a person marked the published translation as
+ * wording an ayah's word differently from the course, the two are shown side
+ * by side, so that the difference is met here and not as a surprise later.
+ * It is saved as a card that was shown: never as an answer, right or wrong.
+ */
+export function NoticeTask({ item, vocab, data, busy, onAnswer }: TaskProps) {
+  const example = item.exampleId ? data.exampleById.get(item.exampleId) : undefined;
+  const link = noticeOf(data, item, vocab);
+  const translation = data.translation;
+  const done = () => onAnswer({ outcome: 'viewed', hintCount: 0, revealed: false });
+  if (!example || !link || !translation || !item.exampleId) {
+    return (
+      <Notice tone="warn" title="This note is no longer available">
+        The translation or the link it was built from is not in this copy of the app.
+        <Button className="mt-2" busy={busy} onClick={done}>
+          Skip this card
+        </Button>
+      </Notice>
+    );
+  }
+  return (
+    <div>
+      <p className="text-center text-sm font-medium text-ink-soft">Notice the wording. There is nothing to answer.</p>
+      <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
+        <AyahText example={example} segmentIndex={item.segmentIndex ?? null} />
+        <AyahSource example={example} />
+      </div>
+      <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-3">
+        <VerseText translation={translation} exampleId={item.exampleId} span={link.english} />
+      </div>
+      <Notice tone="info" className="mt-4" title="Two wordings for one word">
+        Your course lists the marked word as <strong>{vocab.meanings.join(' / ')}</strong>. In this verse the published translation has <strong>&ldquo;{spanText(translation, link)}&rdquo;</strong> where it stands. A translation words each verse as a whole, so the two need not match. Both are shown so the difference does not come as a surprise. Nothing here is scored.
+      </Notice>
+      <Answer vocab={vocab} data={data} show="both" />
+      <Button className="mt-4 w-full" variant="primary" busy={busy} onClick={done}>
+        Continue
+      </Button>
     </div>
   );
 }

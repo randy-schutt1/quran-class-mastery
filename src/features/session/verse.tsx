@@ -9,9 +9,14 @@ import type { StudyData } from '../data';
 // brackets, footnote marks and all. A hidden span is not drawn until the card
 // is answered.
 
-/** The mapping a card was built from, if this copy still has it. */
+/** The mapping a card was built from, if this copy still has it and it may still be asked about. */
 export function mappingOf(data: StudyData, item: SessionItem, vocab: VocabRow): MappingReview | null {
   return item.mappingId ? (data.mappings.get(vocab.id)?.find((m) => m.id === item.mappingId) ?? null) : null;
+}
+
+/** The link a "notice the wording" card shows. Kept apart from the links exercises may ask about. */
+export function noticeOf(data: StudyData, item: SessionItem, vocab: VocabRow): MappingReview | null {
+  return item.mappingId ? (data.notices.get(vocab.id)?.find((m) => m.id === item.mappingId) ?? null) : null;
 }
 
 /**
@@ -27,8 +32,9 @@ export function VerseText({ translation, exampleId, span, hide = false }: { tran
   for (const piece of versePieces(verse.text)) {
     if (piece.kind === 'note') {
       const body = footnoteFor(verse.footnotes, piece.text);
+      // A small raised number with a finger-sized tap area: the box is 44px and is pulled in by negative margins, so the line keeps its shape.
       parts.push(
-        <button key={piece.start} type="button" disabled={!body} aria-label={`Footnote ${piece.text.slice(1, -1)}`} aria-expanded={note === piece.text} onClick={() => setNote(note === piece.text ? null : piece.text)} className="mx-0.5 inline-flex min-h-6 min-w-6 items-center justify-center rounded align-super text-xs text-emerald-strong underline">
+        <button key={piece.start} type="button" disabled={!body} aria-label={`Footnote ${piece.text.slice(1, -1)}`} aria-expanded={note === piece.text} onClick={() => setNote(note === piece.text ? null : piece.text)} className="-mx-2.5 -my-3 inline-flex min-h-11 min-w-11 items-center justify-center rounded align-super text-xs text-emerald-strong underline">
           {piece.text.slice(1, -1)}
         </button>,
       );

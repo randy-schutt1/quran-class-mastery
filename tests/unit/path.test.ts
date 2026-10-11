@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { formatOf } from '@/domain/formats';
+import { formatOf, itemShape } from '@/domain/formats';
 import { buildPath, planSteps, STAGES, type PathState, type StepState } from '@/domain/path';
 import { PATH } from '@/domain/path-config';
 import { buildDailyPlan, type CourseData } from '@/domain/planner';
 import { byExercise, firstLaterRecall } from '@/domain/reports';
 import { rebuildSchedules } from '@/domain/scheduler';
-import { buildStage, type StageKind } from '@/domain/stages';
+import { buildStage, spread, type StageKind } from '@/domain/stages';
 import type { EventRow, SessionItem, SessionRow, VocabRow } from '@/domain/types';
 import { compareWritten, sameLetters } from '@/lib/arabic-match';
 import { finalizeExam, policyOf, saveExamAnswer, startSession, submitAnswer } from '@/services/study';
@@ -69,16 +69,16 @@ async function play(items: SessionItem[], now: Date, miss: (i: SessionItem) => b
   return s;
 }
 
-/** Sit a check. `wrong` holds the words to get wrong. */
-async function sit(items: SessionItem[], now: Date, wrong: Set<string> = new Set()): Promise<void> {
+/** Sit a check. `wrong` holds the words to get wrong; `only` narrows that to their typed or their chosen questions. */
+async function sit(items: SessionItem[], now: Date, wrong: Set<string> = new Set(), only?: 'typed' | 'chosen'): Promise<void> {
   let s = await startSession({ kind: 'check', title: 'C', exam: true, items, budgetMinutes: null, scope: null }, TAB, now, true);
   const byId = new Map((await db.vocab.toArray()).map((v) => [v.id, v] as [string, VocabRow]));
   let t = now.getTime();
   while (s.status === 'active') {
     const item = s.items[s.position];
     t += 5000;
-    const bad = wrong.has(item.vocabId);
     const typed = item.taskType !== 'recognition';
+    const bad = wrong.has(item.vocabId) && (!only || (only === 'typed') === typed);
     s = await saveExamAnswer({ sessionId: s.id, itemKey: item.key, expectedRevision: s.revision, tabId: TAB, now: new Date(t), startedAt: new Date(t - 4000), activeMs: 4000, text: typed ? (bad ? 'not it' : byId.get(item.vocabId)!.meanings[0]) : null, choiceId: typed ? null : bad ? (item.choices ?? []).find((c) => c !== item.vocabId)! : item.vocabId });
   }
   await finalizeExam(s.id, new Date(t + 1000));
@@ -198,6 +198,53 @@ describe('the Path, read from the answers', () => {
     expect(stepsOf(await pathAt(now))[0].unmet.s2).not.toContain(words[0].id);
   });
 
+  it('a word missed twice in a stage does not hold it: the stage is done, and the next one opens with that word', async () => {
+    const now = at('2026-10-09', '09:00:00');
+    await play((await build(await pathAt(now), 'syn-l01#1', 's1', now)).items, now);
+    let path = await pathAt(now);
+    const hard = stepsOf(path)[0].words[1];
+    // Recall: every card for one word is missed, its easier return included.
+    await play((await build(path, 'syn-l01#1', 's2', now)).items, new Date(now.getTime() + 600_000), (i) => i.vocabId === hard);
+    const later = new Date(now.getTime() + 1_200_000);
+    path = await pathAt(later);
+    let step = stepsOf(path)[0];
+    expect(step.unmet.s2).toEqual([hard]);
+    expect(step.stageCarried.s2).toEqual([hard]);
+    // The stage does not wait for it. The next stage is open, and is where "continue" goes.
+    expect([step.stages.s2, step.stages.s3, step.nextStage]).toEqual(['done', 'open', 's3']);
+
+    // Arabic from meaning opens with a recall of that word, credited to the stage it is still owed in.
+    const third = await build(path, 'syn-l01#1', 's3', later);
+    expect(third.items[0]).toMatchObject({ vocabId: hard, format: 'typed-meaning', stage: 's2' });
+    expect(third.items.filter((i) => i.stage === 's2').length).toBe(1);
+    await play(third.items, later);
+    step = stepsOf(await pathAt(new Date(later.getTime() + 600_000)))[0];
+    // Recalled there with nothing in front of it: the recall stage is now met in full, and nothing is carried.
+    expect([step.unmet.s2, step.stageCarried.s2, step.stages.s3]).toEqual([[], [], 'done']);
+  });
+
+  it('one miss in a stage is not enough to carry a word on: the stage stays open for it', async () => {
+    const now = at('2026-10-09', '09:00:00');
+    await play((await build(await pathAt(now), 'syn-l01#1', 's1', now)).items, now);
+    const path = await pathAt(now);
+    const hard = stepsOf(path)[0].words[1];
+    const second = await build(path, 'syn-l01#1', 's2', now);
+    // Missed on its first card only, and its second planned recall is never reached.
+    const firstCard = second.items.find((i) => i.vocabId === hard)!;
+    let s = await startSession({ kind: 'stage', title: 'T', exam: false, items: second.items, budgetMinutes: null, scope: null }, TAB, new Date(now.getTime() + 600_000), true);
+    let t = now.getTime() + 600_000;
+    for (let guard = 0; s.status === 'active' && guard < 300; guard += 1) {
+      const item = s.items[s.position];
+      if (item.vocabId === hard && item.key !== s.items.find((i) => i.cardId === firstCard.cardId)?.key) break;
+      t += 5000;
+      s = (await submitAnswer({ commandId: `${s.id}:${item.key}`, sessionId: s.id, itemKey: item.key, expectedRevision: s.revision, tabId: TAB, now: new Date(t), startedAt: new Date(t - 4000), activeMs: 4000, outcome: item.vocabId === hard ? 'incorrect' : 'correct', hintCount: 0, revealed: false, selfRating: 'good' })).session;
+    }
+    const step = stepsOf(await pathAt(new Date(t + 60_000)))[0];
+    expect(step.unmet.s2).toContain(hard);
+    expect(step.stageCarried.s2).toEqual([]);
+    expect([step.stages.s2, step.stages.s3]).toEqual(['open', 'locked']);
+  });
+
   it('asks for each word twice in the recall stage, with other cards between the two', async () => {
     ({ db } = await freshDb({ lessons: 2, wordsPerLesson: 5 }));
     const now = at('2026-10-09');
@@ -227,11 +274,12 @@ describe('the Path, read from the answers', () => {
     const check = await build(path, 'syn-l01#1', 's6', now);
     expect(check.exam).toBe(true);
     expect(check.items.every((i) => i.runSize === check.items.length && i.stage === 's6')).toBe(true);
-    await sit(check.items, now, new Set([missed]));
+    // Its typed question alone is missed: the check as a whole stays within the pass mark.
+    await sit(check.items, now, new Set([missed]), 'typed');
     path = await pathAt(now);
     let step = stepsOf(path)[0];
     expect(step.ready).toBe(false);
-    expect(step.check).toMatchObject({ runs: 1, missed: [missed], needsRepair: true });
+    expect(step.check).toMatchObject({ runs: 1, missed: [missed], needsRepair: true, needTyped: [missed], needArabic: [], lowScore: null });
     expect(stepsOf(path)[1].stages.s1).toBe('locked');
 
     now = new Date(now.getTime() + 600_000);
@@ -245,11 +293,87 @@ describe('the Path, read from the answers', () => {
 
     now = new Date(now.getTime() + 600_000);
     const again = await build(await pathAt(now), 'syn-l01#1', 's6r', now);
-    expect(again.items.map((i) => i.vocabId)).toEqual([missed]);
+    expect(again.items.map((i) => [i.vocabId, formatOf(i)])).toEqual([[missed, 'typed-meaning']]);
     await sit(again.items, now);
     step = stepsOf(await pathAt(now))[0];
     expect(step.ready).toBe(true);
     expect(step.carried).toEqual([]);
+  });
+
+  it('passing the check takes the pass mark as well as every word typed: under it, words missed from the meaning are re-checked from the meaning', async () => {
+    const start = at('2026-10-01');
+    let t = start.getTime();
+    for (let guard = 0; guard < 8; guard += 1) {
+      const path = await pathAt(new Date(t));
+      const step = stepsOf(path)[0];
+      if (step.nextStage === 's6') break;
+      await play((await build(path, step.unitId, step.nextStage!, new Date(t))).items, new Date(t));
+      t += 10 * 60_000;
+    }
+    let path = await pathAt(new Date(t));
+    let step = stepsOf(path)[0];
+    const check = await build(path, step.unitId, 's6', new Date(t));
+    const chosen = check.items.filter((i) => i.taskType === 'recognition' && step.words.includes(i.vocabId));
+    expect(chosen.length).toBeGreaterThanOrEqual(2);
+    // Every meaning typed correctly, but two of the questions asked from the meaning are missed.
+    const missed = new Set(chosen.slice(0, 2).map((i) => i.vocabId));
+    await sit(check.items, new Date(t), missed, 'chosen');
+    t += 10 * 60_000;
+    path = await pathAt(new Date(t));
+    step = stepsOf(path)[0];
+    const score = (check.items.length - 2) / check.items.length;
+    expect(score).toBeLessThan(0.8);
+    expect(step.ready).toBe(false);
+    expect(step.check.needTyped).toEqual([]);
+    expect(new Set(step.check.needArabic)).toEqual(missed);
+    expect(step.check.lowScore).toBeCloseTo(score, 5);
+    expect(new Set(step.check.missed)).toEqual(missed);
+
+    // Another look. Because these words were missed from the meaning, it also asks for each of them from the meaning,
+    // after its two recalls: first among four, then in the word bank.
+    const look = await build(path, step.unitId, 'repair', new Date(t));
+    for (const w of missed) {
+      const forms = look.items.filter((i) => i.vocabId === w).map((i) => formatOf(i));
+      expect(forms.slice(0, 3)).toEqual(['teach', 'typed-meaning', 'typed-meaning']);
+      expect(forms.slice(3)).toEqual(['mc-arabic', 'bank-arabic']);
+    }
+    // A word that was not missed is not asked for from the meaning again.
+    expect(look.items.filter((i) => !missed.has(i.vocabId) && formatOf(i) !== 'typed-meaning')).toEqual([]);
+    await play(look.items, new Date(t));
+    t += 10 * 60_000;
+    path = await pathAt(new Date(t));
+    const again = await build(path, step.unitId, 's6r', new Date(t));
+    expect(again.items.map((i) => [i.taskType, formatOf(i)])).toEqual([...missed].map(() => ['recognition', 'mc-arabic']));
+    expect(new Set(again.items.map((i) => i.vocabId))).toEqual(missed);
+    await sit(again.items, new Date(t));
+    step = stepsOf(await pathAt(new Date(t + 60_000)))[0];
+    expect([step.ready, step.carried, step.check.needArabic]).toEqual([true, [], []]);
+  });
+
+  it('within the pass mark, one slip on a question asked from the meaning does not hold the step; a lower pass mark in Settings lets more through', async () => {
+    let t = at('2026-10-01').getTime();
+    for (let guard = 0; guard < 8; guard += 1) {
+      const path = await pathAt(new Date(t));
+      const step = stepsOf(path)[0];
+      if (step.nextStage === 's6') break;
+      await play((await build(path, step.unitId, step.nextStage!, new Date(t))).items, new Date(t));
+      t += 10 * 60_000;
+    }
+    const path = await pathAt(new Date(t));
+    const step = stepsOf(path)[0];
+    const check = await build(path, step.unitId, 's6', new Date(t));
+    const chosen = check.items.filter((i) => i.taskType === 'recognition' && step.words.includes(i.vocabId));
+    await sit(check.items, new Date(t), new Set([chosen[0].vocabId]), 'chosen');
+    const after = stepsOf(await pathAt(new Date(t + 60_000)))[0];
+    expect((check.items.length - 1) / check.items.length).toBeGreaterThanOrEqual(0.8);
+    expect([after.ready, after.check.lowScore, after.check.needArabic]).toEqual([true, null, []]);
+
+    // The same answers read with a pass mark of 90% do not pass.
+    const c = await course();
+    const [events, schedules, profile, settings, plans] = await Promise.all([db.events.toArray(), db.schedules.toArray(), db.profile.get('local'), db.settings.get('local'), db.plans.toArray()]);
+    const strict = buildPath({ lessons: c.lessons, vocab: c.vocab, events, schedules, profile: profile!, settings: { ...settings!, checkPassPct: 90 }, plan: plans.sort((a, b) => b.version - a.version)[0], now: new Date(t + 60_000) });
+    const strictStep = [...strict.lessons.values()].flatMap((l) => l.steps)[0];
+    expect([strictStep.ready, strictStep.check.needArabic]).toEqual([false, [chosen[0].vocabId]]);
   });
 
   it('an answer corrected by hand on the results page is saved as correct but does not pass a step check', async () => {
@@ -309,6 +433,7 @@ describe('the Path, read from the answers', () => {
     const path = await pathAt(at('2026-10-09'));
     const first = path.lessons.get('syn-l01')!;
     expect(first.steps.map((s) => [s.kind, s.words.length, s.ready])).toEqual([['earlier', 6, true]]);
+    expect(first.steps[0].placement).toBe('unknown');
     expect(first.ready).toBe(true);
     const second = path.lessons.get('syn-l02')!;
     expect(second.unlocked).toBe(true);
@@ -316,6 +441,152 @@ describe('the Path, read from the answers', () => {
     // Going on means the remaining four words, as a step.
     expect(path.current?.step.words).toEqual(c.vocab.slice(8, 12).map((v) => v.id));
     expect(path.lessons.get('syn-l03')?.unlocked).toBe(false);
+  });
+
+  it('a note about the translation’s wording comes last in the ayah stage, asks nothing and earns nothing', async () => {
+    // Take the first step as far as the ayah stage.
+    let t = at('2026-10-01').getTime();
+    for (let guard = 0; guard < 8; guard += 1) {
+      const path = await pathAt(new Date(t));
+      const step = stepsOf(path)[0];
+      if (step.nextStage === 's4') break;
+      await play((await build(path, step.unitId, step.nextStage!, new Date(t))).items, new Date(t));
+      t += 10 * 60_000;
+    }
+    const path = await pathAt(new Date(t));
+    const step = stepsOf(path)[0];
+    expect(step.nextStage).toBe('s4');
+    const c = await course();
+    const [events, schedules, settings] = await Promise.all([db.events.toArray(), db.schedules.toArray(), db.settings.get('local')]);
+    const noteFor = (v: VocabRow): SessionItem => ({ key: '', state: 'pending', reason: 'step', practiceOnly: true, mappingId: `link-${v.id}`, exampleId: 'quran:1:1', segmentIndex: 0, ...itemShape(v.id, 'notice') });
+    const built = buildStage({ course: c, step, stage: 's4', schedules, unitEvents: events.filter((e) => e.unitId === step.unitId), recentWords: [], known: new Set(schedules.map((x) => x.vocabId)), settings: settings!, now: new Date(t), tz: TZ, seed: 'notes', bilingual: (v, _seed, kind) => (kind === 'notice' ? noteFor(v) : null) });
+    const notes = built.items.filter((i) => formatOf(i) === 'notice');
+    // Every word of the step has one on offer; only a couple are shown, after everything that is asked.
+    expect(step.words.length).toBeGreaterThan(PATH.maxNotices);
+    expect(notes.length).toBe(PATH.maxNotices);
+    expect(built.items.slice(-notes.length)).toEqual(notes);
+    expect(notes.every((i) => i.stage === 's4' && i.unitId === step.unitId && i.taskType === 'teach')).toBe(true);
+
+    // Shown on their own, the notes leave the stage, the schedules and the day's count of answers where they were.
+    const before = { unmet: step.unmet.s4, schedules: await db.schedules.toArray(), attempts: (await db.days.toArray()).reduce((n, d) => n + d.attempts, 0) };
+    await play(notes, new Date(t));
+    const saved = (await db.events.toArray()).filter((e) => e.format === 'notice');
+    expect(saved.map((e) => [e.taskType, e.outcome, e.scored, e.rating, e.stage])).toEqual(notes.map(() => ['teach', 'viewed', false, null, 's4']));
+    const after = stepsOf(await pathAt(new Date(t + 60_000)))[0];
+    expect(after.unmet.s4).toEqual(before.unmet);
+    expect(after.unmet.s1).toEqual([]);
+    expect(await db.schedules.toArray()).toEqual(before.schedules);
+    expect((await db.days.toArray()).reduce((n, d) => n + d.attempts, 0)).toBe(before.attempts);
+  });
+
+  describe('placement check for words introduced before steps', () => {
+    const flash = (v: VocabRow): SessionItem => ({ key: '', cardId: `${v.id}|recall`, vocabId: v.id, skill: 'recall', taskType: 'flashcard', reason: 'new', state: 'pending' });
+    const earlierOf = (path: PathState, lessonId: string): StepState => path.lessons.get(lessonId)!.steps.find((s) => s.kind === 'earlier')!;
+    async function placement(unitId: string, stage: StageKind, now: Date) {
+      const c = await course();
+      const path = await pathAt(now);
+      const [events, schedules, settings] = await Promise.all([db.events.toArray(), db.schedules.toArray(), db.settings.get('local')]);
+      const step = [...path.lessons.values()].flatMap((l) => l.steps).find((x) => x.unitId === unitId)!;
+      return buildStage({ course: c, step, stage, schedules, unitEvents: events.filter((e) => e.unitId === unitId), recentWords: [], known: new Set(schedules.map((x) => x.vocabId)), settings: settings!, now, tz: TZ, seed: `${unitId}:${stage}` });
+    }
+
+    it('their readiness is unknown until it is taken, and one sitting confirms every word recalled', async () => {
+      const c = await course();
+      await play(c.vocab.slice(0, 6).map(flash), at('2026-10-01'), () => false, 'lesson');
+      const before = await pathAt(at('2026-10-09'));
+      const step = earlierOf(before, 'syn-l01');
+      expect([step.placement, step.ready, step.stages.s6, step.unmet.s6.length]).toEqual(['unknown', true, 'open', 6]);
+      expect(before.placementsWaiting).toEqual(['syn-l01']);
+      // Nothing waits on it: the next lesson is open and is where "continue" goes.
+      expect(before.lessons.get('syn-l02')?.unlocked).toBe(true);
+      expect(before.current?.lesson.id).toBe('syn-l02');
+
+      const built = await placement('syn-l01#earlier', 'placement', at('2026-10-09'));
+      expect(built.exam).toBe(true);
+      expect(built.kind).toBe('check');
+      // Each word once, typed, and none is taught.
+      expect(built.items.map((i) => formatOf(i))).toEqual(Array(6).fill('typed-meaning'));
+      expect(new Set(built.items.map((i) => i.vocabId))).toEqual(new Set(step.words));
+      expect(built.items.every((i) => i.stage === 'placement' && i.unitId === 'syn-l01#earlier' && i.runSize === 6)).toBe(true);
+      await sit(built.items, at('2026-10-09'));
+
+      const after = await pathAt(at('2026-10-09', '13:00:00'));
+      const done = earlierOf(after, 'syn-l01');
+      expect([done.placement, done.stages.s6, done.unmet.s6, done.carried, done.check.runs]).toEqual(['confirmed', 'done', [], [], 1]);
+      expect(after.placementsWaiting).toEqual([]);
+      // No word of the lesson was shown as new again.
+      expect((await db.events.toArray()).filter((e) => e.taskType === 'teach')).toEqual([]);
+    });
+
+    it('only the words it missed are shown again, then re-checked; nothing is held meanwhile', async () => {
+      const c = await course();
+      await play(c.vocab.slice(0, 6).map(flash), at('2026-10-01'), () => false, 'lesson');
+      const missed = c.vocab[2].id;
+      await sit((await placement('syn-l01#earlier', 'placement', at('2026-10-09'))).items, at('2026-10-09'), new Set([missed]));
+
+      let path = await pathAt(at('2026-10-09', '13:00:00'));
+      let step = earlierOf(path, 'syn-l01');
+      expect([step.placement, step.check.missed, step.check.needsRepair, step.ready]).toEqual(['open', [missed], true, true]);
+      expect(path.lessons.get('syn-l02')?.unlocked).toBe(true);
+      expect(path.hold).toBeNull();
+
+      // Another look: the missed word alone is shown again, then recalled twice among other cards.
+      const look = await placement('syn-l01#earlier', 'repair', at('2026-10-09', '13:00:00'));
+      expect(look.items.filter((i) => i.taskType === 'teach').map((i) => i.vocabId)).toEqual([missed]);
+      await play(look.items, at('2026-10-09', '13:00:00'));
+      // A word shown again in another look is not a new word of the day, so it uses none of the day's allowance.
+      path = await pathAt(at('2026-10-09', '14:00:00'));
+      expect(path.hold).toBeNull();
+      step = earlierOf(path, 'syn-l01');
+      expect([step.placement, step.check.needsRepair]).toEqual(['open', false]);
+
+      // The re-check asks only for what was missed.
+      const again = await placement('syn-l01#earlier', 'placement', at('2026-10-09', '14:00:00'));
+      expect(again.items.map((i) => i.vocabId)).toEqual([missed]);
+      await sit(again.items, at('2026-10-09', '14:00:00'));
+      step = earlierOf(await pathAt(at('2026-10-09', '15:00:00')), 'syn-l01');
+      expect([step.placement, step.carried, step.check.runs]).toEqual(['confirmed', [], 2]);
+    });
+
+    it('a word still missed after the last sitting is carried, and an answer corrected by hand does not confirm a word', async () => {
+      const c = await course();
+      await play(c.vocab.slice(0, 6).map(flash), at('2026-10-01'), () => false, 'lesson');
+      const missed = c.vocab[4].id;
+      for (let run = 0; run < PATH.maxCheckRuns; run += 1) {
+        const built = await placement('syn-l01#earlier', 'placement', at('2026-10-09', `${10 + run}:00:00`));
+        await sit(built.items, at('2026-10-09', `${10 + run}:00:00`), new Set([missed]));
+      }
+      const path = await pathAt(at('2026-10-09', '16:00:00'));
+      const step = earlierOf(path, 'syn-l01');
+      expect([step.placement, step.carried]).toEqual(['confirmed', [missed]]);
+      expect(path.carried).toContain(missed);
+
+      // Corrected by hand on the results page: kept as correct in the log, but the placement check does not take it.
+      const events = await db.events.toArray();
+      const wrong = events.find((e) => e.stage === 'placement' && e.vocabId === missed)!;
+      const corrected = events.map((e) => (e.id === wrong.id ? { ...e, outcome: 'correct' as const, manualOverride: true } : e));
+      const cc = await course();
+      const [schedules, profile, settings, plans] = await Promise.all([db.schedules.toArray(), db.profile.get('local'), db.settings.get('local'), db.plans.toArray()]);
+      const reread = buildPath({ lessons: cc.lessons, vocab: cc.vocab, events: corrected, schedules, profile: profile!, settings: settings!, plan: plans.sort((a, b) => b.version - a.version)[0], now: at('2026-10-09', '16:00:00') });
+      expect(earlierOf(reread, 'syn-l01').unmet.s6).toEqual([missed]);
+    });
+
+    it('a lesson partly introduced earlier keeps its own steps apart from the placement check', async () => {
+      const c = await course();
+      await play(c.vocab.slice(0, 8).map(flash), at('2026-10-01'), () => false, 'lesson');
+      const path = await pathAt(at('2026-10-09'));
+      const second = path.lessons.get('syn-l02')!;
+      expect(second.steps.map((s) => [s.kind, s.placement])).toEqual([['earlier', 'unknown'], ['step', null]]);
+      // The placement check of that lesson asks only for the two words introduced earlier.
+      const built = await placement('syn-l02#earlier', 'placement', at('2026-10-09'));
+      expect(built.items.map((i) => i.vocabId).sort()).toEqual(c.vocab.slice(6, 8).map((v) => v.id).sort());
+      await sit(built.items, at('2026-10-09'));
+      const after = await pathAt(at('2026-10-09', '13:00:00'));
+      expect(earlierOf(after, 'syn-l02').placement).toBe('confirmed');
+      // A lesson check waits on steps only, so confirming earlier words can never queue one up.
+      expect(after.lessonChecksWaiting).toEqual([]);
+      expect(after.placementsWaiting).toEqual(['syn-l01']);
+    });
   });
 
   it('holds a new step while too many words wait for their first later-day recall, and never holds a class lesson', async () => {
@@ -387,6 +658,46 @@ describe('the Path, read from the answers', () => {
     expect(s4.items.some((i) => i.stage === 'warmup')).toBe(false);
   });
 
+  it('measures whether the practice is working: recall a week on, misses at later reviews, time spent per word, and what the checks say', async () => {
+    const { learningMeasures } = await import('@/domain/reports');
+    const { checkMeasures } = await import('@/domain/path');
+    const c = await course();
+    const flash = (v: VocabRow): SessionItem => ({ key: '', cardId: `${v.id}|recall`, vocabId: v.id, skill: 'recall', taskType: 'flashcard', reason: 'new', state: 'pending' });
+    const recallOf = (id: string): SessionItem => ({ key: '', cardId: `${id}|recall`, vocabId: id, skill: 'recall', taskType: 'flashcard', reason: 'due', state: 'pending' });
+    // Lesson 2's six words the old way; lesson 1's first step through the Path. Both on the 1st.
+    const old = c.vocab.slice(6, 12);
+    await play(old.map(flash), at('2026-10-01', '08:00:00'), () => false, 'lesson');
+    await finishStep('syn-l01#1', at('2026-10-01', '09:00:00'));
+    const stepWords = stepsOf(await pathAt(at('2026-10-01', '20:00:00')))[0].words;
+
+    // Nothing has been asked on a later day yet.
+    let m = learningMeasures(await db.events.toArray(), await db.schedules.toArray());
+    expect([m.weekLater.steps.attempts, m.weekLater.earlier.attempts, m.lapses.steps.attempts, m.toFirstLaterRecall.steps.words]).toEqual([0, 0, 0, 0]);
+
+    // The 3rd: every word asked again; one of each group is missed. (Not yet a week on.)
+    const missOn = new Set([stepWords[0], old[0].id]);
+    await play([...stepWords, ...old.map((v) => v.id)].map(recallOf), at('2026-10-03'), (i) => missOn.has(i.vocabId) && !i.requeueOf, 'daily');
+    m = learningMeasures(await db.events.toArray(), await db.schedules.toArray());
+    expect([m.weekLater.steps.attempts, m.weekLater.earlier.attempts]).toEqual([0, 0]);
+    expect([m.lapses.steps.correct, m.lapses.steps.attempts]).toEqual([1, stepWords.length]);
+    expect([m.lapses.earlier.correct, m.lapses.earlier.attempts]).toEqual([1, old.length]);
+    // Words recalled that day have a cost: all the active time spent on them so far. A step's words took far more of it.
+    expect(m.toFirstLaterRecall.steps.words).toBe(stepWords.length - 1);
+    expect(m.toFirstLaterRecall.earlier.words).toBe(old.length - 1);
+    expect(m.toFirstLaterRecall.steps.minutesPerWord!).toBeGreaterThan(m.toFirstLaterRecall.earlier.minutesPerWord! * 2);
+    expect(m.toMilestone.steps).toEqual({ words: 0, minutesPerWord: null });
+
+    // The 12th: more than a week after they were introduced. The first such answer for each word is what counts.
+    await play([...stepWords, ...old.map((v) => v.id)].map(recallOf), at('2026-10-12'), (i) => i.vocabId === old[1].id && !i.requeueOf, 'daily');
+    m = learningMeasures(await db.events.toArray(), await db.schedules.toArray());
+    expect([m.weekLater.steps.correct, m.weekLater.steps.attempts]).toEqual([stepWords.length, stepWords.length]);
+    expect([m.weekLater.earlier.correct, m.weekLater.earlier.attempts]).toEqual([old.length - 1, old.length]);
+
+    // What the checks say: one step sat and passed at the first sitting, nothing carried or flagged, no lesson check yet.
+    const checks = checkMeasures(await pathAt(at('2026-10-12', '13:00:00')), await db.schedules.toArray());
+    expect(checks).toMatchObject({ stepsSat: 1, passedFirst: 1, stepsReady: 1, carried: 0, flagged: 0, lessons: [] });
+  });
+
   it('reports the first later-day recall of words learned in steps apart from words introduced earlier, and accuracy by exercise', async () => {
     const c = await course();
     const flash = (v: VocabRow): SessionItem => ({ key: '', cardId: `${v.id}|recall`, vocabId: v.id, skill: 'recall', taskType: 'flashcard', reason: 'new', state: 'pending' });
@@ -444,6 +755,223 @@ describe('the Path, read from the answers', () => {
     expect(plan.items.filter((i) => i.taskType === 'teach' && !i.unitId)).toEqual([]);
     const held = buildDailyPlan({ now, seed: 'x', course: c, plan: plans[0], profile: profile!, settings: settings!, schedules, introducedToday: 0, observedSeconds: null, path: { items: [], held: 'Your step check is ready.' } });
     expect(held.items.every((i) => !i.unitId)).toBe(true);
+  });
+
+  it('in the ayah stage of the built-in course: the gap-fill is in a different ayah and names the word by its meaning; shorter ayahs come first; a joined-on particle is known', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { parsePack } = await import('@/domain/content');
+    const { attachedAt, buildQuranIndex, MARK_ONLY } = await import('@/domain/quran');
+    const { cardMaker, exampleOf } = await import('@/domain/cards');
+    const parsed = parsePack(JSON.parse(readFileSync('course/pack.json', 'utf8'))).parsed!;
+    const quran = buildQuranIndex(readFileSync('quran/text/quran-uthmani.txt', 'utf8'), JSON.parse(readFileSync('course/ayah-links.json', 'utf8')));
+    const real: CourseData = { lessons: parsed.lessons, vocab: parsed.vocabulary, examples: parsed.examples, quran };
+    const now = at('2026-10-09');
+    const path = buildPath({ lessons: real.lessons, vocab: real.vocab, events: [], schedules: [], profile: { unlocks: [], timezone: TZ }, settings: testSettings(), plan: { assignmentLessonIds: [], newPerDay: 8, dailyMinutes: 10 }, now });
+    const wordsIn = (exampleId: string) => exampleOf(real, exampleId)!.arabicText.split(' ').filter((t) => t && !MARK_ONLY.test(t)).length;
+
+    let both = 0;
+    let other = 0;
+    let same = 0;
+    for (const step of stepsOf(path).slice(0, 40)) {
+      const built = buildStage({ course: real, step, stage: 's4', schedules: [], unitEvents: [], recentWords: [], known: new Set(), settings: testSettings(), now, tz: TZ, seed: `${step.unitId}:s4` });
+      for (const gap of built.items.filter((i) => formatOf(i) === 'cloze-ar')) {
+        const spot = built.items.find((i) => formatOf(i) === 'spot-form' && i.vocabId === gap.vocabId);
+        expect(spot).toBeDefined();
+        both += 1;
+        if (gap.exampleId !== spot!.exampleId) {
+          // Another ayah: the card must say which word is meant, or the gap could not be worked out.
+          expect(gap.cue).toBe('meaning');
+          other += 1;
+        } else {
+          // The ayah just read: nothing more is given.
+          expect(gap.cue).toBeUndefined();
+          same += 1;
+        }
+        // Every choice is a word as it stands in the text, and the right one is the word left out.
+        const left = exampleOf(real, gap.exampleId!)!.segments[gap.segmentIndex!].text;
+        expect(gap.options![gap.choices!.indexOf(gap.vocabId)]).toBe(left);
+      }
+    }
+    expect(both).toBeGreaterThan(40);
+    // Most words have more than one short ayah, so most gap-fills are in a different ayah.
+    expect(other).toBeGreaterThan(same);
+
+    // Shorter ayahs first for a new word; the longer of its short ayahs first once it has been recalled on a later day.
+    const fresh = cardMaker({ course: real, seed: 'order', known: () => true, recallInput: 'typed' });
+    const held = cardMaker({ course: real, seed: 'order', known: () => true, recallInput: 'typed', seasoned: () => true });
+    let compared = 0;
+    const plainAt = (v: VocabRow, o: { exampleId: string; segmentIndex: number }) => sameLetters(exampleOf(real, o.exampleId)!.segments[o.segmentIndex].text, v.arabic);
+    for (const v of real.vocab.slice(0, 160)) {
+      const a = fresh.ayahsFor(v);
+      const b = held.ayahsFor(v);
+      expect(new Set(b.map((o) => o.exampleId))).toEqual(new Set(a.map((o) => o.exampleId)));
+      // Ayahs where the word stands in its plain form always come before the others.
+      const firstOther = a.findIndex((o) => !plainAt(v, o));
+      if (firstOther >= 0) expect(a.slice(firstOther).some((o) => plainAt(v, o))).toBe(false);
+      const plain = a.filter((o) => plainAt(v, o));
+      if (plain.length < 2) continue;
+      const lengths = plain.map((o) => wordsIn(o.exampleId));
+      if (Math.max(...lengths) === Math.min(...lengths)) continue;
+      compared += 1;
+      const half = Math.ceil(plain.length / 2);
+      // New word: nothing in the first half is longer than anything in the second.
+      expect(Math.max(...lengths.slice(0, half))).toBeLessThanOrEqual(Math.min(...(lengths.slice(half).length ? lengths.slice(half) : [99])));
+      // Held word: the longer ones lead.
+      const heldLengths = b.filter((o) => plainAt(v, o)).map((o) => wordsIn(o.exampleId));
+      const long = plain.length - half;
+      if (long > 0) expect(Math.min(...heldLengths.slice(0, long))).toBeGreaterThanOrEqual(Math.max(...heldLengths.slice(long)));
+    }
+    expect(compared).toBeGreaterThan(20);
+
+    // Where the links say a particle is written onto the word, it can be named; a course example carries none.
+    let named = 0;
+    for (const y of quran.ayahs.slice(0, 300)) {
+      const main = y.links.filter((l) => l.kind !== 3);
+      main.forEach((l, n) => {
+        const parts = attachedAt(quran, `quran:${y.surah}:${y.ayah}`, n);
+        const expected = [...new Set(y.links.filter((x) => x.kind === 3 && x.token === l.token).map((x) => x.vocabId))];
+        expect(parts).toEqual(expected);
+        named += parts.length;
+      });
+    }
+    expect(named).toBeGreaterThan(50);
+    expect(attachedAt(quran, parsed.examples[0].id, 0)).toEqual([]);
+    expect(attachedAt(null, 'quran:2:2', 0)).toEqual([]);
+  });
+
+  it('two cards about one word stand four cards apart in a stage long enough to allow it, and never swap places', async () => {
+    const card = (vocabId: string, n: number, group?: string[]): SessionItem => ({ key: `${vocabId}-${n}`, cardId: `${vocabId}|recall`, vocabId, skill: 'recall', taskType: 'typed', reason: 'step', state: 'pending', ...(group ? { group } : {}) });
+    // Five words, two cards each, given word by word: the worst order to start from.
+    const bunched = ['a', 'b', 'c', 'd', 'e'].flatMap((w) => [card(w, 1), card(w, 2)]);
+    const apart = spread(bunched, 4);
+    expect(apart.length).toBe(10);
+    for (const w of ['a', 'b', 'c', 'd', 'e']) {
+      const at = apart.map((it, i) => (it.vocabId === w ? i : -1)).filter((i) => i >= 0);
+      expect(at[1] - at[0] - 1).toBeGreaterThanOrEqual(4);
+      expect(apart[at[0]].key).toBe(`${w}-1`);
+    }
+    // Too short for four: as far apart as it allows, and nothing is dropped.
+    const tight = spread([card('a', 1), card('a', 2), card('b', 1), card('b', 2)], 4);
+    expect(tight.map((i) => i.vocabId)).toEqual(['a', 'b', 'a', 'b']);
+    // A card that asks about two words keeps its distance from cards about either; a warm-up ahead of the stage counts.
+    const pair = spread([card('a', 1, ['a', 'b']), card('b', 1), card('c', 1), card('d', 1), card('e', 1), card('f', 1)], 4);
+    expect(pair.findIndex((i) => i.key === 'b-1') - pair.findIndex((i) => i.key === 'a-1') - 1).toBeGreaterThanOrEqual(4);
+    const afterWarmUp = spread([card('a', 2), card('b', 2), card('c', 2), card('d', 2), card('e', 2)], 4, [card('e', 1), card('d', 1), card('c', 1), card('b', 1), card('a', 1)]);
+    expect(afterWarmUp[0].vocabId).toBe('e');
+
+    // The real course: in every full-size step, the stages that ask about a word more than once keep the distance.
+    const { readFileSync } = await import('node:fs');
+    const { parsePack } = await import('@/domain/content');
+    const { buildQuranIndex } = await import('@/domain/quran');
+    const parsed = parsePack(JSON.parse(readFileSync('course/pack.json', 'utf8'))).parsed!;
+    const quran = buildQuranIndex(readFileSync('quran/text/quran-uthmani.txt', 'utf8'), JSON.parse(readFileSync('course/ayah-links.json', 'utf8')));
+    const real: CourseData = { lessons: parsed.lessons, vocab: parsed.vocabulary, examples: parsed.examples, quran };
+    const now = at('2026-10-09');
+    const path = buildPath({ lessons: real.lessons, vocab: real.vocab, events: [], schedules: [], profile: { unlocks: [], timezone: TZ }, settings: testSettings(), plan: { assignmentLessonIds: [], newPerDay: 8, dailyMinutes: 10 }, now });
+    let pairs = 0;
+    const close: string[] = [];
+    for (const step of stepsOf(path).filter((s) => s.words.length >= 5)) {
+      for (const stage of ['s3', 's4', 's5'] as StageKind[]) {
+        const items = buildStage({ course: real, step, stage, schedules: [], unitEvents: [], recentWords: [], known: new Set(), settings: testSettings(), now, tz: TZ, seed: `${step.unitId}:${stage}` }).items;
+        const last = new Map<string, number>();
+        items.forEach((it, i) => {
+          for (const w of [it.vocabId, ...(it.group ?? [])]) {
+            if (last.has(w)) {
+              pairs += 1;
+              if (i - last.get(w)! - 1 < PATH.siblingGap) close.push(`${step.unitId} ${stage}`);
+            }
+            last.set(w, i);
+          }
+        });
+      }
+    }
+    expect(pairs).toBeGreaterThan(300);
+    expect(close).toEqual([]);
+  });
+
+  it('holding is told apart from ready: a step holds once four in five of its words are recalled on a later day, and a held word since missed needs a refresh', async () => {
+    await finishStep('syn-l01#1', at('2026-10-01', '09:00:00'));
+    let step = stepsOf(await pathAt(at('2026-10-01', '20:00:00')))[0];
+    expect([step.ready, step.holding, step.needRefresh]).toEqual([true, false, []]);
+    // Each stage carries the day it was last worked on.
+    expect(Object.values(step.stageDate)).toEqual(Array(6).fill('2026-10-01'));
+
+    const c = await course();
+    const recallOf = (id: string): SessionItem => ({ key: '', cardId: `${id}|recall`, vocabId: id, skill: 'recall', taskType: 'flashcard', reason: 'due', state: 'pending' });
+    // Two days on, all but one of its words are recalled: that is four in five or better only when the step has five words.
+    const words = step.words;
+    await play(words.slice(0, -1).map(recallOf), at('2026-10-03'), () => false, 'daily');
+    step = stepsOf(await pathAt(at('2026-10-03', '13:00:00')))[0];
+    expect(step.holding).toBe((words.length - 1) / words.length >= 0.8);
+    await play([recallOf(words[words.length - 1])], at('2026-10-03', '14:00:00'), () => false, 'daily');
+    step = stepsOf(await pathAt(at('2026-10-03', '15:00:00')))[0];
+    expect([step.ready, step.holding, step.needRefresh]).toEqual([true, true, []]);
+
+    // The next day one of them is missed: every word was still recalled after a gap once, so the step holds, and that word needs a refresh.
+    // (Cards borrowed to keep the missed one at a distance are answered correctly.)
+    await play([recallOf(words[0])], at('2026-10-04'), (i) => i.vocabId === words[0], 'daily');
+    step = stepsOf(await pathAt(at('2026-10-04', '13:00:00')))[0];
+    expect(step.needRefresh).toEqual([words[0]]);
+    expect([step.ready, step.holding]).toEqual([true, true]);
+    // Left alone for weeks, the rest fall badly overdue and need a refresh as well.
+    step = stepsOf(await pathAt(at('2026-11-20')))[0];
+    expect(step.needRefresh.length).toBe(words.length);
+    expect(c.vocab.length).toBeGreaterThan(0);
+  });
+
+  it('a review is asked in the form that suits how well the word is held', async () => {
+    await finishStep('syn-l01#1', at('2026-10-01', '09:00:00'));
+    const c = await course();
+    const words = stepsOf(await pathAt(at('2026-10-01', '20:00:00')))[0].words;
+    const recallOf = (id: string): SessionItem => ({ key: '', cardId: `${id}|recall`, vocabId: id, skill: 'recall', taskType: 'flashcard', reason: 'due', state: 'pending' });
+    // All three recalled two days on (strengthening). Then one is missed the day after: it needs a refresh.
+    await play(words.map(recallOf), at('2026-10-03'), () => false, 'daily');
+    await play([recallOf(words[0])], at('2026-10-04'), (i) => i.vocabId === words[0], 'daily');
+
+    // The other two were recalled again on the 4th (borrowed to keep the missed card at a distance), so they fall due about two weeks on.
+    const now = at('2026-10-20', '09:00:00');
+    const daily = async (bilingual?: (v: VocabRow, seed: string, kind: string) => SessionItem | null, over: Partial<{ masteryMinDays: number; masteryMinGapDays: number }> = {}) => {
+      const [schedules, profile, settings, plans] = await Promise.all([db.schedules.toArray(), db.profile.get('local'), db.settings.get('local'), db.plans.toArray()]);
+      // Asking for the Arabic from the meaning is switched on, as it is once a learner opens that skill.
+      return buildDailyPlan({ now, seed: 'forms', course: c, plan: plans[0], profile: { ...profile!, enabledSkills: ['recall', 'produce'] }, settings: { ...settings!, ...over }, schedules, introducedToday: 0, observedSeconds: null, path: { items: [], held: null }, bilingual });
+    };
+    const plan = await daily();
+    const of = (id: string) => plan.items.filter((i) => i.vocabId === id).map((i) => formatOf(i));
+
+    // Needs refresh: shown again, then chosen from four, then recalled. The reading cards open the session and its recall closes the reviews.
+    expect(of(words[0])).toEqual(['teach', 'mc-meaning', 'typed-meaning']);
+    expect(plan.items[0]).toMatchObject({ vocabId: words[0], taskType: 'teach', reason: 'relearn' });
+    expect(plan.items.find((i) => i.vocabId === words[0] && formatOf(i) === 'mc-meaning')!.choices!.length).toBe(4);
+    const recalls = plan.items.filter((i) => formatOf(i) === 'typed-meaning');
+    expect(recalls[recalls.length - 1].vocabId).toBe(words[0]);
+    expect(plan.info.counts.relearn).toBe(1);
+
+    // Strengthening: the recall, and one more card in another form: from the meaning, found in an ayah, or filled into a gap, in turn.
+    for (const w of words.slice(1)) {
+      const forms = of(w);
+      expect(forms[0]).toBe('typed-meaning');
+      expect(forms.length).toBe(2);
+      expect(['bank-arabic', 'spot-form', 'cloze-ar', 'contrast', 'say-arabic']).toContain(forms[1]);
+    }
+    // A gap-fill among the reviews names the word by its meaning: the ayah has not just been read.
+    for (const gap of plan.items.filter((i) => formatOf(i) === 'cloze-ar')) expect(gap.cue).toBe('meaning');
+
+    // At the milestone, with a link a person confirmed: the recall itself is asked in the ayah, on the word's own schedule,
+    // and a miss brings back the word on its own.
+    const inAyah = (v: VocabRow, _seed: string, kind: string): SessionItem | null => (kind === 'meaning' ? { key: '', state: 'pending', reason: 'step', exampleId: 'quran:1:1', segmentIndex: 0, mappingId: `link-${v.id}`, ...itemShape(v.id, 'context-typed') } : null);
+    const kept = await daily(inAyah, { masteryMinDays: 1, masteryMinGapDays: 1 });
+    const asked = kept.items.filter((i) => i.vocabId === words[1]);
+    expect(asked.length).toBe(1);
+    expect(asked[0]).toMatchObject({ format: 'context-typed', cardId: `${words[1]}|recall`, skill: 'recall', taskType: 'typed', mappingId: `link-${words[1]}`, stepDown: { format: 'typed-meaning', bare: true } });
+
+    let session = await startSession({ kind: 'daily', title: 'T', exam: false, items: [asked[0]], budgetMinutes: null, scope: null }, TAB, now, true);
+    session = (await submitAnswer({ commandId: 'miss-in-ayah', sessionId: session.id, itemKey: session.items[0].key, expectedRevision: session.revision, tabId: TAB, now: new Date(now.getTime() + 5000), startedAt: now, activeMs: 4000, outcome: 'incorrect', hintCount: 0, revealed: false, selfRating: null })).session;
+    const back = session.items.find((i) => i.requeueOf && i.vocabId === words[1])!;
+    expect(back).toMatchObject({ format: 'typed-meaning', taskType: 'typed', cardId: `${words[1]}|recall`, returnKind: 'step-down' });
+    expect([back.exampleId, back.mappingId, back.choices]).toEqual([undefined, undefined, undefined]);
+    // The miss was saved against the word's own schedule, as a recall in an ayah.
+    const saved = (await db.events.toArray()).find((e) => e.commandId === 'miss-in-ayah')!;
+    expect([saved.cardId, saved.skill, saved.taskType, saved.format, saved.scored]).toEqual([`${words[1]}|recall`, 'recall', 'typed', 'context-typed', true]);
   });
 
   it('every stage of every step of the built-in course can be built', async () => {

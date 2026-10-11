@@ -29,11 +29,11 @@ const FORBIDDEN_EXT = new Set(['.pdf', '.docx', '.mp3', '.wav', '.m4a', '.sqlite
 const FORBIDDEN_PATH = /(^|\/)(private-(materials|content|reference)|work|evidence|public\/course)\//;
 // The places the course is meant to be: the built-in copy in a build, and
 // its tracked source in the repository.
-const BUNDLED_COURSE = /(^|\/)course\/(pack\.json|manifest\.json|ayah-links\.json|quran-uthmani\.txt|translation-en\.json|translation-links\.json)$/;
+const BUNDLED_COURSE = /(^|\/)course\/(pack\.json|manifest\.json|ayah-links\.json|quran-uthmani\.txt|translation-en\.json|translation-links\.json|translation-candidates\.json)$/;
 const TRACKED_COURSE = /^course\/(pack|link-rules|ayah-links|translation-links)\.json$/;
 // The English verse translation is fetched to quran/translation/ and stays out
 // of Git until permission to republish it is settled (quran/README.md).
-const UNTRACKED_ONLY = /^quran\/translation\/.+\.json$/;
+const UNTRACKED_ONLY = /^quran\/translation\/.+\.(json|txt)$/;
 // Reference copies of the Qur'an text and its grammar (quran/README.md). They
 // are meant to hold ayah text, so the course-text check does not apply to them;
 // forbidden file types and credentials are still checked.

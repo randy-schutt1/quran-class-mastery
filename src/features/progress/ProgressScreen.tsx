@@ -6,7 +6,8 @@ import { useMemo, useState } from 'react';
 import { WordArabic } from '@/components/arabic';
 import { Bar, Button, EmptyState, IconButton, LinkButton, Loading, Notice, PageTitle, Panel, percent, Stat } from '@/components/ui';
 import { STAGE_HELP, STAGE_LABEL, type Stage } from '@/domain/mastery';
-import { buildProgressReport, classReadiness, type Ratio } from '@/domain/reports';
+import { checkMeasures } from '@/domain/path';
+import { buildProgressReport, classReadiness, ratio, type Cost, type Ratio } from '@/domain/reports';
 import { isPlannedDay, monthGrid } from '@/domain/streaks';
 import { XP } from '@/domain/xp';
 import { useLive, useNow } from '@/lib/use-live';
@@ -14,7 +15,7 @@ import { addDays, formatDateShort, formatMinutes, studyDateOf } from '@/lib/time
 import { policyOf } from '@/services/study';
 import { getDb } from '@/storage/db';
 import { useEvents, useSessions, useStudyData } from '../data';
-import { startRepair } from '../session-start';
+import { pathOf, startRepair } from '../session-start';
 import { StartFeedback } from '../shared/OpenSessionDialog';
 import { useStart } from '../shared/useStart';
 
@@ -38,6 +39,19 @@ function RatioLine({ label, r, note }: { label: string; r: Ratio; note?: string 
   );
 }
 
+/** Minutes per word for the two groups of words, each with the number of words it rests on. */
+function CostLine({ label, c }: { label: string; c: { steps: Cost; earlier: Cost } }) {
+  const say = (x: Cost) => (x.minutesPerWord === null ? 'none yet' : `${x.minutesPerWord < 10 ? x.minutesPerWord.toFixed(1) : Math.round(x.minutesPerWord)} min a word (${x.words} ${x.words === 1 ? 'word' : 'words'}${x.words < 10 ? ', small sample' : ''})`);
+  return (
+    <div className="py-2">
+      <p className="font-medium">{label}</p>
+      <p className="text-sm text-ink-soft">
+        Learned in steps: {say(c.steps)}. Introduced earlier: {say(c.earlier)}.
+      </p>
+    </div>
+  );
+}
+
 const STAGES: Stage[] = ['new', 'learning', 'strengthening', 'maintaining', 'refresh'];
 
 export function ProgressScreen() {
@@ -54,7 +68,10 @@ export function ProgressScreen() {
     return buildProgressReport({ now, tz: data.profile.timezone, policy: policyOf(data.settings), vocab: data.vocab, schedules: data.schedules, events, days: data.days, plans: data.plans, sessions });
   }, [data, events, sessions, now]);
 
-  if (!data || !report || !events || !sessions) return <Loading />;
+  // The Path is read from the same answers, for what its checks say about its own settings.
+  const checks = useMemo(() => (data && events ? checkMeasures(pathOf(data, events, now), data.schedules) : null), [data, events, now]);
+
+  if (!data || !report || !events || !sessions || !checks) return <Loading />;
   if (data.vocab.length === 0) {
     return (
       <>
@@ -127,11 +144,41 @@ export function ProgressScreen() {
           <p className="text-sm text-ink-soft">First tries only. An exercise that is always right may be too easy; one that is often corrected by hand may be checking the wrong thing.</p>
           <div className="mt-2 divide-y divide-line">
             {report.byExercise.map((x) => (
-              <RatioLine key={x.format} label={x.label} r={x.r} />
+              <RatioLine key={x.format} label={x.label} note={x.overridden > 0 ? `${x.overridden} corrected by hand` : undefined} r={x.r} />
             ))}
           </div>
         </Panel>
       ) : null}
+
+      <Panel className="mt-3" aria-labelledby="p-working">
+        <h2 id="p-working" className="text-lg font-semibold">Is the practice working?</h2>
+        <p className="text-sm text-ink-soft">Read from your answers. Words learned in Path steps are set beside words introduced earlier, where there are both. One learner and small numbers: trends to watch, and the reason to change a setting, not proof of anything.</p>
+        <div className="mt-2 divide-y divide-line">
+          <RatioLine label="Recalled a week on: words learned in steps" note="The first time each was asked seven or more days after it was introduced" r={report.learning.weekLater.steps} />
+          <RatioLine label="Recalled a week on: words introduced earlier" r={report.learning.weekLater.earlier} />
+          <RatioLine label="Missed at a later-day review: words learned in steps" note="Of reviews taken a day or more after the one before. Lower is better." r={report.learning.lapses.steps} />
+          <RatioLine label="Missed at a later-day review: words introduced earlier" r={report.learning.lapses.earlier} />
+          <CostLine label="Time spent on a word before its first later-day recall" c={report.learning.toFirstLaterRecall} />
+          <CostLine label="Time spent on a word before its retention milestone" c={report.learning.toMilestone} />
+          <RatioLine label="Step checks passed at the first sitting" note="With nothing carried forward" r={ratio(checks.passedFirst, checks.stepsSat)} />
+          <div className="py-2">
+            <p className="font-medium">Carried forward and flagged</p>
+            <p className="text-sm text-ink-soft">
+              {checks.stepsReady === 0
+                ? 'No step is ready yet.'
+                : `${checks.stepsReady} ${checks.stepsReady === 1 ? 'step is' : 'steps are'} ready. ${checks.carried} ${checks.carried === 1 ? 'word was' : 'words were'} carried forward and ${checks.flagged} ${checks.flagged === 1 ? 'is' : 'are'} flagged as needing another approach. Many of either suggests smaller steps (Settings → Words in a batch).`}
+            </p>
+          </div>
+          <div className="py-2">
+            <p className="font-medium">Step checks beside lesson checks</p>
+            <p className="text-sm text-ink-soft">
+              {checks.lessons.length === 0
+                ? 'No lesson check has been taken yet.'
+                : `In ${checks.lessons.length} ${checks.lessons.length === 1 ? 'lesson' : 'lessons'} with a lesson check, step checks first scored ${percent(checks.lessons.reduce((n, l) => n + l.stepChecks, 0) / checks.lessons.length)} on average and the lesson checks ${percent(checks.lessons.reduce((n, l) => n + l.lessonCheck, 0) / checks.lessons.length)}. Step checks well above lesson checks would mean the step check is too easy to pass (Settings → Pass mark for checks).`}
+            </p>
+          </div>
+        </div>
+      </Panel>
 
       <Panel className="mt-3" aria-labelledby="p-coverage">
         <h2 id="p-coverage" className="text-lg font-semibold">Where your words are</h2>

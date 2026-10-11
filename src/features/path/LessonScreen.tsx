@@ -7,7 +7,6 @@ import { WordArabic } from '@/components/arabic';
 import { Bar, Button, EmptyState, LinkButton, Loading, Notice, PageTitle, Panel, StageBadge, StatusBadge } from '@/components/ui';
 import { isVocabEligible } from '@/domain/content';
 import { stageOf } from '@/domain/mastery';
-import { PATH } from '@/domain/path-config';
 import { lessonProgress } from '@/domain/reports';
 import { useNow } from '@/lib/use-live';
 import { logError } from '@/services/logs';
@@ -164,7 +163,7 @@ function Lesson() {
         <Panel className="mt-3" aria-label="Lesson check">
           <h2 className="font-semibold">Lesson check</h2>
           <p className="mt-1 text-sm text-ink-soft">
-            Every step of this lesson together, on a later day than the last of them. No hints, results at the end. Passing at {Math.round(PATH.passShare * 100)}% shows the lesson is holding.
+            Every step of this lesson together, on a later day than the last of them. No hints, results at the end. Passing at {data.settings.checkPassPct}% shows the lesson is holding.
             {access.check.lastScore !== null ? ` Last taken: ${Math.round(access.check.lastScore * 100)}%${access.check.passed ? ', passed' : ''}.` : ''}
           </p>
           {access.check.passed ? (

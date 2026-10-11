@@ -168,6 +168,28 @@ export async function answerCard(page: Page, card: CurrentCard, grade: Grade = '
     case 'teach':
       await go('I have read it');
       return;
+    case 'notice':
+      // Shown, with nothing to answer.
+      await go('Continue');
+      return;
+    case 'typed-arabic':
+    case 'cloze-en-ar-typed':
+      // Written Arabic: shown instead of built here, which is saved as shown, never as a miss or a success.
+      await go(/show me$/);
+      await go('Continue');
+      return;
+    case 'bank-arabic':
+      // An entry of several words is built from word tiles in order; a single word is chosen like any other choice.
+      if ((await options.count()) === 0) {
+        const words = right ? card.word.arabic.trim().split(/\s+/) : card.word.arabic.trim().split(/\s+/).reverse();
+        for (const w of words) await main.locator('button:not([disabled])').filter({ hasText: w }).first().click();
+        await go('Check');
+        await go('Continue');
+        return;
+      }
+      await options.nth(right ? card.choices.indexOf(card.word.id) : wrongIndex()).click();
+      await go('Continue');
+      return;
     case 'mc-meaning':
       await options.nth(right ? card.choices.indexOf(card.word.id) : wrongIndex()).click();
       await go('Continue');
@@ -330,4 +352,27 @@ export async function keptInBrowser(page: Page): Promise<{ workers: number; shel
 /** What the phone does when the app is brought back from behind another one. */
 export async function bringToFront(page: Page): Promise<void> {
   await page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange'))).catch(() => undefined);
+}
+
+/** Interactive controls smaller than 44px in the direction a finger needs. Inline text links are exempt. */
+export async function smallTargets(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    const nodes = document.querySelectorAll<HTMLElement>('button, [role="switch"], select, input:not([type="hidden"]), summary, nav a, a[class*="min-h-"]');
+    for (const el of nodes) {
+      const style = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0 || style.visibility === 'hidden' || style.display === 'none') continue;
+      if (el.closest('[hidden], dialog:not([open])')) continue;
+      // Visually hidden native inputs are operated through their 44px label.
+      if (el.classList.contains('sr-only')) continue;
+      let box = r;
+      if (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio' || el.type === 'range')) {
+        const label = el.closest('label');
+        if (label) box = label.getBoundingClientRect();
+      }
+      if (box.height < 43.5 || box.width < 43.5) out.push(`${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''} "${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 40)}" ${Math.round(box.width)}x${Math.round(box.height)}`);
+    }
+    return out;
+  });
 }

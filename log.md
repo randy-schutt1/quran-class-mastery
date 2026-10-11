@@ -316,3 +316,48 @@ Then open http://localhost:3140. It is a separate address, so it starts with an 
 
 Next: the owner decides (approval queue items 8 to 11).
 
+## 2026-10-10 22:15 to 2026-10-11 01:10 America/New_York — 0.7.0, second pass: what the first pass left out of the plan
+
+The first report said the plan was built and then listed four things done differently. The goal's own check ("go until all updates and enhancements finish from the plan") refused that, rightly. Those four were built, and then the plan was read again clause by clause against the code, which turned up more. Still on `path/units-and-stages`; not merged, not published; `./out` and the copy on 3036 untouched.
+
+**The four named gaps**
+
+- **Placement check.** Words introduced before steps were treated as ready. Now their readiness is unknown until the lesson's placement check has asked each once (typed, no hints, results at the end). Recalled words are confirmed in one go; only missed ones are shown again, then re-checked; after three sittings a word still missed is carried. It never locks anything, and a lesson check never waits on those words.
+- **One Arabic comparison.** `src/lib/arabic-forms.mjs` now holds the linker's spelling code (moved unchanged) and the comparison a written answer is held to, which is built on it. `course/ayah-links.json` is byte for byte the same (sha256 17e74805…).
+- **The "notice" card.** A link whose marked words are not the course meaning needs the reviewer to say which it is. "A different wording" is never asked or scored; it is shown as a note at the end of the In the Qur'an stage, saved as a card that was shown.
+- **Proposals by script.** `npm run translation:align` writes them for the whole course by loading the app's own code; a translation build carries the file and the review screen uses it.
+
+**Found by reading the plan again, and built**
+
+Step check passes on the pass mark as well as every word typed (setting: Pass mark for checks). A word missed twice in a stage is carried into the next. Gap-fill in a different ayah, naming the word by its meaning; shorter ayahs first, longer once held; joined-on particles named. Choices harder after a first success, four options to six. Same-word cards four apart. Tiles for entries listed in parts. Feedback: what the picked word is, other words with the meaning, look-alikes side by side, mismatched pairs listed. Reviews by how well a word is held, in full: refresh shown, chosen, recalled; strengthening found or filled in turn; milestone recalled in the ayah where a link is confirmed; hints a tap further off. "Easy" not offered on day one. The look after a hard check goes as far as the Arabic. English to Arabic written when writing is on. Steps show Holding and needs-refresh. Progress → "Is the practice working?". A newer translation version keeps links on unchanged verses. `npm run translation:compare`. The translation credited on the sources line.
+
+**Checks, with their actual results**
+
+- Typecheck and lint: clean.
+- Unit tests in the project folder: 222 passed in 14 files (was 194 in 13).
+- `node scripts/link-ayahs.mjs --check`: passes, links file unchanged. `npm run scan -- --git`: clean.
+- Browser suite, final tree, build without the translation, in a scratch copy: 77 tests in three configurations (was 67): 73 passed, 4 skipped, 0 failed, 11.3 minutes. Skipped: the translation exercise test in each configuration (it needs a translation build) and the keyboard-focus test in WebKit, as before.
+- Browser, build made with `QCM_BUNDLE_TRANSLATION=1` and the proposals file: `exercises.spec.ts` 9 of 9 on three runs in a row (desktop Chromium, phone Chromium, phone WebKit): the in-ayah recall and the notice card fit a phone, keep finger-sized controls and pass the accessibility checks; the note is saved as shown and unscored.
+- By hand, phone-sized, same build: the review screen used the script's proposals; marking words the course does not list offered "Same meaning, other words" and "A different wording here"; a link marked the second way showed as a note with both wordings, credits and the Tanzil line, and saved as `teach` / `viewed` / unscored. The translation appears on the sources line.
+- The shared Arabic comparison against the real course and text: all 400 one-word entries accepted as written and without marks; it merges exactly the 26 pairs of entries already known to share their letters and no others; of 13,486 linked words that the strict comparison says are the entry, the written-answer comparison accepts every one, where the fold used before would have refused 19.
+- Proposals for the whole course: 466 entries, 445 with a short ayah, 4,185 proposals; the course meaning appears once in 2,521, more than once in 33, not at all in 1,631; 369 entries have at least one single-hit proposal. Part I matches the figures measured in the app before (759 / 422 / 6 / 331 / 61).
+- Beside Tanzil's 2011 copy of Saheeh International, 6,236 ayahs: same wording 3,176; same words with other punctuation or capitals 1,947; at least one different word 1,113 (one or two words in 225). With everything in square brackets set aside: the same in 5,597 (89.8%).
+
+**Faults found on the way and fixed**
+
+- The built-word area of the letter-tile card had a label and no role. It had been in 0.7.0 since its first cut; no browser test reached that card until this pass.
+- A footnote mark in a verse was a 29 by 24 pixel tap target. Found only on runs where the ayah picked had a footnote.
+- The review screen showed the date of a decision in UTC, a day ahead in the evening.
+- The "learned in steps" group in reports would have taken in any word shown again in another look. It now counts only words introduced by a step's first stage.
+- A word shown again in another look counted toward the day's new-word limit.
+
+**Decisions taken without asking** (decision log, 2026-10-10, last ten rows): how the pass mark applies to a re-check; that "tiles for multi-word entries" covers 41 of the 67 entries with a space in them; that the gap-fill in a different ayah names the word; that a link nobody has judged counts as a different wording; that the notice is saved as a shown card.
+
+**Still not done, and why**
+
+- A second, independent word-by-word source to support proposals (plan 6.6, step 4). The plan names none whose terms were checked and lists it as unresolved. Nothing was fetched for it.
+- Asking QuranEnc and the publisher (plan 6.3). Only the owner can send that. The comparison above is there to bring to it.
+- Nothing ran on a phone, on the hosted site, across real days, or against the owner's own history.
+
+Next: the owner decides (approval queue items 8 to 11).
+

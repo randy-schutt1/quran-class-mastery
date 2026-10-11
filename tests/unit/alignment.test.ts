@@ -1,8 +1,10 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildTranslationIndex, candidatesFor, findGloss, footnoteFor, mappingId, searchable, usableMapping, versePieces, type MappingReview, type TranslationFile } from '@/domain/alignment';
+import { buildTranslationIndex, candidatesFor, findGloss, footnoteFor, glossMatchOf, isCandidatesFile, mappingId, searchable, spanHasGloss, usableMapping, versePieces, type MappingReview, type TranslationFile } from '@/domain/alignment';
 import { bilingualCard, spanText } from '@/domain/bilingual';
-import { parsePack } from '@/domain/content';
+import { isVocabEligible, parsePack } from '@/domain/content';
+import { isIntroduction, isScoringItem } from '@/domain/formats';
 import { acceptedAnswers } from '@/domain/grading';
 import type { CourseData } from '@/domain/planner';
 import { buildQuranIndex, type LinksFile } from '@/domain/quran';
@@ -139,6 +141,62 @@ describe('only a confirmed link that still fits the text is used', () => {
     // Too few other confirmed links to offer real choices: no card rather than a give-away.
     const thin = { course, translation, mappings: new Map([[ids[1], mappings.get(ids[1])!]]) };
     expect(bilingualCard(thin, vocab[1], 's', 'wording')).toBeNull();
+
+    // With writing Arabic switched on, the English-to-Arabic gap is written: production, with nothing to choose from,
+    // and it needs no other confirmed links.
+    const written = bilingualCard({ ...thin, writeArabic: true }, vocab[1], 's', 'arabic')!;
+    expect(written).toMatchObject({ format: 'cloze-en-ar-typed', taskType: 'production', skill: 'produce', cardId: `${ids[1]}|produce`, mappingId: mappings.get(ids[1])![0].id });
+    expect(written.choices).toBeUndefined();
+    expect(isScoringItem(written)).toBe(true);
+    // The other two kinds are unchanged by that setting.
+    expect(bilingualCard({ ...input, writeArabic: true }, vocab[1], 's', 'wording')!.format).toBe('cloze-en');
+    expect(bilingualCard({ ...input, writeArabic: true }, vocab[1], 's', 'meaning')!.format).toBe('context-typed');
+  });
+});
+
+describe('a link whose words are not the course meaning', () => {
+  const span = (n: number, phrase: string) => {
+    const verse = AYAHS.find((a) => a.tokens.includes(n))!.verse;
+    const start = verse.toLowerCase().indexOf(phrase);
+    return [start, start + phrase.length] as const;
+  };
+
+  it('is the course meaning only when that meaning stands in the marked words; otherwise it is what a person said, and a different wording if nobody said', () => {
+    const exact = review(2, ...span(2, 'meaning 2'));
+    expect(glossMatchOf(exact, vocab[2].meanings, translation)).toBe('exact');
+    // Wider words that still hold the course meaning.
+    const wide = review(0, ...span(0, 'here meaning 0 stands'));
+    expect(spanHasGloss(AYAHS[0].verse, wide.english!, vocab[0].meanings)).toBe(true);
+    expect(glossMatchOf(wide, vocab[0].meanings, translation)).toBe('exact');
+    // Entry 5's meaning stands in this verse only inside brackets, so any words marked for it are other words.
+    const other = review(5, ...span(5, 'other words entirely'));
+    expect(usableMapping(other, quran, translation)).toBe(true);
+    expect(glossMatchOf(other, vocab[5].meanings, translation)).toBe('divergent');
+    expect(glossMatchOf({ ...other, glossMatch: 'synonym' }, vocab[5].meanings, translation)).toBe('synonym');
+    expect(glossMatchOf({ ...other, glossMatch: 'divergent' }, vocab[5].meanings, translation)).toBe('divergent');
+    // A record cannot claim the course meaning for words that do not hold it.
+    expect(glossMatchOf({ ...other, glossMatch: 'exact' }, vocab[5].meanings, translation)).toBe('divergent');
+  });
+
+  it('marked as a different wording, it is shown as a note and can never be asked or scored', () => {
+    const mappings = new Map<string, MappingReview[]>();
+    for (const n of [0, 1, 2, 4, 7, 8]) {
+      const m = review(n, ...span(n, `meaning ${n}`));
+      mappings.set(m.vocabId, [m]);
+    }
+    const other = review(5, ...span(5, 'other words entirely'), { glossMatch: 'divergent' });
+    const input = { course, translation, mappings, notices: new Map([[ids[5], [other]]]) };
+    for (const kind of ['meaning', 'wording', 'arabic'] as const) expect(bilingualCard(input, vocab[5], 's', kind)).toBeNull();
+    const note = bilingualCard(input, vocab[5], 's', 'notice')!;
+    expect(note).toMatchObject({ format: 'notice', taskType: 'teach', practiceOnly: true, mappingId: other.id, exampleId: 'quran:1:3', segmentIndex: 0 });
+    expect(isScoringItem(note)).toBe(false);
+    // It is stored as a card that was shown, but it introduces nothing.
+    expect(isIntroduction(note)).toBe(false);
+    // No note for a word whose links carry the course meaning.
+    expect(bilingualCard(input, vocab[1], 's', 'notice')).toBeNull();
+    // Its wording is never offered as a choice in another word's card either.
+    const wording = bilingualCard(input, vocab[1], 's', 'wording')!;
+    expect(wording.options!.map((o) => o.toLowerCase())).not.toContain('other words entirely');
   });
 });
 
@@ -166,5 +224,34 @@ describe('the real course against the translation on this machine', () => {
     expect(total).toBeGreaterThan(100);
     // Every span lies in plain text of its verse, never in brackets.
     for (const v of words.slice(0, 30)) for (const c of candidatesFor(v, index, real)) for (const s of c.spans) expect(/[[\]]/.test(real.byAyah.get(c.exampleId.slice(6))!.text.slice(s.start, s.end))).toBe(false);
+  });
+  it('recognises a proposals file and refuses anything else', () => {
+    const good = { format: 'qcm-translation-candidates', version: 1, sources: { course: { id: 'c', version: '1', sha256: 'a' }, links: { sha256: 'b' }, translation: { key: 'k', version: '1', sha256: 'c' } }, counts: {}, candidates: [] };
+    expect(isCandidatesFile(good)).toBe(true);
+    expect(isCandidatesFile({ ...good, format: 'qcm-translation-links' })).toBe(false);
+    expect(isCandidatesFile({ ...good, candidates: undefined })).toBe(false);
+    expect(isCandidatesFile({ ...good, sources: { translation: {} } })).toBe(false);
+    expect(isCandidatesFile(null)).toBe(false);
+  });
+
+  // The script loads the app's own code, so what it writes is what the review screen would work out for itself.
+  it.skipIf(!existsSync(path))('the alignment script writes exactly the proposals the app makes, for the whole course', () => {
+    execFileSync('node', ['scripts/align-translation.mjs'], { stdio: 'pipe' });
+    const written: unknown = JSON.parse(readFileSync('work/translation-candidates.json', 'utf8'));
+    expect(isCandidatesFile(written)).toBe(true);
+    if (!isCandidatesFile(written)) return;
+    const raw = readFileSync(path, 'utf8');
+    const real = buildTranslationIndex(JSON.parse(raw) as TranslationFile, written.sources.translation.sha256);
+    const pack = parsePack(JSON.parse(readFileSync('course/pack.json', 'utf8'))).parsed!;
+    const index = buildQuranIndex(readFileSync('quran/text/quran-uthmani.txt', 'utf8'), JSON.parse(readFileSync('course/ayah-links.json', 'utf8')) as LinksFile);
+    const mine = pack.vocabulary.filter(isVocabEligible).flatMap((v) => candidatesFor(v, index, real));
+    const key = (c: { id: string }) => c.id;
+    expect([...written.candidates].sort((a, b) => key(a).localeCompare(key(b)))).toEqual([...mine].sort((a, b) => key(a).localeCompare(key(b))));
+    expect(written.counts.candidates).toBe(mine.length);
+    // Positions only: the file holds none of the translation's words.
+    const text = JSON.stringify(written.candidates);
+    expect(/[A-Za-z]{4,}\s[A-Za-z]{4,}\s[A-Za-z]{4,}/.test(text)).toBe(false);
+    // And it says it is up to date.
+    expect(execFileSync('node', ['scripts/align-translation.mjs', '--check'], { stdio: 'pipe' }).toString()).toContain('up to date');
   });
 });

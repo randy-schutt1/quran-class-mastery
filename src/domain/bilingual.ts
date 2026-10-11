@@ -1,4 +1,4 @@
-import { baseLetters } from '@/lib/arabic';
+import { sameLetters } from '@/lib/arabic-match';
 import { shuffled } from '@/lib/random';
 import { type MappingReview, type TranslationIndex } from './alignment';
 import { exampleOf, pickDistractors } from './cards';
@@ -20,13 +20,23 @@ import type { ItemReason, SessionItem, VocabRow } from './types';
 //             exact wording from nothing. Practice only.
 // And the other direction:
 //   arabic    read the English, supply the Arabic word that stands there.
+// And one that asks nothing:
+//   notice    where a person marked the translation as wording the word
+//             differently from the course, both are shown side by side. It
+//             is never asked and never scored: the translation's wording
+//             there is not the meaning the course teaches for the word.
 
-export type BilingualKind = 'meaning' | 'wording' | 'arabic';
+export type BilingualKind = 'meaning' | 'wording' | 'arabic' | 'notice';
 
 export interface BilingualInput {
   course: CourseData;
   translation: TranslationIndex;
+  /** Confirmed links whose words carry the course's meaning. The only ones an exercise may ask about. */
   mappings: Map<string, MappingReview[]>;
+  /** Confirmed links where the translators worded the word differently. Shown, never asked. */
+  notices?: Map<string, MappingReview[]>;
+  /** The learner has switched on writing Arabic (letter tiles or a keyboard): the English-to-Arabic gap is then written, not chosen. */
+  writeArabic?: boolean;
 }
 
 const verseOf = (translation: TranslationIndex, exampleId: string) => translation.byAyah.get(exampleId.slice('quran:'.length));
@@ -41,6 +51,12 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 
 export function bilingualCard(input: BilingualInput, vocab: VocabRow, seed: string, kind: BilingualKind, reason: ItemReason = 'step'): SessionItem | null {
   const { course, translation, mappings } = input;
+  if (kind === 'notice') {
+    const noted = input.notices?.get(vocab.id);
+    if (!noted || noted.length === 0) return null;
+    const n = shuffled(noted, `${seed}:pick`)[0];
+    return { key: '', reason, state: 'pending' as const, exampleId: n.exampleId, segmentIndex: n.segmentIndex, mappingId: n.id, practiceOnly: true, ...itemShape(vocab.id, 'notice') };
+  }
   const own = mappings.get(vocab.id);
   if (!own || own.length === 0) return null;
   const m = shuffled(own, `${seed}:pick`)[0];
@@ -68,13 +84,15 @@ export function bilingualCard(input: BilingualInput, vocab: VocabRow, seed: stri
   // English to Arabic: the ayah with the word left out, and words from the Qur'an text to choose from.
   const target = exampleOf(course, m.exampleId)?.segments[m.segmentIndex]?.text;
   if (!target) return null;
+  // With writing switched on, the word is written instead. Not for an entry written with a gap in it.
+  if (input.writeArabic && !vocab.arabic.includes('...')) return { ...base, ...itemShape(vocab.id, 'cloze-en-ar-typed') };
   const others: { id: string; text: string }[] = [];
   for (const id of pickDistractors(course, vocab, `${seed}:ar`, 'arabic', 8)) {
     if (others.length >= 3) break;
     const from = mappings.get(id)?.[0];
     const text = from ? exampleOf(course, from.exampleId)?.segments[from.segmentIndex]?.text : undefined;
     const shown = text ?? course.vocab.find((v) => v.id === id)?.arabic;
-    if (!shown || baseLetters(shown) === baseLetters(target) || others.some((o) => baseLetters(o.text) === baseLetters(shown))) continue;
+    if (!shown || sameLetters(shown, target) || others.some((o) => sameLetters(o.text, shown))) continue;
     others.push({ id, text: shown });
   }
   if (others.length < 2) return null;

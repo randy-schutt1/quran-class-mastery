@@ -14,7 +14,7 @@ Nothing here blocked the local build. Each item is something only you can decide
 
 | 8 | **Merge and publish 0.7.0 (the Path in steps)** | Branch `path/units-and-stages`; CHANGELOG, release notes, [path-audit-and-spec.md](path-audit-and-spec.md); checks in `log.md` | The hosted site and the phone get the new Path. Words already introduced stay as they are | Waiting for you. Back up first |
 | 9 | **The ten choices the plan left to you** (its section 10) | Each was taken as the plan recommended and is a setting or a line in `src/domain/path-config.ts` | Nothing; say which to change | Taken by default, not confirmed by you |
-| 10 | **Permission for the verse translation** | `quran/README.md`, second half: the source, its terms, three open questions | With permission settled, a build made with `QCM_BUNDLE_TRANSLATION=1` can be published | Not asked of QuranEnc or the publisher yet. That is a message only you can send |
+| 10 | **Permission for the verse translation** | `quran/README.md`, second half: the source, its terms, three open questions | With permission settled, a build made with `QCM_BUNDLE_TRANSLATION=1` can be published | Not asked of QuranEnc or the publisher yet. That is a message only you can send. To bring to it: beside Tanzil's 2011 copy of Saheeh International, 82% of ayahs have the same words and 90% do once bracketed additions are set aside (`npm run translation:compare`), so it reads as a later edition of the same translation, not the identical text |
 | 11 | **Confirm translation links, lesson by lesson** | Owner tools → Translation, in a local build that carries the translation. Two per word are enough | Gap-fill exercises in both languages appear for those words | 0 confirmed |
 
 ## Item 9: the ten choices, as taken

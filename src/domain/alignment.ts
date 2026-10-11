@@ -147,6 +147,24 @@ export function candidatesFor(vocab: VocabRow, quran: QuranIndex, translation: T
   return out;
 }
 
+/**
+ * The proposals for the whole course as scripts/align-translation.mjs writes
+ * them, for the review screen. Positions only. Tied to the exact course, ayah
+ * links and translation they were made from; with any other they are ignored.
+ */
+export interface CandidatesFile {
+  format: 'qcm-translation-candidates';
+  version: 1;
+  sources: { course: { id: string; version: string; sha256: string }; links: { sha256: string }; translation: { key: string; version: string; sha256: string } };
+  counts: Record<'entries' | 'withAyah' | 'candidates' | 'unique' | 'ambiguous' | 'divergent' | 'entriesWithUnique', number>;
+  candidates: Candidate[];
+}
+
+export function isCandidatesFile(value: unknown): value is CandidatesFile {
+  const v = value as Partial<CandidatesFile> | null;
+  return !!v && v.format === 'qcm-translation-candidates' && v.version === 1 && Array.isArray(v.candidates) && typeof v.sources?.translation?.sha256 === 'string' && typeof v.sources?.course?.sha256 === 'string';
+}
+
 /** A person's decision about one candidate. Saved on the device and, once exported, built into the app. */
 export interface MappingReview {
   id: string;
@@ -161,7 +179,34 @@ export interface MappingReview {
   /** The exact translation the span was marked on. A mapping made on another version goes back to review. */
   translationVersion: string;
   translationSha256: string;
+  /**
+   * The reviewer's judgement when the marked words are not the course's own meaning for the word:
+   *   synonym    other words, the same meaning. Used like any confirmed link.
+   *   divergent  the translators chose a different wording here. Shown as a note, never asked or scored.
+   * Left out when the course meaning itself stands in the marked words.
+   */
+  glossMatch?: GlossMatch;
   note?: string;
+}
+
+/** How the translation's words at a link stand to the course's meaning for the word. */
+export type GlossMatch = 'exact' | 'synonym' | 'divergent';
+
+/** Does one of the entry's listed meanings stand inside these words of the verse? */
+export function spanHasGloss(text: string, span: Span, meanings: string[]): boolean {
+  return findGloss(text, meanings).some((g) => g.start >= span.start && g.end <= span.end);
+}
+
+/**
+ * exact      the course's meaning stands in the marked words; nothing more needs saying
+ * synonym    it does not, and a person said the words mean the same
+ * divergent  it does not, and a person said the translators worded it differently, or said nothing:
+ *            a link whose wording differs is never taken for the course's meaning on the app's own judgement
+ */
+export function glossMatchOf(m: MappingReview, meanings: string[], translation: TranslationIndex): GlossMatch {
+  const verse = translation.byAyah.get(m.exampleId.slice('quran:'.length));
+  if (verse && m.english && spanHasGloss(verse.text, m.english, meanings)) return 'exact';
+  return m.glossMatch === 'synonym' ? 'synonym' : 'divergent';
 }
 
 export interface MappingsFile {

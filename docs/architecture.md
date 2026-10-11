@@ -49,6 +49,8 @@ Add a safe /health route/page exposing version and local-mode capability only; d
 - **`domain/selection.ts`** sorts earlier words into four pools (weak, due, recent, older) that stages draw from.
 - **`domain/formats.ts`** maps each exercise to one of the six stored task types, a skill, and whether it can move a schedule.
 - **`services/study.ts`** applies the one-per-day rule when an answer is saved, records how long since the answer was on screen, saves one answer per word for cards that cover several, and plans a missed card's return.
+- **`lib/arabic-forms.mjs`** is the one place Arabic is compared: the writing conventions of the Qur'an text and the course evened out, the strict comparison that makes an ayah link, and the lenient one a written answer is held to. It is plain JavaScript because `scripts/link-ayahs.mjs` loads it without a build; `lib/arabic.ts` and `lib/arabic-match.ts` re-export from it.
+- **`scripts/align-translation.mjs`** writes the proposed translation links for the whole course by loading `domain/alignment.ts` as it is (Node reads TypeScript directly from 22.18). The review screen uses that file when a build carries it and otherwise runs the same code itself.
 - **`domain/alignment.ts`, `domain/bilingual.ts`, `services/translation.ts`** handle the verse translation: loading it when a build carries it, proposing links, checking that a confirmed link still fits the text, and building two-language cards.
 - **`domain/path-config.ts`** holds every number.
 - **Building and testing a branch** is done in a scratch copy of the tree, so `./out`, which the owner's local copy serves, is not replaced by work in progress.

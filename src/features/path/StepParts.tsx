@@ -3,10 +3,12 @@
 import { Check, Lock } from 'lucide-react';
 import { Button, Notice } from '@/components/ui';
 import { STAGE_INFO, STAGES, stageMinutes, type PathState, type StepState } from '@/domain/path';
+import { PATH } from '@/domain/path-config';
 import type { StageKind } from '@/domain/stages';
 import type { EventRow, StageId } from '@/domain/types';
+import { studyDateOf } from '@/lib/time';
 import type { StudyData } from '../data';
-import { checkAction, startStage, STAGE_LABEL } from '../session-start';
+import { checkAction, placementAction, startStage, STAGE_LABEL } from '../session-start';
 import type { useStart } from '../shared/useStart';
 
 // The pieces that show a step and its six stages, shared by Today, the Path,
@@ -36,14 +38,29 @@ export function stageAction(step: StepState, stage: StageId): { kind: StageKind;
   if (stage !== 's6') return { kind: stage, label: STAGE_INFO[stage].title, note: STAGE_INFO[stage].about };
   const kind = checkAction(step);
   const n = step.check.missed.length;
-  if (kind === 'repair') return { kind, label: `Take another look at ${n} ${n === 1 ? 'word' : 'words'}`, note: 'Each one is shown again beside what it is confused with, then recalled twice. Then a short re-check.' };
+  if (kind === 'repair') {
+    const deep = step.check.needArabic.length > 0 || (step.kind === 'step' && step.check.firstScore !== null && step.check.firstScore < PATH.hardStepBelow);
+    return { kind, label: `Take another look at ${n} ${n === 1 ? 'word' : 'words'}`, note: `Each one is shown again beside what it is confused with, then recalled twice${deep ? ', then asked for from its meaning' : ''}. Then a short re-check.` };
+  }
+  if (kind === 'placement') {
+    return step.check.runs === 0
+      ? { kind, label: `Take the placement check · ${step.words.length} ${step.words.length === 1 ? 'word' : 'words'}`, note: 'Each word once, typed, with no hints and results at the end. The ones you recall are confirmed in one go. Only the ones missed are shown again.' }
+      : { kind, label: `Re-check ${n} ${n === 1 ? 'word' : 'words'}`, note: 'Only the words the placement check missed. No hints.' };
+  }
   if (kind === 's6r') return { kind, label: `Re-check ${n} ${n === 1 ? 'word' : 'words'}`, note: 'Only the words missed in the check. No hints.' };
   return { kind, label: 'Take the step check', note: STAGE_INFO.s6.about };
 }
 
 export function stepSummary(step: StepState): string {
-  if (step.kind === 'earlier') return `${step.words.length} ${step.words.length === 1 ? 'word' : 'words'} introduced before steps`;
-  if (step.ready) return step.carried.length > 0 ? `Ready, with ${step.carried.length} ${step.carried.length === 1 ? 'word' : 'words'} carried forward` : 'Ready';
+  if (step.kind === 'earlier') {
+    const n = `${step.words.length} ${step.words.length === 1 ? 'word' : 'words'} introduced before steps`;
+    return step.placement === 'confirmed' ? `${n}, confirmed by the placement check` : step.placement === 'open' ? `${n}; ${step.check.missed.length} to look at again` : `${n}; placement check not taken`;
+  }
+  if (step.ready) {
+    const refresh = step.needRefresh.length > 0 ? `; ${step.needRefresh.length} ${step.needRefresh.length === 1 ? 'needs' : 'need'} a refresh` : '';
+    if (step.carried.length > 0) return `Ready, with ${step.carried.length} ${step.carried.length === 1 ? 'word' : 'words'} carried forward${refresh}`;
+    return `${step.holding ? 'Holding' : 'Ready'}${refresh}`;
+  }
   if (!step.started) return step.nextStage ? 'Next' : 'Not open yet';
   return step.nextStage ? `Next: ${stageAction(step, step.nextStage).label}` : 'In progress';
 }
@@ -87,9 +104,46 @@ export function ContinuePath({ data, path, events, s, compact = false, bare = fa
   );
 }
 
+/**
+ * Words introduced before lessons were worked in steps: what is known about
+ * them, and the button for what their placement check needs next. Nothing here
+ * is ever locked or waited on.
+ */
+export function Placement({ data, path, events, step, s, primary = false }: { data: StudyData; path: PathState; events: EventRow[]; step: StepState; s: ReturnType<typeof useStart>; primary?: boolean }) {
+  const kind = placementAction(step);
+  const names = (ids: string[]) => ids.map((id) => data.vocabById.get(id)?.meanings.join(' / ')).filter(Boolean).join('; ');
+  const total = step.words.length;
+  if (!kind) {
+    return (
+      <p className="mt-1 text-sm text-ink-soft">
+        {step.carried.length > 0
+          ? `The placement check confirmed ${total - step.carried.length} of ${total}. Still missed and carried forward: ${names(step.carried)}. They open your next sessions until recalled on two separate days.`
+          : step.check.runs > 1
+            ? `The placement check confirmed ${total === 1 ? 'this word' : `all ${total}`}, after another look at what it first missed.`
+            : `The placement check confirmed ${total === 1 ? 'this word' : `all ${total}`} in one go. None was taught again.`}
+      </p>
+    );
+  }
+  const action = stageAction(step, 's6');
+  return (
+    <div className="mt-1">
+      <p className="text-sm text-ink-soft">
+        {step.placement === 'unknown'
+          ? 'These words were introduced before lessons were worked in steps. Nothing is locked, they are not taught again, and they are reviewed on their schedule. Whether each is still held is not known until a placement check has asked it once.'
+          : `The placement check confirmed ${total - step.check.missed.length} of ${total}. Missed: ${names(step.check.missed)}. Only ${step.check.missed.length === 1 ? 'that one is' : 'those are'} shown again.`}
+      </p>
+      <Button className="mt-2" variant={primary ? 'primary' : 'secondary'} busy={s.busy} onClick={() => s.start((replace) => startStage(data, path, events, step.unitId, kind, replace))}>
+        {action.label}
+      </Button>
+      <p className="mt-1.5 text-sm text-ink-soft">{action.note}</p>
+    </div>
+  );
+}
+
 /** One step of a lesson: its words count, its state, and, for the step being worked on, each stage with its button. */
 export function StepRow({ data, path, events, step, total, current, s }: { data: StudyData; path: PathState; events: EventRow[]; step: StepState; total: number; current: boolean; s: ReturnType<typeof useStart> }) {
   const held = current && !step.started && path.hold;
+  const today = studyDateOf(new Date(), data.profile.timezone);
   return (
     <li className="py-3">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -97,19 +151,29 @@ export function StepRow({ data, path, events, step, total, current, s }: { data:
           {step.kind === 'earlier' ? 'Introduced earlier' : `Step ${step.index} of ${total}`}
           <span className="font-normal text-ink-soft"> · {step.words.length} {step.words.length === 1 ? 'word' : 'words'}</span>
         </p>
-        <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${step.ready ? 'border-emerald text-emerald-strong' : current ? 'border-ink' : 'border-line text-ink-soft'}`}>
-          {step.ready ? <Check aria-hidden className="h-3.5 w-3.5" /> : !current ? <Lock aria-hidden className="h-3 w-3" /> : null}
-          {step.kind === 'earlier' ? 'Nothing locked' : step.ready ? (step.carried.length > 0 ? 'Ready, some carried' : 'Ready') : current ? 'Working on this' : 'Opens after the step before'}
-        </span>
+        {step.kind === 'earlier' ? (
+          <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${step.placement === 'confirmed' ? 'border-emerald text-emerald-strong' : 'border-line text-ink-soft'}`}>
+            {step.placement === 'confirmed' ? <Check aria-hidden className="h-3.5 w-3.5" /> : null}
+            {step.placement === 'confirmed' ? (step.carried.length > 0 ? 'Confirmed, some carried' : 'Confirmed') : step.placement === 'open' ? 'Some to look at again' : 'Not checked yet'}
+          </span>
+        ) : (
+          <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${step.ready ? 'border-emerald text-emerald-strong' : current ? 'border-ink' : 'border-line text-ink-soft'}`}>
+            {step.ready ? <Check aria-hidden className="h-3.5 w-3.5" /> : !current ? <Lock aria-hidden className="h-3 w-3" /> : null}
+            {step.ready ? (step.carried.length > 0 ? 'Ready, some carried' : 'Ready') : current ? 'Working on this' : 'Opens after the step before'}
+          </span>
+        )}
+        {/* The later, separate states: whether the words have held over days. */}
+        {step.holding ? <span className="rounded-full border border-gold bg-gold-wash px-2 py-0.5 text-xs font-semibold">Holding</span> : null}
+        {step.needRefresh.length > 0 ? <span className="rounded-full border border-line px-2 py-0.5 text-xs font-semibold text-ink-soft">{step.needRefresh.length} {step.needRefresh.length === 1 ? 'needs' : 'need'} a refresh</span> : null}
       </div>
       {step.kind === 'earlier' ? (
-        <p className="mt-1 text-sm text-ink-soft">These words were introduced before lessons were worked in steps. They stay as they are and are reviewed on their schedule.</p>
+        <Placement data={data} path={path} events={events} step={step} s={s} />
       ) : (
         <div className="mt-2">
           <StageDots step={step} />
         </div>
       )}
-      {step.carried.length > 0 ? <p className="mt-1.5 text-sm text-ink-soft">Carried forward: {step.carried.map((id) => data.vocabById.get(id)?.meanings.join(' / ')).filter(Boolean).join('; ')}. They open your next sessions until recalled on two separate days.</p> : null}
+      {step.kind === 'step' && step.carried.length > 0 ? <p className="mt-1.5 text-sm text-ink-soft">Carried forward: {step.carried.map((id) => data.vocabById.get(id)?.meanings.join(' / ')).filter(Boolean).join('; ')}. They open your next sessions until recalled on two separate days.</p> : null}
       {held ? (
         <Notice tone="info" className="mt-3" title="This step is waiting">
           {path.hold?.text}
@@ -126,7 +190,17 @@ export function StepRow({ data, path, events, step, total, current, s }: { data:
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold">
                     {STAGE_INFO[stage].title}
-                    {st === 'done' ? <span className="ml-2 font-normal text-emerald-strong">done</span> : null}
+                    {st === 'done' ? <span className="ml-2 font-normal text-emerald-strong">{step.stageDate[stage] === today ? 'done today' : 'done'}</span> : null}
+                    {st === 'done' && (stage === 's1' || stage === 's2' || stage === 's3') && step.stageCarried[stage].length > 0 ? (
+                      <span className="ml-2 font-normal text-ink-soft">
+                        {step.stageCarried[stage].length} carried into the next stage
+                      </span>
+                    ) : null}
+                    {st === 'open' && step.unmet[stage].length > 0 && step.unmet[stage].length < step.words.length ? (
+                      <span className="ml-2 font-normal text-ink-soft">
+                        in progress, {step.words.length - step.unmet[stage].length} of {step.words.length}
+                      </span>
+                    ) : null}
                   </p>
                   <p className="text-sm text-ink-soft">{st === 'open' ? action.note : STAGE_INFO[stage].about}</p>
                 </div>

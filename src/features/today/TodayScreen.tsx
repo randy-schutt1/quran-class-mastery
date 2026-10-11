@@ -269,7 +269,7 @@ export function TodayScreen() {
             </LinkButton>
           </Panel>
         ) : null}
-        {path && pathEvents && (path.lessonChecksWaiting.length > 0 || weeklyDue(data, pathEvents).due) ? (
+        {path && pathEvents && (path.lessonChecksWaiting.length > 0 || path.placementsWaiting.length > 0 || weeklyDue(data, pathEvents).due) ? (
           <Panel aria-label="Checks waiting">
             <h2 className="font-semibold">Worth doing soon</h2>
             <ul className="mt-1 space-y-1 text-sm">
@@ -287,6 +287,15 @@ export function TodayScreen() {
                   </a>
                 </li>
               ) : null}
+              {/* Words introduced before steps: never required, so listed last and only a few at a time. */}
+              {path.placementsWaiting.slice(0, 3).map((lessonId) => (
+                <li key={`placement-${lessonId}`}>
+                  <a className="font-medium text-emerald-strong underline underline-offset-2" href={`/lesson/?id=${encodeURIComponent(lessonId)}`}>
+                    Placement check: {data.lessonById.get(lessonId)?.title}
+                  </a>
+                </li>
+              ))}
+              {path.placementsWaiting.length > 3 ? <li className="text-ink-soft">and {path.placementsWaiting.length - 3} more, on the Path. Nothing waits on them.</li> : null}
             </ul>
           </Panel>
         ) : null}

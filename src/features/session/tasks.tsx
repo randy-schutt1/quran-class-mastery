@@ -11,7 +11,7 @@ import { STAGE_HELP, STAGE_LABEL, stageOf } from '@/domain/mastery';
 import { lookAlikes, sameSpelling } from '@/domain/planner';
 import { predictedRecall } from '@/domain/scheduler';
 import type { ItemReason, Outcome, Rating, SessionItem, VocabRow } from '@/domain/types';
-import { formatRelativeDue } from '@/lib/time';
+import { formatRelativeDue, studyDateOf } from '@/lib/time';
 import { spanText } from '@/domain/bilingual';
 import { saveAnnotation } from '@/services/plans';
 import { policyOf } from '@/services/study';
@@ -37,6 +37,19 @@ export interface TaskProps {
   busy: boolean;
   onAnswer: (draft: AnswerDraft) => void;
   onInteract: () => void;
+  /** The word's answer was on screen earlier in this session, on a card that showed it. */
+  shownEarlier?: boolean;
+}
+
+/**
+ * "Easy" is not offered on the day a word is introduced, nor right after its
+ * answer was shown: a recall that soon says nothing about whether it will
+ * last. (An "Easy" that reaches the scheduler in those cases is saved as Good.)
+ */
+export function easyOffered(item: SessionItem, data: StudyData, shownEarlier = false): boolean {
+  const row = data.scheduleByCard.get(item.cardId);
+  if (!row || shownEarlier) return false;
+  return studyDateOf(row.introducedAt, data.profile.timezone) !== studyDateOf(new Date(), data.profile.timezone);
 }
 
 const REASON_TEXT: Record<ItemReason, string> = {
@@ -127,15 +140,33 @@ function hintsFor(vocab: VocabRow): string[] {
   return [`It is in the list “${vocab.category}”.`, `Starts like this: ${pattern}`];
 }
 
-/** Hints are support, and support fades: a word at its retention milestone is asked without them. */
-export function hintsAllowed(item: SessionItem, data: StudyData): boolean {
-  if (!data.settings.hintsEnabled) return false;
-  return stageOf(data.scheduleByCard.get(item.cardId), new Date(), data.profile.timezone, policyOf(data.settings)) !== 'maintaining';
+export type HintSupport = 'near' | 'far' | 'none';
+
+/**
+ * Hints are support, and support fades. A word still being learned has the
+ * hint one tap away. Once it has been recalled on a later day the hint is a
+ * tap further off, behind "I am stuck". At its retention milestone it is
+ * asked without hints.
+ */
+export function hintSupport(item: SessionItem, data: StudyData): HintSupport {
+  if (!data.settings.hintsEnabled) return 'none';
+  const stage = stageOf(data.scheduleByCard.get(item.cardId), new Date(), data.profile.timezone, policyOf(data.settings));
+  return stage === 'maintaining' ? 'none' : stage === 'strengthening' ? 'far' : 'near';
 }
 
-export function HintBar({ vocab, enabled, hints, onHint }: { vocab: VocabRow; enabled: boolean; hints: number; onHint: () => void }) {
+export function HintBar({ vocab, support, hints, onHint }: { vocab: VocabRow; support: HintSupport; hints: number; onHint: () => void }) {
   const all = useMemo(() => hintsFor(vocab), [vocab]);
-  if (!enabled) return null;
+  const [asked, setAsked] = useState(false);
+  if (support === 'none') return null;
+  if (support === 'far' && !asked && hints === 0) {
+    return (
+      <div className="mt-4">
+        <button type="button" onClick={() => setAsked(true)} className="inline-flex min-h-11 items-center text-sm text-ink-soft underline underline-offset-2">
+          I am stuck
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="mt-4">
       {hints > 0 ? (
@@ -158,7 +189,7 @@ export function HintBar({ vocab, enabled, hints, onHint }: { vocab: VocabRow; en
   );
 }
 
-export function GradeRow({ assisted, busy, onGrade }: { assisted: boolean; busy: boolean; onGrade: (outcome: Outcome, rating: Rating | null) => void }) {
+export function GradeRow({ assisted, busy, onGrade, easy = true }: { assisted: boolean; busy: boolean; onGrade: (outcome: Outcome, rating: Rating | null) => void; easy?: boolean }) {
   if (assisted) {
     return (
       <div className="mt-5 grid grid-cols-2 gap-2">
@@ -174,7 +205,7 @@ export function GradeRow({ assisted, busy, onGrade }: { assisted: boolean; busy:
   return (
     <fieldset className="mt-5">
       <legend className="mb-2 text-sm font-semibold">How did it go? Be honest: this sets the next review.</legend>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className={`grid gap-2 ${easy ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'}`}>
         <Button busy={busy} variant="danger" onClick={() => onGrade('incorrect', null)}>
           Missed it
         </Button>
@@ -184,11 +215,15 @@ export function GradeRow({ assisted, busy, onGrade }: { assisted: boolean; busy:
         <Button busy={busy} variant="primary" onClick={() => onGrade('correct', 'good')}>
           Good
         </Button>
-        <Button busy={busy} onClick={() => onGrade('correct', 'easy')}>
-          Easy
-        </Button>
+        {easy ? (
+          <Button busy={busy} onClick={() => onGrade('correct', 'easy')}>
+            Easy
+          </Button>
+        ) : null}
       </div>
-      <p className="mt-2 text-xs text-ink-soft">Missed it = wrong or blank. Hard = right, with effort. Good = right. Easy = right at once.</p>
+      <p className="mt-2 text-xs text-ink-soft">
+        Missed it = wrong or blank. Hard = right, with effort. Good = right.{easy ? ' Easy = right at once.' : ' “Easy” is offered from the day after a word is introduced.'}
+      </p>
     </fieldset>
   );
 }
@@ -268,7 +303,7 @@ export function TeachTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
  * turns it over, and it can be turned back as often as wanted. The answer side
  * is not in the page at all until the first turn. Grading appears after that.
  */
-export function FlashTask({ item, vocab, data, busy, onAnswer, onInteract }: TaskProps) {
+export function FlashTask({ item, vocab, data, busy, onAnswer, onInteract, shownEarlier }: TaskProps) {
   const production = item.taskType === 'production';
   const [side, setSide] = useState<'front' | 'back'>('front');
   const [turned, setTurned] = useState(false);
@@ -328,7 +363,7 @@ export function FlashTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
       ) : null}
 
       {!turned ? (
-        !production ? <HintBar vocab={vocab} enabled={hintsAllowed(item, data)} hints={hints} onHint={() => { setHints((h) => h + 1); onInteract(); }} /> : null
+        !production ? <HintBar vocab={vocab} support={hintSupport(item, data)} hints={hints} onHint={() => { setHints((h) => h + 1); onInteract(); }} /> : null
       ) : (
         <div aria-live="polite">
           {production && attempt.trim() ? (
@@ -339,6 +374,7 @@ export function FlashTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
           <div className="mt-3 text-center">{sourceLine(data, vocab)}</div>
           <GradeRow
             assisted={hints > 0}
+            easy={easyOffered(item, data, shownEarlier)}
             busy={busy}
             onGrade={(outcome, rating) =>
               onAnswer({
@@ -360,7 +396,7 @@ export function FlashTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
 
 // ---------- Context: the word inside a checked ayah ----------
 
-export function ContextTask({ item, vocab, data, busy, onAnswer, onInteract }: TaskProps) {
+export function ContextTask({ item, vocab, data, busy, onAnswer, onInteract, shownEarlier }: TaskProps) {
   const [shown, setShown] = useState(false);
   const [gaveUp, setGaveUp] = useState(false);
   const example = item.exampleId ? data.exampleById.get(item.exampleId) : undefined;
@@ -402,7 +438,7 @@ export function ContextTask({ item, vocab, data, busy, onAnswer, onInteract }: T
               Continue
             </Button>
           ) : (
-            <GradeRow assisted={false} busy={busy} onGrade={(outcome, rating) => onAnswer({ outcome, hintCount: 0, revealed: false, selfRating: rating })} />
+            <GradeRow assisted={false} easy={easyOffered(item, data, shownEarlier)} busy={busy} onGrade={(outcome, rating) => onAnswer({ outcome, hintCount: 0, revealed: false, selfRating: rating })} />
           )}
         </>
       )}
@@ -492,7 +528,7 @@ export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
 
       {result === null ? (
         <>
-          <HintBar vocab={vocab} enabled={hintsAllowed(item, data) && !example} hints={hints} onHint={() => { setHints((h) => h + 1); onInteract(); }} />
+          <HintBar vocab={vocab} support={example ? 'none' : hintSupport(item, data)} hints={hints} onHint={() => { setHints((h) => h + 1); onInteract(); }} />
           <button type="button" className="mt-2 inline-flex min-h-11 items-center text-sm text-ink-soft underline underline-offset-2" onClick={() => { setResult('gave-up'); onInteract(); }}>
             I don&rsquo;t know, show me
           </button>
@@ -594,6 +630,11 @@ export function RecognitionTask({ item, vocab, data, busy, onAnswer, onInteract 
         <div aria-live="polite">
           <Notice tone={correct ? 'good' : 'error'} className="mt-4" title={correct ? 'Correct' : 'Not this one'}>
             {correct ? 'Recognising a word is a first step. Recall without choices comes next and is what the schedule counts.' : `The meaning is: ${vocab.meanings.join(' / ')}`}
+            {!correct && data.vocabById.get(picked) ? (
+              <span className="mt-1 block">
+                &ldquo;{data.vocabById.get(picked)?.meanings.join(' / ')}&rdquo; is a different word in your course: <WordArabic text={data.vocabById.get(picked)?.arabic ?? ''} size="row" />.
+              </span>
+            ) : null}
           </Notice>
           <div className="mt-2 text-center">{sourceLine(data, vocab)}</div>
           <Button className="mt-4 w-full" variant="primary" busy={busy} onClick={() => onAnswer({ outcome: correct ? 'correct' : 'incorrect', hintCount: 0, revealed: false, response: picked })}>

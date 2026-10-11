@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Arabic, AyahText, WordArabic } from '@/components/arabic';
 import { Bar, Button, EmptyState, LinkButton, PageTitle, Panel } from '@/components/ui';
+import { translationCredit } from '@/domain/alignment';
 import { isVocabEligible } from '@/domain/content';
 import { exampleFromAyah, quranOverview, type AyahReading, type QuranIndex } from '@/domain/quran';
-import type { StudyData } from '../data';
+import { useTranslation, type StudyData } from '../data';
 import { startQuiz } from '../session-start';
 import { StartFeedback } from '../shared/OpenSessionDialog';
 import { useStart } from '../shared/useStart';
@@ -23,6 +24,8 @@ export function knowsOf(data: StudyData): (vocabId: string) => boolean {
 
 /** Where the text and the matching come from. Tanzil's licence asks for this wherever its text is shown. */
 export function QuranCredit({ className = '' }: { className?: string }) {
+  // The verse translation is credited here too, in a copy that carries it.
+  const translation = useTranslation()?.index ?? null;
   return (
     <p className={`text-sm text-ink-soft ${className}`}>
       Qur&rsquo;an text:{' '}
@@ -34,6 +37,16 @@ export function QuranCredit({ className = '' }: { className?: string }) {
         Quranic Arabic Corpus
       </a>
       . Nobody has checked the matches. A highlighted word is a form of the course word; its meaning in a given ayah can differ from the one you learned.
+      {translation ? (
+        <>
+          {' '}
+          English verse translation, where one is shown: {translationCredit(translation.source)},{' '}
+          <a className="underline" href={translation.source.page} target="_blank" rel="noreferrer">
+            quranenc.com
+          </a>
+          , unchanged. It is used only through links a person has confirmed.
+        </>
+      ) : null}
     </p>
   );
 }

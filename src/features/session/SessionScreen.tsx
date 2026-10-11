@@ -18,15 +18,15 @@ import { markMilestonesSeen } from '@/services/plans';
 import { claimSession, closeExamForGrading, endSession, eventsForSession, finalizeExam, gradeExamItem, heartbeat, saveExamAnswer, SessionConflictError, SessionOwnershipError, setExamOverride, submitAnswer } from '@/services/study';
 import { describeStorageError, getDb } from '@/storage/db';
 import { usePathEvents, useStudyData, type StudyData } from '../data';
-import { ContinuePath, StageDots } from '../path/StepParts';
+import { ContinuePath, Placement, StageDots } from '../path/StepParts';
 import { findStep, pathOf, syncMilestones } from '../session-start';
 import { StartFeedback } from '../shared/OpenSessionDialog';
 import { useStart } from '../shared/useStart';
-import { formatOf } from '@/domain/formats';
+import { formatOf, isIntroduction } from '@/domain/formats';
 import { PATH } from '@/domain/path-config';
 import { ContextTask, ExamTask, FlashTask, RecognitionTask, TeachTask, TypedTask, WhyThis, type AnswerDraft, type TaskProps } from './tasks';
-import { ArabicInputTask, ChoiceTask, MatchTask, SelectAllTask, SpotTask, TypedGroupTask } from './tasks2';
-import { BilingualTask } from './tasks3';
+import { ArabicInputTask, ChoiceTask, MatchTask, SelectAllTask, SpotTask, TypedGroupTask, WordTilesTask } from './tasks2';
+import { BilingualTask, NoticeTask } from './tasks3';
 
 const HEARTBEAT_MS = 5_000;
 
@@ -252,7 +252,9 @@ function Runner({ session, data }: { session: SessionRow; data: StudyData }) {
     );
   }
 
-  const props = { item, vocab, data, busy, onAnswer: answer, onInteract: interact };
+  // As the scheduler sees it: the word's answer was already on screen in this session, on a card other than a recall of this same card.
+  const shownEarlier = session.items.slice(0, session.position).some((i) => i.state === 'done' && (i.vocabId === item.vocabId || !!i.group?.includes(item.vocabId)) && !(i.cardId === item.cardId && isScoringTask(i.taskType)));
+  const props = { item, vocab, data, busy, onAnswer: answer, onInteract: interact, shownEarlier };
 
   return (
     <div>
@@ -354,15 +356,20 @@ function Exercise(props: TaskProps) {
       return <SpotTask {...props} />;
     case 'contrast':
       return several ? <SelectAllTask {...props} /> : <ChoiceTask {...props} />;
-    case 'mc-arabic':
     case 'bank-arabic':
+      // An entry of several words is built from word tiles; a single word is chosen from six.
+      return item.options?.length ? <WordTilesTask {...props} /> : <ChoiceTask {...props} />;
+    case 'mc-arabic':
     case 'cloze-ar':
       return <ChoiceTask {...props} />;
     case 'typed-arabic':
       return <ArabicInputTask {...props} />;
     case 'cloze-en':
     case 'cloze-en-ar':
+    case 'cloze-en-ar-typed':
       return <BilingualTask {...props} />;
+    case 'notice':
+      return <NoticeTask {...props} />;
     default:
       return <FlashTask {...props} />;
   }
@@ -405,6 +412,9 @@ function ExamResults({ session, data }: { session: SessionRow; data: StudyData }
       <p className="mt-2 text-sm text-ink-soft">Typed answers were checked against the exact wording in the pack. If an answer of yours means the same thing, correct it below before saving.</p>
       {session.scope?.stage === 's6' || session.scope?.stage === 's6r' ? (
         <p className="mt-2 text-sm text-ink-soft">In a step check a corrected answer is saved as correct but does not count toward passing: the word gets another look instead. If your wording is right, add it to the word&rsquo;s accepted answers on its page and it will pass by itself next time.</p>
+      ) : null}
+      {session.scope?.stage === 'placement' ? (
+        <p className="mt-2 text-sm text-ink-soft">In a placement check a corrected answer is saved as correct but does not confirm the word: it gets another look instead. If your wording is right, add it to the word&rsquo;s accepted answers on its page and it will be confirmed by itself next time.</p>
       ) : null}
       <ol className="mt-4 space-y-3">
         {grades.map(({ item, vocab, grade }, n) => {
@@ -507,7 +517,7 @@ function Summary({ session, data }: { session: SessionRow; data: StudyData }) {
   const assisted = scored.filter((e) => e.outcome === 'correct' && !e.unaided);
   const missed = scored.filter((e) => e.outcome !== 'correct');
   const repeats = scored.filter((e) => e.repeatInSession);
-  const taught = events.filter((e) => e.taskType === 'teach' && session.kind !== 'repair');
+  const taught = events.filter((e) => isIntroduction(e) && session.kind !== 'repair');
   const recognition = attempts.filter((e) => e.taskType === 'recognition');
   const activeMs = attempts.reduce((n, e) => n + e.activeMs, 0);
   const teachMs = events.filter((e) => e.taskType === 'teach').reduce((n, e) => n + e.activeMs, 0);
@@ -659,6 +669,22 @@ function PathNext({ session, data, fallback }: { session: SessionRow; data: Stud
   }
   const step = found?.step;
   const stage = session.scope?.stage;
+  // Words introduced before steps: what their placement check found, and what it needs next, if anything.
+  if (found && step && step.kind === 'earlier') {
+    return (
+      <Panel className="mt-3" aria-label="Placement check">
+        <StartFeedback s={s} />
+        <h2 className="font-semibold">{found.lesson.title}: words introduced earlier</h2>
+        <Placement data={data} path={path} events={pathEvents ?? []} step={step} s={s} primary />
+        <div className="mt-3 flex flex-wrap gap-2">
+          <LinkButton href={`/lesson/?id=${encodeURIComponent(found.lesson.id)}`}>Back to the lesson</LinkButton>
+          <LinkButton href="/" variant="quiet">
+            Back to Today
+          </LinkButton>
+        </div>
+      </Panel>
+    );
+  }
   // After a stage, "next" is the next stage of the same step, wherever the Path would otherwise go.
   const target = found && step && !step.ready && step.nextStage ? { lesson: found.lesson, step, stage: step.nextStage } : undefined;
   const left = step && stage && stage in step.unmet ? step.unmet[stage as keyof typeof step.unmet] : [];
@@ -680,7 +706,7 @@ function PathNext({ session, data, fallback }: { session: SessionRow; data: Stud
                 ? `This step goes forward with ${step.carried.length} ${step.carried.length === 1 ? 'word' : 'words'} carried: ${names(step.carried)}. They will open your next sessions.`
                 : 'This step is ready: every word was recalled in the check. That means you can go on today. Whether the words hold is shown by the reviews on later days.'
               : stage === 's6' || stage === 's6r'
-                ? `${step.check.missed.length} ${step.check.missed.length === 1 ? 'word was' : 'words were'} missed in the check: ${names(step.check.missed)}.${step.check.firstScore !== null && step.check.firstScore < PATH.hardStepBelow ? ' That was a hard step. It is fine to stop here for today; another look will be waiting, and the next step will be a little smaller.' : ''}`
+                ? `${step.check.missed.length} ${step.check.missed.length === 1 ? 'word was' : 'words were'} missed in the check: ${names(step.check.missed)}.${step.check.lowScore !== null && step.check.needArabic.length > 0 ? ` The check as a whole scored ${Math.round(step.check.lowScore * 100)}%, under the ${data.settings.checkPassPct}% it takes, so ${step.check.needTyped.length === 0 ? 'the words' : 'words'} missed from the meaning count as well.` : ''}${step.check.firstScore !== null && step.check.firstScore < PATH.hardStepBelow ? ' That was a hard step. It is fine to stop here for today; another look will be waiting, and the next step will be a little smaller.' : ''}`
                 : left.length > 0
                   ? `${left.length} ${left.length === 1 ? 'word still needs' : 'words still need'} this stage: ${names(left)}. Going on asks only for ${left.length === 1 ? 'it' : 'them'}.`
                   : 'This stage is done.'}

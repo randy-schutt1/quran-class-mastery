@@ -1,20 +1,25 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AyahText, ayahRef, WordArabic } from '@/components/arabic';
 import { Button, Field, inputClass, Notice, Panel, Segmented } from '@/components/ui';
-import { candidatesFor, translationCredit, versePieces, type Candidate, type MappingReview, type MappingsFile, type Span } from '@/domain/alignment';
+import { candidatesFor, glossMatchOf, spanHasGloss, translationCredit, versePieces, type Candidate, type GlossMatch, type MappingReview, type MappingsFile, type Span } from '@/domain/alignment';
 import { isVocabEligible } from '@/domain/content';
+import { formatDateShort, studyDateOf } from '@/lib/time';
 import { useLive } from '@/lib/use-live';
 import { downloadText } from '@/services/backup';
 import { logError } from '@/services/logs';
-import { clearMappingReview, mappingReviews, saveMappingReview } from '@/services/translation';
+import { clearMappingReview, loadCandidates, mappingReviews, saveMappingReview } from '@/services/translation';
 import type { StudyData } from '../data';
 import { VerseText } from '../session/verse';
 
 // Owner tools: confirm, adjust or reject the link between a word of an ayah
 // and the words that render it in the translation. The app proposes; a person
 // decides. Only a confirmed link is ever used in an exercise.
+//
+// Where the marked words are not the course's own meaning for the word, the
+// person also says which it is: the same meaning in other words, or a
+// different wording. The second kind is only ever shown as a note.
 
 type Filter = 'todo' | 'confirmed' | 'rejected' | 'all';
 const PAGE = 12;
@@ -44,9 +49,13 @@ function CandidateCard({ c, review, data }: { c: Candidate; review: MappingRevie
   const picked: Span | null = range ? { start: words[range[0]].start, end: words[range[1]].end } : null;
   const span = review?.english ?? picked ?? c.spans[choice] ?? null;
 
-  const save = (status: MappingReview['status'], english: Span | null) => {
+  // Are the chosen words ones the course lists for this word? If so there is nothing more to decide.
+  const pickedIsCourse = picked ? spanHasGloss(verse.text, picked, vocab.meanings) : false;
+  const decided: GlossMatch | null = review?.status === 'reviewed' ? glossMatchOf(review, vocab.meanings, translation) : null;
+
+  const save = (status: MappingReview['status'], english: Span | null, glossMatch?: GlossMatch) => {
     setBusy(true);
-    saveMappingReview({ id: c.id, vocabId: c.vocabId, exampleId: c.exampleId, segmentIndex: c.segmentIndex, token: c.token, status, english, reviewedBy: 'owner', reviewedAt: new Date().toISOString(), translationVersion: translation.source.version, translationSha256: translation.sha256 })
+    saveMappingReview({ id: c.id, vocabId: c.vocabId, exampleId: c.exampleId, segmentIndex: c.segmentIndex, token: c.token, status, english, reviewedBy: 'owner', reviewedAt: new Date().toISOString(), translationVersion: translation.source.version, translationSha256: translation.sha256, ...(glossMatch ? { glossMatch } : {}) })
       .catch((err) => void logError('mapping.save', err))
       .finally(() => {
         setBusy(false);
@@ -63,7 +72,7 @@ function CandidateCard({ c, review, data }: { c: Candidate; review: MappingRevie
           Course meaning: <strong>{vocab.meanings.join(' / ')}</strong> <WordArabic text={vocab.arabic} size="row" className="ml-1" />
         </p>
         <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${review?.status === 'reviewed' ? 'border-emerald text-emerald-strong' : review?.status === 'rejected' ? 'border-danger text-danger' : 'border-line text-ink-soft'}`}>
-          {review?.status === 'reviewed' ? 'Confirmed by you' : review?.status === 'rejected' ? 'Rejected by you' : c.kind === 'unique' ? 'Meaning appears once' : c.kind === 'ambiguous' ? `Meaning appears ${c.spans.length} times` : 'Meaning does not appear'}
+          {decided === 'divergent' ? 'Marked by you as a different wording' : decided === 'synonym' ? 'Confirmed by you: same meaning, other words' : review?.status === 'reviewed' ? 'Confirmed by you' : review?.status === 'rejected' ? 'Rejected by you' : c.kind === 'unique' ? 'Meaning appears once' : c.kind === 'ambiguous' ? `Meaning appears ${c.spans.length} times` : 'Meaning does not appear'}
         </span>
       </div>
       <div className="mt-2 rounded-[var(--radius-control)] border border-line px-2 py-2">
@@ -76,7 +85,9 @@ function CandidateCard({ c, review, data }: { c: Candidate; review: MappingRevie
 
       {review ? (
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <p className="text-sm text-ink-soft">Decided {review.reviewedAt.slice(0, 10)}.</p>
+          <p className="text-sm text-ink-soft">
+            Decided {formatDateShort(studyDateOf(review.reviewedAt, data.profile.timezone))}.{decided === 'divergent' ? ' Shown as a note beside your course’s meaning. Never asked, never scored.' : decided === 'synonym' ? ' Used in exercises; their wording is accepted as an answer.' : ''}
+          </p>
           <Button busy={busy} onClick={() => void clearMappingReview(c.id)}>
             Undo
           </Button>
@@ -94,10 +105,26 @@ function CandidateCard({ c, review, data }: { c: Candidate; review: MappingRevie
               );
             })}
           </div>
+          {picked && !pickedIsCourse ? (
+            <p className="mt-3 text-sm">
+              These are not words your course lists for this word. Say which it is. <strong>Same meaning:</strong> the link is used in exercises and their wording is accepted as an answer. <strong>A different wording:</strong> the translators put it another way here; it is shown as a note beside your course&rsquo;s meaning and is never asked or scored.
+            </p>
+          ) : null}
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button variant="primary" busy={busy} disabled={!picked} onClick={() => save('reviewed', picked)}>
-              Confirm these words
-            </Button>
+            {picked && !pickedIsCourse ? (
+              <>
+                <Button variant="primary" busy={busy} onClick={() => save('reviewed', picked, 'synonym')}>
+                  Same meaning, other words
+                </Button>
+                <Button busy={busy} onClick={() => save('reviewed', picked, 'divergent')}>
+                  A different wording here
+                </Button>
+              </>
+            ) : (
+              <Button variant="primary" busy={busy} disabled={!picked} onClick={() => save('reviewed', picked)}>
+                Confirm these words
+              </Button>
+            )}
             <Button onClick={() => { setAdjusting(false); setRange(null); }}>Cancel</Button>
           </div>
         </div>
@@ -113,7 +140,7 @@ function CandidateCard({ c, review, data }: { c: Candidate; review: MappingRevie
               ))}
             </div>
           ) : null}
-          {c.kind === 'divergent' ? <p className="mb-2 text-sm text-ink-soft">The translators used other words here than your course lists. You can mark their words, or reject the link. A link confirmed this way accepts their wording and your course’s meaning alike.</p> : null}
+          {c.kind === 'divergent' ? <p className="mb-2 text-sm text-ink-soft">The translators used other words here than your course lists. You can mark their words and then say whether they mean the same, or reject the link.</p> : null}
           <div className="flex flex-wrap gap-2">
             {c.spans.length > 0 ? (
               <Button variant="primary" busy={busy} onClick={() => save('reviewed', c.spans[choice])}>
@@ -140,14 +167,34 @@ export function TranslationReview({ data }: { data: StudyData }) {
   const quran = data.quran;
   const translation = data.translation;
 
+  // The proposals as the alignment script wrote them, when this copy carries them and they belong to the course
+  // installed here. Otherwise they are worked out on the spot by the same code.
+  const [scripted, setScripted] = useState<Map<string, Candidate[]> | null>(null);
+  const translationSha = translation?.sha256;
+  const packHash = data.pack?.fileHash;
+  useEffect(() => {
+    let live = true;
+    if (!translationSha) return;
+    void loadCandidates().then((file) => {
+      if (!live) return;
+      if (!file || file.sources.course.sha256 !== packHash) return setScripted(null);
+      const byEntry = new Map<string, Candidate[]>();
+      for (const c of file.candidates) byEntry.set(c.vocabId, [...(byEntry.get(c.vocabId) ?? []), c]);
+      setScripted(byEntry);
+    });
+    return () => {
+      live = false;
+    };
+  }, [translationSha, packHash]);
+
   const candidates = useMemo(() => {
     if (!quran || !translation) return [];
     const rank = { unique: 0, ambiguous: 1, divergent: 2 } as const;
     return data.vocab
       .filter((v) => v.lessonId === lessonId && isVocabEligible(v))
-      .flatMap((v) => candidatesFor(v, quran, translation))
+      .flatMap((v) => (scripted ? (scripted.get(v.id) ?? []) : candidatesFor(v, quran, translation)))
       .sort((a, b) => rank[a.kind] - rank[b.kind]);
-  }, [data.vocab, lessonId, quran, translation]);
+  }, [data.vocab, lessonId, quran, translation, scripted]);
 
   if (!translation || !quran) {
     return (
@@ -170,13 +217,20 @@ export function TranslationReview({ data }: { data: StudyData }) {
   const counts = { unique: 0, ambiguous: 0, divergent: 0 };
   for (const c of candidates) counts[c.kind] += 1;
   const mine = candidates.filter((c) => byId.has(c.id));
-  const confirmed = mine.filter((c) => byId.get(c.id)?.status === 'reviewed').length;
+  const meaningsOf = (vocabId: string) => data.vocabById.get(vocabId)?.meanings ?? [];
+  // Confirmed links an exercise may ask about, apart from those marked as a different wording, which are only shown.
+  const askable = (c: Candidate) => {
+    const r = byId.get(c.id);
+    return r?.status === 'reviewed' && glossMatchOf(r, meaningsOf(c.vocabId), translation) !== 'divergent';
+  };
+  const confirmed = mine.filter(askable).length;
+  const noted = mine.filter((c) => byId.get(c.id)?.status === 'reviewed' && !askable(c)).length;
   const list = candidates.filter((c) => {
     const r = byId.get(c.id);
     return filter === 'all' ? true : filter === 'todo' ? !r : filter === 'confirmed' ? r?.status === 'reviewed' : r?.status === 'rejected';
   });
   const words = new Set(candidates.map((c) => c.vocabId)).size;
-  const covered = new Set(mine.filter((c) => byId.get(c.id)?.status === 'reviewed').map((c) => c.vocabId)).size;
+  const covered = new Set(mine.filter(askable).map((c) => c.vocabId)).size;
 
   const exportAll = () => {
     const file: MappingsFile = { format: 'qcm-translation-links', version: 1, translation: { key: translation.source.key, version: translation.source.version, sha256: translation.sha256 }, mappings: [...(reviews ?? [])].sort((a, b) => a.id.localeCompare(b.id)) };
@@ -186,7 +240,7 @@ export function TranslationReview({ data }: { data: StudyData }) {
   return (
     <div>
       <Notice tone="info" title="What this is for">
-        A link ties one word of an ayah to the words that render it in the translation. The app proposes a link where your course’s meaning for the word appears in the verse. You confirm it, mark other words, or reject it. Only confirmed links are used, in gap-fill exercises in both directions. The app works out none of this for itself and treats nothing here as checked until you have decided.
+        A link ties one word of an ayah to the words that render it in the translation. The app proposes a link where your course’s meaning for the word appears in the verse. You confirm it, mark other words, or reject it. Only confirmed links are used, in gap-fill exercises in both directions. Where the translators worded a word differently from your course, you can mark that too: it is then shown as a note and never asked or scored. The app works out none of this for itself and treats nothing here as checked until you have decided.
       </Notice>
       <p className="mt-3 text-sm text-ink-soft">{translationCredit(translation.source)}. Its text is shown and stored unchanged.</p>
 
@@ -206,8 +260,9 @@ export function TranslationReview({ data }: { data: StudyData }) {
       </div>
 
       <p className="mt-3 text-sm" role="status">
-        {candidates.length} possible links for {words} {words === 1 ? 'word' : 'words'} of this lesson, in the shortest ayahs each occurs in. The course meaning appears once in {counts.unique}, more than once in {counts.ambiguous}, and not at all in {counts.divergent}. You have confirmed {confirmed}, covering {covered} of {words} words. Two confirmed links for a word are enough for its exercises.
+        {candidates.length} possible links for {words} {words === 1 ? 'word' : 'words'} of this lesson, in the shortest ayahs each occurs in. The course meaning appears once in {counts.unique}, more than once in {counts.ambiguous}, and not at all in {counts.divergent}. You have confirmed {confirmed}, covering {covered} of {words} words{noted > 0 ? `, and marked ${noted} as a different wording` : ''}. Two confirmed links for a word are enough for its exercises.
       </p>
+      <p className="mt-1 text-xs text-ink-soft">{scripted ? 'These proposals were made by the alignment script (npm run translation:align) from this exact course and translation.' : 'These proposals were worked out on this device just now. The alignment script (npm run translation:align) makes the same ones ahead of time.'}</p>
 
       <ul className="mt-3 space-y-3">
         {list.slice(0, shown).map((c) => (

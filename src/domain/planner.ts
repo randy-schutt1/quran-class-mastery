@@ -1,6 +1,7 @@
 import { shuffled } from '@/lib/random';
 import { cardMaker, contextOptionsFor, contextReviewed, pickDistractors, spellingKey } from './cards';
 import { isVocabEligible } from './content';
+import { isIntroduction } from './formats';
 import { isWeak, stageOf } from './mastery';
 import type { QuranIndex } from './quran';
 import { isDue } from './scheduler';
@@ -71,7 +72,7 @@ export function inScope(plan: Pick<PlanRow, 'scope'>, lesson: LessonRow): boolea
 const taskForSkill = (skill: Skill): TaskType => (skill === 'recall' ? 'flashcard' : skill === 'produce' ? 'production' : 'context');
 
 let keyCounter = 0;
-export function makeItem(course: CourseData, v: VocabRow, skill: Skill, reason: ItemReason, seed: string, taskType?: TaskType): SessionItem | null {
+export function makeItem(course: CourseData, v: VocabRow, skill: Skill, reason: ItemReason, seed: string, taskType?: TaskType, harder = false): SessionItem | null {
   const task = taskType ?? taskForSkill(skill);
   keyCounter += 1;
   const item: SessionItem = { key: `${Date.now().toString(36)}${keyCounter.toString(36)}`, cardId: cardIdOf(v.id, skill), vocabId: v.id, skill, taskType: task, reason, state: 'pending' };
@@ -86,7 +87,8 @@ export function makeItem(course: CourseData, v: VocabRow, skill: Skill, reason: 
     if (confirmed.length === 0) item.practiceOnly = true;
   }
   if (task === 'recognition') {
-    const distractors = pickDistractors(course, v, `${seed}:${v.id}`);
+    // Four choices from the lesson for a word still being learned; six, look-alikes first, once it has been recalled on a later day.
+    const distractors = pickDistractors(course, v, `${seed}:${v.id}`, 'meaning', harder ? 5 : 3, harder);
     if (distractors.length < 2) return null;
     item.choices = shuffled([v.id, ...distractors], `${seed}:${v.id}:order`);
   }
@@ -114,7 +116,7 @@ export interface DailyPlanInput {
    */
   path?: { items: SessionItem[]; held: string | null; /** Words a step went forward without. They open the session until they hold. */ carried?: string[] };
   /** A two-language exercise for a word, where a mapping a person confirmed exists. */
-  bilingual?: (vocab: VocabRow, seed: string, kind: 'meaning' | 'wording' | 'arabic') => SessionItem | null;
+  bilingual?: (vocab: VocabRow, seed: string, kind: 'meaning' | 'wording' | 'arabic' | 'notice') => SessionItem | null;
 }
 
 export interface DailyPlan {
@@ -359,44 +361,66 @@ export function buildDailyPlan(input: DailyPlanInput): DailyPlan {
   }
 
   // With the Path, a review is asked in the form that suits how well the word is held.
+  //   learning       recall, typed
+  //   strengthening  recall, and also the word in an ayah (found, or filled into a gap, in turn) or asked for from its meaning
+  //   maintaining    in an ayah first. With a link a person confirmed, the recall itself is asked where the word
+  //                  stands in the ayah, and the bare prompt comes back only after a miss
+  //   needs refresh  full support again: shown, then chosen, then recalled
   let before: SessionItem[] = [];
   let after: SessionItem[] = [];
+  const relearn: SessionItem[] = [];
+  const refreshed = new Set<string>();
   if (input.path) {
-    const make = cardMaker({ course, seed, known: (id) => introducedIds.has(id), recallInput: input.settings.recallInput });
+    const make = cardMaker({ course, seed, known: (id) => introducedIds.has(id), recallInput: input.settings.recallInput, seasoned: (id) => (recallRows.get(id)?.stats.delayedCorrect ?? 0) >= 1 });
     const policy = { minDays: input.settings.masteryMinDays, minGapDays: input.settings.masteryMinGapDays };
     for (let i = 0; i < reviews.length; i += 1) {
       const it = reviews[i];
       const v = vocabById.get(it.vocabId);
       const row = recallRows.get(it.vocabId);
       if (!v || it.skill !== 'recall') continue;
-      // Learning: recall, typed. A miss returns as a choice and then typed again, which is also what a lapsed word needs.
+      // Learning: recall, typed. A miss returns as a choice and then typed again.
       reviews[i] = make.recall(v, it.reason, { stage: 'review' });
       const stage = stageOf(row, now, profile.timezone, policy);
+      if (stage === 'refresh') {
+        // Held once and since lost: shown again and chosen from options before it is recalled, which comes last.
+        if (spent + DEFAULT_SECONDS.teach + DEFAULT_SECONDS.support > budgetSeconds) continue;
+        relearn.push(make.item(v, 'teach', 'relearn', { stage: 'review' }), make.chooseMeaning(v, 'relearn', { stage: 'review' }, false));
+        refreshed.add(v.id);
+        spent += DEFAULT_SECONDS.teach + DEFAULT_SECONDS.support;
+        counts.relearn += 1;
+        continue;
+      }
       if (stage !== 'strengthening' && stage !== 'maintaining') continue;
+      if (stage === 'maintaining') {
+        const inAyah = input.bilingual?.(v, `${seed}:bi:${v.id}`, 'meaning');
+        if (inAyah) {
+          // The recall itself, asked where the word stands in an ayah, and kept on the word's own schedule.
+          reviews[i] = { ...inAyah, cardId: cardIdOf(v.id, 'recall'), skill: 'recall', taskType: 'typed', reason: it.reason, stage: 'review', stepDown: { format: make.recallFormat, choices: [], bare: true } };
+          continue;
+        }
+      }
       if (spent + DEFAULT_SECONDS.support > budgetSeconds) continue;
       // Held words are also met in an ayah, or asked for from the meaning, alongside the recall that keeps their schedule.
-      const ayah = make.ayahsFor(v)[0];
+      const ayahs = make.ayahsFor(v);
       const turn = (row?.fsrs.reps ?? 0) % 3;
       const two = input.bilingual?.(v, `${seed}:bi:${v.id}`, turn === 2 ? 'arabic' : 'wording');
-      const extra = two
-        ? { ...two, reason: it.reason, stage: 'review' as const }
-        : turn === 0 && enabled.has('produce')
-          ? make.chooseArabic(v, 'bank-arabic', 5, it.reason, { stage: 'review' })
-          : ayah
-            ? make.spot(v, ayah, it.reason, { stage: 'review' })
-            : turn === 1
-              ? make.chooseArabic(v, 'bank-arabic', 5, it.reason, { stage: 'review' })
-              : null;
+      const bank = () => make.chooseArabic(v, 'bank-arabic', 5, it.reason, { stage: 'review' });
+      // In an ayah, found one time and filled into a gap the next. The gap names the word by its meaning.
+      const inText = () => (ayahs[0] ? ((turn === 2 ? make.cloze(v, ayahs[0], it.reason, { stage: 'review', cue: 'meaning' }) : null) ?? make.spot(v, ayahs[0], it.reason, { stage: 'review' })) : null);
+      const extra = two ? { ...two, reason: it.reason, stage: 'review' as const } : turn === 0 && enabled.has('produce') ? bank() : (inText() ?? (turn === 1 ? bank() : null));
       if (!extra) continue;
       spent += DEFAULT_SECONDS.support;
       // Once a word is at its milestone the ayah comes first and the bare prompt after it.
-      if (stage === 'maintaining' && (extra.format === 'spot-form' || extra.format === 'cloze-en')) before.push(extra);
+      if (stage === 'maintaining' && (extra.format === 'spot-form' || extra.format === 'cloze-ar' || extra.format === 'cloze-en')) before.push(extra);
       else after.push(extra);
     }
     before = shuffled(before, `${seed}:before`);
     after = shuffled(after, `${seed}:after`);
   }
-  const ordered = [...before, ...interleave(shuffledKeepingOverdueFirst(reviews, seed), introductions), ...after, ...pathItems];
+  // A word being refreshed is recalled last among the reviews, so that other cards stand between its being shown and its recall.
+  const inOrder = shuffledKeepingOverdueFirst(reviews, seed);
+  const queue = [...inOrder.filter((r) => !refreshed.has(r.vocabId)), ...inOrder.filter((r) => refreshed.has(r.vocabId))];
+  const ordered = [...relearn.filter((r) => r.taskType === 'teach'), ...relearn.filter((r) => r.taskType !== 'teach'), ...before, ...interleave(queue, introductions), ...after, ...pathItems];
   const nextDue = live.filter((s) => !isDue(s, now)).sort((a, b) => a.due.localeCompare(b.due))[0]?.due ?? null;
   return info(ordered, {
     dueTotal: dueDistinct,
@@ -404,7 +428,7 @@ export function buildDailyPlan(input: DailyPlanInput): DailyPlan {
     backlog,
     backlogSessions: backlog > 0 ? Math.ceil(dueDistinct / perSession) : 0,
     newAvailable: fresh.length,
-    newIncluded: introductions.length + pathItems.filter((i) => i.taskType === 'teach').length,
+    newIncluded: introductions.length + pathItems.filter(isIntroduction).length,
     newHeldBack: introductions.length > 0 || pathItems.length > 0 ? null : newHeldBack,
     empty: ordered.length === 0 ? 'nothing-due' : null,
     nextDueAt: nextDue,
@@ -482,6 +506,7 @@ export function buildQuiz(input: QuizInput): SessionItem[] {
   const { course, schedules, seed, mode, count } = input;
   const introduced = new Set(schedules.filter((s) => s.skill === 'recall').map((s) => s.vocabId));
   const weak = new Set(schedules.filter((s) => isWeak(s) || s.stats.lastResult === 'fail').map((s) => s.vocabId));
+  const held = new Set(schedules.filter((s) => s.skill === 'recall' && s.stats.delayedCorrect >= 1).map((s) => s.vocabId));
   const scope = input.lessonIds ? new Set(input.lessonIds) : null;
   const pool = shuffled(
     course.vocab.filter((v) => isVocabEligible(v) && (!scope || scope.has(v.lessonId)) && (input.includeNew || introduced.has(v.id)) && (!input.onlyWeak || weak.has(v.id))),
@@ -513,7 +538,7 @@ export function buildQuiz(input: QuizInput): SessionItem[] {
     // Try the preferred task for this slot, then fall back within the cycle.
     for (let k = 0; k < cycle.length; k += 1) {
       const c = cycle[(i + k) % cycle.length];
-      const item = makeItem(course, v, c.skill, 'quiz', seed, c.task);
+      const item = makeItem(course, v, c.skill, 'quiz', seed, c.task, held.has(v.id));
       if (item) {
         items.push(item);
         break;

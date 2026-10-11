@@ -70,7 +70,7 @@ if (process.env.QCM_BUNDLE_COURSE === '0') {
         process.exit(1);
       }
       writeFileSync(join(TARGET, 'translation-en.json'), translation);
-      manifest.translation = { sha256, key: 'english_saheeh', version: recorded.version, links: false };
+      manifest.translation = { sha256, key: 'english_saheeh', version: recorded.version, links: false, candidates: false };
       if (existsSync(REVIEWED)) {
         const links = readFileSync(REVIEWED);
         if (JSON.parse(links.toString('utf8')).translation?.sha256 === sha256) {
@@ -78,7 +78,19 @@ if (process.env.QCM_BUNDLE_COURSE === '0') {
           manifest.translation.links = true;
         } else console.log('course/translation-links.json was made for another version of the translation and was left out.');
       }
-      console.log(`Translation built in: version ${recorded.version}${manifest.translation.links ? ', with the reviewed links' : ''}.`);
+      // The proposals for the review screen, made by scripts/align-translation.mjs. Positions only. Carried when they
+      // were made from exactly this course, these ayah links and this translation; otherwise the screen works them out itself.
+      const CANDIDATES = join(ROOT, 'work', 'translation-candidates.json');
+      manifest.translation.candidates = false;
+      if (existsSync(CANDIDATES)) {
+        const proposals = readFileSync(CANDIDATES);
+        const from = JSON.parse(proposals.toString('utf8')).sources ?? {};
+        if (from.translation?.sha256 === sha256 && from.course?.sha256 === manifest.sha256 && from.links?.sha256 === manifest.quran?.linksSha256) {
+          writeFileSync(join(TARGET, 'translation-candidates.json'), proposals);
+          manifest.translation.candidates = true;
+        } else console.log('work/translation-candidates.json was made from other files and was left out. Run: npm run translation:align');
+      } else console.log('No proposals file; the review screen will work the proposals out itself. To make one: npm run translation:align');
+      console.log(`Translation built in: version ${recorded.version}${manifest.translation.links ? ', with the reviewed links' : ''}${manifest.translation.candidates ? ', with the proposals for review' : ''}.`);
     }
   }
   writeFileSync(join(TARGET, 'manifest.json'), JSON.stringify(manifest));

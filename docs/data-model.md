@@ -79,7 +79,7 @@ No new table and no database version change (still 3). No change in the sync dat
 | Field | Meaning |
 |---|---|
 | `format` | The exercise shown (`domain/formats.ts`). `taskType` stays one of the six kinds; several formats share one |
-| `unitId`, `stage` | The Path step (`lessonId#n`) and stage the answer belongs to. Checks across steps use `lessonId#check`, `partId#check`, `weekly#mix` |
+| `unitId`, `stage` | The Path step (`lessonId#n`) and stage the answer belongs to. Checks across steps use `lessonId#check`, `partId#check`, `weekly#mix`. Words introduced before steps use `lessonId#earlier`, with the stage `placement` for their check and `repair` for another look |
 | `unitWords` | On the cards that introduce a step: the words of that step. This is what fixes a step's membership |
 | `rules` | 2 = saved under "one schedule-moving answer per card per study day" |
 | `practice` | A recall exercise that did not move the schedule because the day's answer had been used |
@@ -89,15 +89,22 @@ No new table and no database version change (still 3). No change in the sync dat
 
 **Session items** gained optional fields for the new exercises (`format`, `options`, `group`, `ask`, `stepDown`, `returnKind`, `practiceOnly`, `mappingId`, `missed`). Sessions stay on the device.
 
-**Settings** gained `pathDepth`, `arabicInput`, `recallInput`, `maxUnconfirmed`; missing keys are filled with defaults on launch.
+**Settings** gained `pathDepth`, `arabicInput`, `recallInput`, `maxUnconfirmed`, `checkPassPct` (80); missing keys are filled with defaults on launch.
 
-**`meta`** holds the owner's decisions about translation links under keys `mapping:<surah>:<ayah>:<word>:<entry>`. They are included in backups (`data.mappingReviews`).
+**Formats added after the first cut of 0.7.0:** `notice` (above) and `cloze-en-ar-typed` (the English-to-Arabic gap written instead of chosen: task type `production`, scored). A recall asked in an ayah at the milestone is saved with task type `typed`, skill `recall` and `format: context-typed`, against the word's recall card. Session items also gained `cue` (a gap-fill that names the missing word) and `stepDown.bare` (a missed in-ayah card returns as the word on its own).
+
+**`meta`** holds the owner's decisions about translation links under keys `mapping:<surah>:<ayah>:<word>:<entry>`. They are included in backups (`data.mappingReviews`). A decision may carry `glossMatch`: `synonym` (other words, the same meaning) or `divergent` (a different wording: shown as a note, never asked). It is left out when the course's own meaning stands in the marked words.
+
+**A "notice the wording" card** is saved with `taskType: 'teach'` and `format: 'notice'`: a card that was shown, never an answer. It introduces nothing and earns no stage.
 
 **Files**
 
 | File | In Git | In a build |
 |---|---|---|
 | `quran/translation/en-saheeh.json` (the verse translation, unchanged) | No | Only with `QCM_BUNDLE_TRANSLATION=1`, as `course/translation-en.json` |
+| `quran/translation/tanzil-en-sahih.txt` (Tanzil's copy of the translation, fetched by `npm run translation:compare` only to count how the two differ) | No | Never |
+| `quran/translation/en-saheeh.previous.json` (the version a newer one replaced, kept so that links on unchanged verses can be carried over) | No | Never |
+| `work/translation-candidates.json` (proposed links for the whole course, positions only; made by `npm run translation:align`) | No | Only with `QCM_BUNDLE_TRANSLATION=1`, and only when made from the same course, ayah links and translation, as `course/translation-candidates.json` |
 | `course/translation-links.json` (confirmed links: positions only) | Yes, once made | With the translation |
 | `quran/sources.json` | Yes | No |
 

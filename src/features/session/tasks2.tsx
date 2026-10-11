@@ -3,12 +3,15 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Arabic, AyahSource, AyahText, WordArabic } from '@/components/arabic';
 import { Button, inputClass, Notice } from '@/components/ui';
+import { phraseWords } from '@/domain/cards';
+import { isVocabEligible } from '@/domain/content';
 import { formatOf } from '@/domain/formats';
-import { gradeTyped } from '@/domain/grading';
-import { MARK_ONLY } from '@/domain/quran';
-import type { ExampleRow, Outcome, VocabRow } from '@/domain/types';
-import { compareWritten, decoyLetters, lettersOf, type Spelling } from '@/lib/arabic-match';
+import { gradeTyped, meaningsOverlap } from '@/domain/grading';
+import { attachedAt, MARK_ONLY } from '@/domain/quran';
+import type { ExampleRow, Outcome, SessionItem, VocabRow } from '@/domain/types';
+import { compareWritten, decoyLetters, lettersOf, sameLetters, type Spelling } from '@/lib/arabic-match';
 import { hashString, shuffled } from '@/lib/random';
+import type { StudyData } from '../data';
 import { Answer, Prompt, sourceLine, type TaskProps } from './tasks';
 
 // The exercises added with the Path stages. Each one says what it is asking
@@ -41,8 +44,15 @@ export function ChoiceTask({ item, vocab, data, busy, onAnswer, onInteract }: Ta
   const example = item.exampleId ? data.exampleById.get(item.exampleId) : undefined;
   const choices = (item.choices ?? []).map((id, i) => ({ id, vocab: data.vocabById.get(id), text: item.options?.[i] })).filter((c): c is { id: string; vocab: VocabRow; text: string | undefined } => !!c.vocab);
   const right = picked === vocab.id;
+  const pickedWord = picked ? data.vocabById.get(picked) : undefined;
   const gap = format === 'cloze-ar' && example;
-  const label = gap ? 'You found a word in this ayah a moment ago. Which word is missing now?' : format === 'contrast' ? 'These are easy to mix up. Which one means' : 'Choose the Arabic for';
+  const label = gap
+    ? item.cue === 'meaning'
+      ? `One word is left out of this ayah: the one your course lists as “${vocab.meanings.join(' / ')}”. Which of these is it, as it stands here?`
+      : 'You found a word in this ayah a moment ago. Which word is missing now?'
+    : format === 'contrast'
+      ? 'These are easy to mix up. Which one means'
+      : 'Choose the Arabic for';
 
   return (
     <div>
@@ -76,8 +86,30 @@ export function ChoiceTask({ item, vocab, data, busy, onAnswer, onInteract }: Ta
       </fieldset>
       {picked !== null ? (
         <div aria-live="polite">
-          <Verdict right={right}>{right ? (gap ? 'The ayah is shown whole above, exactly as in the text.' : 'Chosen from options. Recalling it without them is what the schedule counts.') : 'The right one is marked.'}</Verdict>
+          <Verdict right={right}>
+            {right ? (gap ? 'The ayah is shown whole above, exactly as in the text.' : 'Chosen from options. Recalling it without them is what the schedule counts.') : 'The right one is marked.'}
+            {!right && !gap && pickedWord ? (
+              <span className="mt-1 block">
+                You chose <WordArabic text={pickedWord.arabic} size="row" />, which your course lists as &ldquo;{pickedWord.meanings.join(' / ')}&rdquo;.
+              </span>
+            ) : null}
+          </Verdict>
           <Answer vocab={vocab} data={data} show="both" />
+          {format === 'contrast' ? (
+            <div className="mt-3 rounded-[var(--radius-control)] bg-surface-2 p-3 text-sm">
+              <p className="font-semibold">{choices.every((c) => sameLetters(c.vocab.arabic, vocab.arabic)) ? 'The same letters. Only the marks tell them apart:' : 'Side by side, to see where they differ:'}</p>
+              <ul className="mt-1 space-y-1">
+                {choices.map((c) => (
+                  <li key={c.id} className="flex items-center justify-between gap-3">
+                    <span>{c.vocab.meanings.join(' / ')}</span>
+                    <WordArabic text={c.vocab.arabic} size="row" />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {!gap && format !== 'contrast' ? <AlsoListed data={data} vocab={vocab} /> : null}
+          {gap ? <Attached data={data} item={item} /> : null}
           {gap ? <p className="mt-2 text-center text-xs text-ink-soft">Shown is your course&rsquo;s meaning for this word. The app gives no translation of the ayah here.</p> : null}
           <Button className="mt-4 w-full" variant="primary" busy={busy} onClick={() => onAnswer({ outcome: right ? 'correct' : 'incorrect', hintCount: 0, revealed: false, response: picked })}>
             Continue
@@ -85,6 +117,105 @@ export function ChoiceTask({ item, vocab, data, busy, onAnswer, onInteract }: Ta
         </div>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Other entries the course lists with the same meaning. The card asked for one
+ * of them and never offered the others as wrong choices; here they are named,
+ * so the learner knows the meaning has more than one word.
+ */
+function AlsoListed({ data, vocab }: { data: StudyData; vocab: VocabRow }) {
+  const seen = new Set<string>([vocab.arabic.normalize('NFC')]);
+  const others = data.vocab.filter((o) => o.id !== vocab.id && isVocabEligible(o) && meaningsOverlap(o.meanings, vocab.meanings) && !seen.has(o.arabic.normalize('NFC')) && !!seen.add(o.arabic.normalize('NFC')));
+  if (others.length === 0) return null;
+  return (
+    <p className="mt-2 text-center text-sm">
+      Also listed with this meaning:{' '}
+      {others.slice(0, 3).map((o, i) => (
+        <span key={o.id}>
+          {i > 0 ? '; ' : ''}
+          <WordArabic text={o.arabic} size="row" />
+        </span>
+      ))}
+      .
+    </p>
+  );
+}
+
+/**
+ * An entry of several words, built from word tiles in order. A few tiles do
+ * not belong. It is a choice from what is on screen, so it moves no schedule.
+ */
+export function WordTilesTask({ item, vocab, data, busy, onAnswer, onInteract }: TaskProps) {
+  const tiles = item.options ?? [];
+  const target = useMemo(() => phraseWords(vocab.arabic) ?? [], [vocab.arabic]);
+  const [used, setUsed] = useState<number[]>([]);
+  const [checked, setChecked] = useState(false);
+  const built = used.map((i) => tiles[i]);
+  const right = built.length === target.length && built.every((w, i) => w === target[i]);
+  return (
+    <div>
+      <Prompt label="Build the Arabic for this from the words, in order. Some words do not belong.">
+        <span className="text-3xl font-bold">{vocab.meanings.join(' / ')}</span>
+      </Prompt>
+      <div className="mt-4 flex min-h-16 items-center justify-center rounded-[var(--radius-control)] border border-line bg-surface px-3" role="status" aria-label="Your words so far">
+        <Arabic size="word">{built.join(' ') || ' '}</Arabic>
+      </div>
+      {!checked ? (
+        <>
+          <div className="mt-3 flex flex-wrap justify-center gap-2" dir="rtl">
+            {tiles.map((w, i) => (
+              <button key={i} type="button" disabled={used.includes(i)} onClick={() => { setUsed((u) => [...u, i]); onInteract(); }} className="flex min-h-12 min-w-12 items-center justify-center rounded-[var(--radius-control)] border border-line bg-surface px-3 disabled:opacity-30">
+                <Arabic size="row">{w}</Arabic>
+              </button>
+            ))}
+          </div>
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            <Button onClick={() => setUsed((u) => u.slice(0, -1))} disabled={used.length === 0}>
+              Undo
+            </Button>
+            <Button onClick={() => setUsed([])} disabled={used.length === 0}>
+              Clear
+            </Button>
+            <Button variant="primary" onClick={() => { setChecked(true); onInteract(); }} disabled={used.length === 0}>
+              Check
+            </Button>
+          </div>
+        </>
+      ) : (
+        <div aria-live="polite">
+          <Verdict right={right}>{right ? 'Built from the words on screen. Recalling it without them is what the schedule counts.' : 'The words in their order are shown below.'}</Verdict>
+          <Answer vocab={vocab} data={data} show="both" />
+          <AlsoListed data={data} vocab={vocab} />
+          <Button className="mt-4 w-full" variant="primary" busy={busy} onClick={() => onAnswer({ outcome: right ? 'correct' : 'incorrect', hintCount: 0, revealed: false, response: built.join(' ') || null })}>
+            Continue
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Names the short words written onto the word in this ayah ("and", "in", "for"
+ * and the like), where the links say there are any, so the longer written form
+ * is not a puzzle. Each is a course entry of its own, shown as the course lists it.
+ */
+function Attached({ data, item }: { data: StudyData; item: SessionItem }) {
+  const parts = item.exampleId ? attachedAt(data.quran, item.exampleId, item.segmentIndex ?? 0).map((id) => data.vocabById.get(id)).filter((v): v is VocabRow => !!v) : [];
+  if (parts.length === 0) return null;
+  return (
+    <p className="mt-2 text-center text-sm">
+      Joined onto it here:{' '}
+      {parts.map((p, i) => (
+        <span key={p.id}>
+          {i > 0 ? '; ' : ''}
+          <WordArabic text={p.arabic} size="row" /> ({p.meanings.join(' / ')})
+        </span>
+      ))}
+      .
+    </p>
   );
 }
 
@@ -238,6 +369,19 @@ export function MatchTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
       <p className="mt-3 text-center text-sm text-ink-soft">
         {matched.size} of {pairs.length} matched{slips.size > 0 ? `, ${slips.size} ${slips.size === 1 ? 'word' : 'words'} with a wrong try` : ''}.
       </p>
+      {done && slips.size > 0 ? (
+        <div className="mt-3 rounded-[var(--radius-control)] bg-surface-2 p-3 text-sm" aria-live="polite">
+          <p className="font-semibold">Matched after a wrong try</p>
+          <ul className="mt-1 space-y-1">
+            {pairs.filter((v) => slips.has(v.id)).map((v) => (
+              <li key={v.id} className="flex items-center justify-between gap-3">
+                <span>{v.meanings.join(' / ')}</span>
+                <WordArabic text={v.arabic} size="row" />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {done ? (
         <Button
           className="mt-3 w-full"
@@ -322,6 +466,7 @@ export function SpotTask({ item, vocab, data, busy, onAnswer, onInteract }: Task
         <div aria-live="polite">
           <Verdict right={right}>{right ? (seg && seg.text !== vocab.arabic ? 'In the ayah it is written a little differently: marks change, and a short word such as “and” or “in” can be joined on.' : undefined) : 'The word is marked in the ayah.'}</Verdict>
           <Answer vocab={vocab} data={data} show="meaning" />
+          <Attached data={data} item={item} />
           <Button className="mt-4 w-full" variant="primary" busy={busy} onClick={() => onAnswer({ outcome: right ? 'correct' : 'incorrect', hintCount: 0, revealed: false, response: tokens[picked]?.text ?? null })}>
             Continue
           </Button>
@@ -432,25 +577,36 @@ export function TypedGroupTask({ item, vocab, data, busy, onAnswer, onInteract }
  * Optional. The word counts as known when its letters are right; vowel marks
  * are never required, and how close the spelling was is saved separately.
  */
-export function ArabicInputTask({ item, vocab, data, busy, onAnswer, onInteract }: TaskProps) {
+/**
+ * Write the Arabic, from letter tiles or the keyboard. By default the word is
+ * the course entry, asked for from its meaning. Given `inAyah`, it is the word
+ * as it stands in an ayah: `lead` then draws the ayah and the verse above (it is
+ * told when the answer is out, so it can show the ayah whole), and
+ * the entry's own dictionary form is accepted as the right word too, with the
+ * form in the ayah shown afterwards.
+ */
+export function ArabicInputTask({ item, vocab, data, busy, onAnswer, onInteract, inAyah, lead }: TaskProps & { inAyah?: string; lead?: (answered: boolean) => ReactNode }) {
   const tiles = data.settings.arabicInput !== 'keyboard';
+  const target = inAyah ?? vocab.arabic;
   const [text, setText] = useState('');
   const [used, setUsed] = useState<number[]>([]);
   const [tries, setTries] = useState(0);
   const [verdict, setVerdict] = useState<Spelling | null>(null);
   const [gaveUp, setGaveUp] = useState(false);
   const letters = useMemo(() => {
-    const own = lettersOf(vocab.arabic);
-    return shuffled([...own, ...decoyLetters(vocab.arabic, own.length > 5 ? 3 : 2, hashString(item.key + vocab.id))], `${item.key}:tiles`);
-  }, [vocab.arabic, vocab.id, item.key]);
+    const own = lettersOf(target);
+    return shuffled([...own, ...decoyLetters(target, own.length > 5 ? 3 : 2, hashString(item.key + vocab.id))], `${item.key}:tiles`);
+  }, [target, vocab.id, item.key]);
   const built = tiles ? used.map((i) => letters[i]).join('') : text;
   const final = verdict !== null && (verdict !== 'near' || tries > 1);
-  const right = verdict === 'exact' || verdict === 'letters';
+  // In an ayah the word may carry an ending or a joined-on particle. Writing the word itself is still the right word.
+  const asListed = !!inAyah && verdict !== 'exact' && verdict !== 'letters' && sameLetters(built, vocab.arabic);
+  const right = verdict === 'exact' || verdict === 'letters' || asListed;
 
   const check = () => {
     onInteract();
     setTries((t) => t + 1);
-    setVerdict(compareWritten(built, vocab.arabic));
+    setVerdict(compareWritten(built, target));
   };
   const again = () => {
     setVerdict(null);
@@ -461,12 +617,16 @@ export function ArabicInputTask({ item, vocab, data, busy, onAnswer, onInteract 
 
   return (
     <div>
-      <Prompt label={tiles ? 'Build the Arabic for this from the letters. Marks are not needed.' : 'Write the Arabic for this. Marks are not needed.'}>
-        <span className="text-3xl font-bold">{vocab.meanings.join(' / ')}</span>
-      </Prompt>
+      {lead ? (
+        lead(shown)
+      ) : (
+        <Prompt label={tiles ? 'Build the Arabic for this from the letters. Marks are not needed.' : 'Write the Arabic for this. Marks are not needed.'}>
+          <span className="text-3xl font-bold">{vocab.meanings.join(' / ')}</span>
+        </Prompt>
+      )}
       {tiles ? (
         <>
-          <div className="mt-4 flex min-h-16 items-center justify-center rounded-[var(--radius-control)] border border-line bg-surface px-3" aria-live="polite" aria-label="Your word so far">
+          <div className="mt-4 flex min-h-16 items-center justify-center rounded-[var(--radius-control)] border border-line bg-surface px-3" role="status" aria-label="Your word so far">
             <Arabic size="word">{built || ' '}</Arabic>
           </div>
           {!shown && verdict === null ? (
@@ -512,7 +672,7 @@ export function ArabicInputTask({ item, vocab, data, busy, onAnswer, onInteract 
         </form>
       ) : null}
 
-      {verdict === 'near' && !final ? (
+      {verdict === 'near' && !final && !asListed ? (
         <Notice tone="warn" className="mt-4" title="Very close: one letter is out" action={<Button variant="primary" onClick={again}>Try once more</Button>}>
           This is not counted as a miss. Have one more go.
         </Notice>
@@ -525,7 +685,7 @@ export function ArabicInputTask({ item, vocab, data, busy, onAnswer, onInteract 
       {shown ? (
         <div aria-live="polite">
           <Notice tone={gaveUp ? 'info' : right ? 'good' : 'error'} className="mt-4" title={gaveUp ? 'Here is the word' : right ? 'Correct' : 'Not this word'}>
-            {right ? (verdict === 'exact' ? 'Letters and marks both right.' : 'The letters are right. The marks are shown below; they are not required.') : null}
+            {asListed ? 'That is the word. In this ayah it is written a little differently, as shown above.' : right ? (verdict === 'exact' ? 'Letters and marks both right.' : 'The letters are right. The marks are shown below; they are not required.') : null}
           </Notice>
           <Answer vocab={vocab} data={data} show="both" />
           <Button

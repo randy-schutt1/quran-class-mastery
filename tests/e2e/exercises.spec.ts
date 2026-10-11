@@ -1,0 +1,177 @@
+import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
+import { mkdirSync } from 'node:fs';
+import { collectErrors, currentCard, finishSession, nextStage, rows, shot, smallTargets, type CurrentCard } from './helpers';
+
+// The exercise screens that only the real course brings up: an entry listed
+// in parts, words that share a meaning, and, in a build that carries the verse
+// translation, a word recalled where it stands in an ayah and the note shown
+// where the translation words it differently. Each is checked as it stands on
+// a phone-sized screen: it fits, its controls are finger-sized, the automated
+// accessibility checks pass, and Arabic is marked as Arabic.
+//
+// This file holds no course text. Screenshots go to the ignored evidence/ folder.
+
+test.use({ builtInCourse: true });
+
+interface Manifest { counts?: { vocabulary: number }; translation?: { sha256: string } }
+async function manifest(baseURL: string | undefined): Promise<Manifest | null> {
+  try {
+    const res = await fetch(`${baseURL}/course/manifest.json`);
+    return res.ok ? ((await res.json()) as Manifest) : null;
+  } catch {
+    return null;
+  }
+}
+
+test.beforeEach(async ({ baseURL }, info) => {
+  test.skip((await manifest(baseURL))?.counts?.vocabulary !== 467, 'This build does not have the owner\u2019s course built in.');
+  mkdirSync(info.outputDir, { recursive: true });
+});
+
+async function firstLaunch(page: Page): Promise<void> {
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/welcome\/$/);
+  await page.getByRole('button', { name: 'Skip and use the defaults' }).click();
+  await expect(page.getByRole('button', { name: /Start today/ })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 800 });
+}
+
+/**
+ * Looks at the first card of each wanted kind before it is answered. `name`
+ * says what kind a card is (the word bank has two looks, told apart by whether
+ * it shows tiles).
+ */
+function checker(page: Page, name: (card: CurrentCard, tiles: boolean) => string, wanted: string[]) {
+  const seen = new Set<string>();
+  const problems: string[] = [];
+  const before = async (card: CurrentCard) => {
+    const tiles = card.format === 'bank-arabic' && (await page.locator('main fieldset button').count()) === 0;
+    const label = name(card, tiles);
+    if (!wanted.includes(label) || seen.has(label)) return;
+    seen.add(label);
+    await page.waitForTimeout(400);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (overflow > 1) problems.push(`${label}: ${overflow}px wider than the screen`);
+    for (const t of await smallTargets(page)) problems.push(`${label}: small target ${t}`);
+    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    for (const v of results.violations) problems.push(`${label}: ${v.id} (${v.impact}) x${v.nodes.length}: ${v.nodes[0].target.join(' ')}`);
+    const arabic = await page.locator('main .arabic').evaluateAll((els) => els.map((el) => [el.getAttribute('lang'), el.getAttribute('dir')].join('/')));
+    if (arabic.some((a) => a !== 'ar/rtl')) problems.push(`${label}: Arabic not marked lang="ar" dir="rtl"`);
+    await shot(page, 'real', `exercise-${label}`);
+  };
+  return { seen, problems, before };
+}
+
+test('real course, with writing Arabic switched on: an entry listed in parts is built from tiles, a word from letters; both fit a phone and pass the accessibility checks', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors = collectErrors(page);
+  await firstLaunch(page);
+  await page.goto('/settings/');
+  await page.getByText('Choose it, then build it from letters', { exact: true }).click();
+  await expect.poll(async () => (await rows<{ arabicInput: string }>(page, 'settings'))[0]?.arabicInput).toBe('tiles');
+
+  // A lesson whose first word is listed with a second form in brackets, opened ahead of order as for class.
+  await page.goto('/lesson/?id=part-2-l03');
+  await page.getByRole('button', { name: 'Open it now for class' }).click();
+  const steps = page.getByRole('region', { name: 'Steps' });
+  await expect(steps).toBeVisible();
+
+  const { seen, problems, before } = checker(page, (card, tiles) => (tiles ? 'bank-arabic-tiles' : card.format), ['bank-arabic-tiles', 'typed-arabic']);
+
+  // Meet, Recall, then Arabic from meaning, where both kinds of building come up.
+  await steps.getByRole('button', { name: /^Start/ }).first().click();
+  await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
+  await finishSession(page, () => 'Good', before);
+  await nextStage(page, () => 'Good', before);
+  await nextStage(page, () => 'Good', before);
+  expect([...seen].sort()).toEqual(['bank-arabic-tiles', 'typed-arabic']);
+  expect(problems).toEqual([]);
+
+  // The entry built from its tiles was saved as a right answer chosen from what was on screen: it moved no schedule.
+  type Saved = { format?: string; stage?: string | null; outcome: string; scored: boolean; response: string | null };
+  const bank = (await rows<Saved>(page, 'events')).filter((e) => e.format === 'bank-arabic' && e.stage === 's3');
+  expect(bank.length).toBeGreaterThan(0);
+  expect(bank.every((e) => e.outcome === 'correct' && !e.scored)).toBe(true);
+  expect(bank.some((e) => (e.response ?? '').includes('('))).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('real course: words that share a meaning are asked for together, and the card fits a phone and passes the accessibility checks', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors = collectErrors(page);
+  await firstLaunch(page);
+  // The first lesson lists two words under one meaning, twice over. Once both of a pair have been met, the Arabic
+  // for that meaning is "tap every one".
+  const { seen, problems, before } = checker(page, (card) => (card.format === 'contrast' && card.group.length > 1 ? 'contrast-all' : card.format), ['contrast-all']);
+  await page.goto('/');
+  await page.getByRole('button', { name: /Start today/ }).click();
+  await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
+  await finishSession(page, () => 'Good', before);
+  await nextStage(page, () => 'Good', before);
+  await nextStage(page, () => 'Good', before);
+  expect([...seen]).toEqual(['contrast-all']);
+  expect(problems).toEqual([]);
+  // One answer was saved for each word of the pair, and none of them moved a schedule.
+  type Saved = { format?: string; stage?: string | null; outcome: string; scored: boolean; sessionId: string };
+  const together = (await rows<Saved>(page, 'events')).filter((e) => e.format === 'contrast' && e.stage === 's3');
+  expect(together.length).toBeGreaterThanOrEqual(2);
+  expect(together.every((e) => e.outcome === 'correct' && !e.scored)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('real course, in a build that carries the translation: a confirmed link is recalled in its ayah, a different wording is shown as a note, and both fit a phone', async ({ page, baseURL }) => {
+  test.skip(!(await manifest(baseURL))?.translation, 'This build does not carry the verse translation.');
+  test.setTimeout(150_000);
+  const errors = collectErrors(page);
+  await firstLaunch(page);
+
+  // Owner tools: confirm the first proposals of the first lesson, and mark the first one whose wording differs.
+  await page.goto('/admin/');
+  await page.getByRole('group', { name: 'Section' }).getByText('Translation', { exact: true }).click();
+  await expect(page.getByText(/These proposals were made by the alignment script|These proposals were worked out on this device/)).toBeVisible();
+  const summary = page.getByRole('status').filter({ hasText: 'possible links for' });
+  for (let i = 0; i < 4; i += 1) {
+    await page.getByRole('button', { name: 'Confirm', exact: true }).first().click();
+    // The confirmed proposal leaves the list of those still to decide, and the count goes up.
+    await expect(summary).toContainText(`You have confirmed ${i + 1},`);
+  }
+  // With the proposals that could be confirmed at a glance out of the way, the ones where the meaning does not appear lead.
+  // They come after every proposal that can be confirmed at a glance, a page of the list at a time.
+  const others = page.getByRole('listitem').filter({ hasText: 'Meaning does not appear' });
+  for (let i = 0; i < 8 && (await others.count()) === 0; i += 1) await page.getByRole('button', { name: /^Show \d+ more$/ }).click();
+  const other = others.first();
+  await other.getByRole('button', { name: 'Mark the words' }).click();
+  await other.locator('button[aria-pressed]').first().click();
+  await expect(other).toContainText('These are not words your course lists for this word.');
+  await other.getByRole('button', { name: 'A different wording here' }).click();
+  await expect(summary).toContainText('marked 1 as a different wording');
+  type Review = { key: string; value: { vocabId: string; status: string; glossMatch?: string } };
+  const decided = (await rows<Review>(page, 'meta')).filter((m) => m.key.startsWith('mapping:')).map((m) => m.value);
+  expect(decided.filter((d) => d.status === 'reviewed' && !d.glossMatch).length).toBe(4);
+  const noted = decided.filter((d) => d.glossMatch === 'divergent');
+  expect(noted.length).toBe(1);
+
+  // The first step, as far as the ayah stage.
+  const { seen, problems, before } = checker(page, (card) => card.format, ['context-typed', 'notice']);
+  await page.goto('/');
+  await page.getByRole('button', { name: /Start today/ }).click();
+  await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
+  await finishSession(page, () => 'Good', before);
+  for (let stage = 0; stage < 3; stage += 1) await nextStage(page, () => 'Good', before);
+  expect([...seen].sort()).toEqual(['context-typed', 'notice']);
+  expect(problems).toEqual([]);
+
+  type Saved = { vocabId: string; format?: string; taskType: string; skill: string; outcome: string; scored: boolean; rating: string | null; stage?: string | null; mappingId?: string | null };
+  const events = await rows<Saved>(page, 'events');
+  // The note was saved as a card that was shown: nothing asked, nothing scored, and on a link marked as a different wording.
+  const notes = events.filter((e) => e.format === 'notice');
+  expect(notes.length).toBe(1);
+  expect(notes[0]).toMatchObject({ taskType: 'teach', outcome: 'viewed', scored: false, rating: null, stage: 's4', vocabId: noted[0].vocabId });
+  // The recall in the ayah was typed and checked, on a link confirmed as the course meaning.
+  const inAyah = events.filter((e) => e.format === 'context-typed');
+  expect(inAyah.length).toBeGreaterThan(0);
+  expect(inAyah.every((e) => e.outcome === 'correct' && e.skill === 'context' && !!e.mappingId && e.mappingId !== notes[0].mappingId)).toBe(true);
+  expect(errors).toEqual([]);
+});

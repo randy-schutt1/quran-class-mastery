@@ -38,7 +38,22 @@
       "bytes": 1122587,
       "sha256": "f67127220000a4b9643f773f43745c4eb4b6a8db86fdd9f213cfec3b4f744e37",
       "ayahs": 6236,
-      "surahs": 114
+      "surahs": 114,
+      "comparedWith": {
+        "what": "Tanzil's copy of the translation it names \"Saheeh International\" (en.sahih). Kept on this machine only; not tracked, not built in.",
+        "url": "https://tanzil.net/trans/en.sahih",
+        "namedBySource": "Saheeh International",
+        "lastUpdateStated": "April 24, 2011",
+        "retrieved": "2026-10-11",
+        "bytes": 898049,
+        "sha256": "a1778a1a56695d9b59ae910809ec46d9f4a55f05961de51cd56e6ebcf9040883",
+        "ayahs": 6236,
+        "sameWording": 3176,
+        "punctuationOnly": 1947,
+        "differentWords": 1113,
+        "differByOneOrTwoWords": 225,
+        "sameOutsideBrackets": 5597
+      }
     }
   ]
 }

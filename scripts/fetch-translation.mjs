@@ -137,6 +137,17 @@ const file = {
   ayahs,
 };
 const text = `${JSON.stringify(file)}\n`;
+// A new version replaces the old one. The old one is kept beside it (not tracked), so that the links confirmed on it
+// can be carried over where the verse did not change: npm run translation:links
+if (existsSync(OUT)) {
+  const before = readFileSync(OUT, 'utf8');
+  if (before !== text && JSON.parse(before).source.version !== file.source.version) {
+    writeFileSync(join(DIR, 'en-saheeh.previous.json'), before);
+    const old = new Map(JSON.parse(before).ayahs.map(([s, a, t]) => [`${s}:${a}`, t]));
+    const changed = ayahs.filter(([s, a, t]) => old.get(`${s}:${a}`) !== t).length;
+    console.log(`Version ${JSON.parse(before).source.version} is replaced by ${file.source.version}: the text of ${changed} of ${ayahs.length} ayahs changed. The old file is kept as quran/translation/en-saheeh.previous.json.`);
+  }
+}
 writeFileSync(OUT, text);
 
 const { sources, entry } = record();
@@ -156,6 +167,8 @@ const next = {
   ayahs: ayahs.length,
   surahs: 114,
 };
+// A comparison made against another file says nothing about this one.
+if (entry && entry.sha256 !== next.sha256) delete entry.comparedWith;
 if (entry) Object.assign(entry, next);
 else sources.files.push(next);
 writeFileSync(SOURCES, `${JSON.stringify(sources, null, 2)}\n`);

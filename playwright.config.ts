@@ -42,7 +42,7 @@ export default defineConfig({
       },
   projects: [
     { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
-    { name: 'phone-chromium', use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } }, testMatch: /(core|layout|updates)\.spec\.ts/ },
-    { name: 'phone-webkit', use: { ...devices['iPhone 14'] }, testMatch: /(core|layout|updates|sync)\.spec\.ts/ },
+    { name: 'phone-chromium', use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } }, testMatch: /(core|layout|updates|exercises)\.spec\.ts/ },
+    { name: 'phone-webkit', use: { ...devices['iPhone 14'] }, testMatch: /(core|layout|updates|sync|exercises)\.spec\.ts/ },
   ],
 });

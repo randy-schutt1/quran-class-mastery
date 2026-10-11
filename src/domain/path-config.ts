@@ -24,6 +24,12 @@ export const PATH = {
   maxExtrasPerSession: 12,
   /** Review cards borrowed to keep a return at its distance, per session. */
   maxFillers: 6,
+  /** A word missed this many times in one of the first three stages no longer holds that stage: it is carried into the next, which opens with it. */
+  stageCarryMisses: 2,
+  /** Two cards about the same word in one stage stand at least this many other cards apart, where the stage is long enough. */
+  siblingGap: 4,
+  /** At most this many "notice the wording" cards in one stage. They ask nothing, so a few are enough. */
+  maxNotices: 2,
 
   /** A recall counts toward readiness when this many cards have passed since the answer was on screen. */
   spacedAfter: 3,

@@ -1,10 +1,11 @@
 import { baseLetters } from '@/lib/arabic';
+import { letterDistance, sameLetters } from '@/lib/arabic-match';
 import { shuffled } from '@/lib/random';
 import { isVocabEligible, usableSegmentIndex } from './content';
 import { itemShape } from './formats';
 import { meaningsOverlap } from './grading';
 import type { CourseData } from './planner';
-import { ayahByExampleId, contextChoices, exampleFromAyah, quranExampleId } from './quran';
+import { ayahByExampleId, contextChoices, exampleFromAyah, MARK_ONLY, quranExampleId } from './quran';
 import type { ExampleRow, Format, ItemReason, SessionItem, VocabRow } from './types';
 
 // The cards themselves: what a question about a word offers, and which other
@@ -34,16 +35,42 @@ export function lookAlikes(vocab: VocabRow[], v: VocabRow): VocabRow[] {
   return vocab.filter((o) => o.id !== v.id && !o.retired && baseLetters(o.arabic) === letters);
 }
 
+/**
+ * The parts of an entry the course lists as more than one, in order, when it
+ * can be built from tiles: a phrase of plain words, or a word followed by a
+ * second form in brackets (a plural, say), which stays one tile, brackets and
+ * all. Null for a single word, and for an entry written with alternatives,
+ * arrows or gaps, which is chosen whole instead.
+ */
+export function phraseWords(arabic: string): string[] | null {
+  const text = arabic.normalize('NFC').trim();
+  if (/[/{}\u2190\u2192\u06DE]|\.\.\.|\u2026/.test(text)) return null;
+  const parts = text.match(/\([^()]*\)|[^\s()]+|[()]/g) ?? [];
+  // A bracket that does not close around whole words is not something to build from tiles.
+  if (parts.some((p) => p === '(' || p === ')')) return null;
+  return parts.length >= 2 && parts.length <= 6 ? parts : null;
+}
+
 /** One key per written form: entries that share it cannot be told apart by the Arabic alone. */
 export const spellingKey = (v: Pick<VocabRow, 'arabic'>): string => v.arabic.normalize('NFC');
+
+/** Is this entry written nearly like the target: a letter or two apart (one, for a very short word), but not the same letters? */
+function nearlyAlike(target: VocabRow, other: VocabRow): boolean {
+  const d = letterDistance(target.arabic, other.arabic);
+  return d > 0 && d <= (baseLetters(target.arabic).length <= 3 ? 1 : 2);
+}
 
 /**
  * Plausible wrong choices that cannot also be right. A choice is left out if
  * its meaning is one the course lists for the target's spelling (under the
  * target or under an entry spelled the same), or if it is written with the
  * target's letters. So neither direction can offer two acceptable answers.
+ *
+ * Support fades: at first the wrong choices are other words of the lesson.
+ * With `harder`, words written nearly like the target come first, from
+ * anywhere in the course, so the choice can no longer be made on shape alone.
  */
-export function pickDistractors(course: CourseData, target: VocabRow, seed: string, mode: 'meaning' | 'arabic' = 'meaning', count = 3): string[] {
+export function pickDistractors(course: CourseData, target: VocabRow, seed: string, mode: 'meaning' | 'arabic' = 'meaning', count = 3, harder = false): string[] {
   const lessonPart = new Map(course.lessons.map((l) => [l.id, l.partId]));
   const targetLetters = baseLetters(target.arabic);
   const acceptable = [...target.meanings, ...sameSpelling(course.vocab, target).flatMap((t) => t.meanings)];
@@ -51,10 +78,13 @@ export function pickDistractors(course: CourseData, target: VocabRow, seed: stri
   const lettersWithMeaning = new Set(mode === 'arabic' ? course.vocab.filter((v) => !v.retired && meaningsOverlap(v.meanings, target.meanings)).map((v) => baseLetters(v.arabic)) : []);
   lettersWithMeaning.add(targetLetters);
   const usable = course.vocab.filter((v) => v.id !== target.id && isVocabEligible(v) && !meaningsOverlap(v.meanings, acceptable) && !lettersWithMeaning.has(baseLetters(v.arabic)));
+  const near = harder ? usable.filter((v) => nearlyAlike(target, v)) : [];
+  const far = harder ? usable.filter((v) => !near.includes(v)) : usable;
   const tiers = [
-    usable.filter((v) => v.lessonId === target.lessonId),
-    usable.filter((v) => v.lessonId !== target.lessonId && lessonPart.get(v.lessonId) === lessonPart.get(target.lessonId)),
-    usable.filter((v) => lessonPart.get(v.lessonId) !== lessonPart.get(target.lessonId)),
+    near,
+    far.filter((v) => v.lessonId === target.lessonId),
+    far.filter((v) => v.lessonId !== target.lessonId && lessonPart.get(v.lessonId) === lessonPart.get(target.lessonId)),
+    far.filter((v) => lessonPart.get(v.lessonId) !== lessonPart.get(target.lessonId)),
   ];
   const chosen: VocabRow[] = [];
   for (const tier of tiers) {
@@ -105,6 +135,8 @@ export interface CardMakerInput {
   /** Has the learner met this entry? Decides whether entries that share a spelling or a meaning are asked together. */
   known: (vocabId: string) => boolean;
   recallInput: 'typed' | 'self';
+  /** Is this word past its first stage (recalled on a later day)? Such a word is met in the longer of its short ayahs. */
+  seasoned?: (vocabId: string) => boolean;
 }
 
 export type CardMaker = ReturnType<typeof cardMaker>;
@@ -142,9 +174,13 @@ export function cardMaker(input: CardMakerInput) {
     });
   };
 
-  const chooseMeaning = (v: VocabRow, reason: ItemReason, tags: Partial<SessionItem> = {}): SessionItem => {
+  /**
+   * Arabic to meaning by choosing. Four choices from the lesson at first; for a word already recalled on a later day
+   * (or when the caller says so), six, with the meanings of words written nearly like it first.
+   */
+  const chooseMeaning = (v: VocabRow, reason: ItemReason, tags: Partial<SessionItem> = {}, harder: boolean = input.seasoned?.(v.id) ?? false): SessionItem => {
     const twins = twinsOf(v);
-    const wrong = pickDistractors(course, v, `${seed}:m:${v.id}`, 'meaning', 3);
+    const wrong = pickDistractors(course, v, `${seed}:m:${v.id}`, 'meaning', harder ? 5 : 3, harder);
     if (twins.length > 0) {
       const group = [v.id, ...twins.map((t) => t.id)];
       return item(v, 'contrast', reason, { ...tags, ask: 'meaning', group, choices: shuffled([...group, ...wrong.slice(0, Math.max(2, 4 - group.length))], `${seed}:mo:${v.id}`) });
@@ -152,40 +188,82 @@ export function cardMaker(input: CardMakerInput) {
     return item(v, 'mc-meaning', reason, { ...tags, choices: shuffled([v.id, ...wrong], `${seed}:mo:${v.id}`) });
   };
 
-  /** Meaning to Arabic by choosing. A meaning with several known words becomes "tap every one". */
+  /**
+   * Meaning to Arabic by choosing. A meaning with several known words becomes "tap every one". The first choice
+   * (four words) is among words of the lesson; the word bank, which always comes after it, and any choice for a
+   * word already recalled on a later day, put words written nearly like it first.
+   */
   const chooseArabic = (v: VocabRow, format: 'mc-arabic' | 'bank-arabic', wrongCount: number, reason: ItemReason, tags: Partial<SessionItem> = {}): SessionItem => {
     const partners = partnersOf(v);
-    const wrong = pickDistractors(course, v, `${seed}:a:${format}:${v.id}`, 'arabic', wrongCount);
+    const harder = format === 'bank-arabic' || (input.seasoned?.(v.id) ?? false);
+    const wrong = pickDistractors(course, v, `${seed}:a:${format}:${v.id}`, 'arabic', wrongCount, harder);
     if (partners.length > 0) {
       const group = [v.id, ...partners.map((p) => p.id)];
       return item(v, 'contrast', reason, { ...tags, ask: 'arabic', group, choices: shuffled([...group, ...wrong.slice(0, Math.max(2, wrongCount + 1 - group.length))], `${seed}:ao:${format}:${v.id}`) });
     }
     // Nothing plausible to choose between: say it aloud and grade oneself.
     if (wrong.length === 0) return item(v, 'say-arabic', reason, tags);
+    // In the word bank an entry of several words is built from word tiles in order, with a few words that do not belong.
+    const own = format === 'bank-arabic' ? phraseWords(v.arabic) : null;
+    if (own) {
+      // Tiles that do not belong: a part of another entry, and of the same kind where the entry has a bracketed form.
+      const bracketed = (w: string) => w.startsWith('(');
+      const spare = wrong.flatMap((id) => {
+        const other = byId.get(id);
+        return other ? (phraseWords(other.arabic) ?? [other.arabic.normalize('NFC').trim()]) : [];
+      }).filter((w) => !/[/{}.\u2026\s]/.test(w.replace(/^\(|\)$/g, '')) || bracketed(w));
+      const decoys: string[] = [];
+      const take = (want: (w: string) => boolean) => {
+        const pick = spare.find((w) => want(w) && !own.some((o) => sameLetters(o, w)) && !decoys.some((d) => sameLetters(d, w)));
+        if (pick) decoys.push(pick);
+      };
+      take((w) => !bracketed(w));
+      take(own.some(bracketed) ? bracketed : (w) => !bracketed(w));
+      return item(v, format, reason, { ...tags, ask: 'arabic', choices: [v.id, ...wrong.slice(0, 2)], options: shuffled([...own, ...decoys], `${seed}:tiles:${v.id}`) });
+    }
     return item(v, format, reason, { ...tags, choices: shuffled([v.id, ...wrong], `${seed}:ao:${format}:${v.id}`) });
   };
 
   const segmentText = (o: ContextOption): string | null => exampleOf(course, o.exampleId)?.segments[o.segmentIndex]?.text ?? null;
-  /** Ayahs for a word, those where it stands alone (no particle written onto it) first. None for a spelling the course lists twice. */
+  const wordsIn = (o: ContextOption): number => exampleOf(course, o.exampleId)?.arabicText.split(' ').filter((t) => t && !MARK_ONLY.test(t)).length ?? 99;
+  /**
+   * Ayahs for a word. Those where it stands alone (no particle written onto it)
+   * come first, so a word's first encounters are with its plain form. Among
+   * them the shorter ayahs come first while the word is new, and the longer
+   * once it has been recalled on a later day. None for a spelling the course
+   * lists twice.
+   */
   const ayahsFor = (v: VocabRow): ContextOption[] => {
     if (sameSpelling(course.vocab, v).length > 0) return [];
-    const all = contextOptionsFor(course, v.id).slice(0, 6);
-    const plain = all.filter((o) => baseLetters(segmentText(o) ?? '') === baseLetters(v.arabic));
+    const all = contextOptionsFor(course, v.id).slice(0, 8);
+    const longer = input.seasoned?.(v.id) ?? false;
+    const ordered = (list: ContextOption[], tag: string): ContextOption[] => {
+      const byLength = shuffled(list, `${seed}:${tag}:${v.id}`).sort((a, b) => wordsIn(a) - wordsIn(b));
+      const half = Math.ceil(byLength.length / 2);
+      // Within each half the order varies from session to session, so the same ayah is not always the one shown.
+      const short = shuffled(byLength.slice(0, half), `${seed}:${tag}s:${v.id}`);
+      const long = shuffled(byLength.slice(half), `${seed}:${tag}l:${v.id}`);
+      return longer ? [...long, ...short] : [...short, ...long];
+    };
+    // The text and the course write some words differently; the shared comparison evens that out.
+    const plain = all.filter((o) => sameLetters(segmentText(o) ?? '', v.arabic));
     const rest = all.filter((o) => !plain.includes(o));
-    return [...shuffled(plain, `${seed}:ay:${v.id}`), ...shuffled(rest, `${seed}:ay2:${v.id}`)];
+    return [...ordered(plain, 'ay'), ...ordered(rest, 'ay2')];
   };
   const spot = (v: VocabRow, o: ContextOption, reason: ItemReason, tags: Partial<SessionItem> = {}): SessionItem => item(v, 'spot-form', reason, { ...tags, exampleId: o.exampleId, segmentIndex: o.segmentIndex });
   const cloze = (v: VocabRow, o: ContextOption, reason: ItemReason, tags: Partial<SessionItem> = {}): SessionItem | null => {
     const target = segmentText(o);
     if (!target) return null;
-    const wrong = pickDistractors(course, v, `${seed}:c:${v.id}`, 'arabic', 6);
+    // Four choices while the word is new; six, with words written nearly like it first, once it has been recalled on a later day.
+    const harder = input.seasoned?.(v.id) ?? false;
+    const wrong = pickDistractors(course, v, `${seed}:c:${v.id}`, 'arabic', harder ? 10 : 6, harder);
     // Every choice is a word as it stands in the Qur'an text, so the style of writing gives nothing away.
     const fromText: { id: string; text: string }[] = [];
     for (const id of wrong) {
-      if (fromText.length >= 3) break;
+      if (fromText.length >= (harder ? 5 : 3)) break;
       const first = byId.has(id) ? contextOptionsFor(course, id)[0] : undefined;
       const text = first ? segmentText(first) : null;
-      if (!text || baseLetters(text) === baseLetters(target) || fromText.some((p) => baseLetters(p.text) === baseLetters(text))) continue;
+      if (!text || sameLetters(text, target) || fromText.some((p) => sameLetters(p.text, text))) continue;
       fromText.push({ id, text });
     }
     // Failing that, every choice (the right one too) is shown as the course writes it.

@@ -26,9 +26,9 @@ export const courseOf = (data: StudyData): CourseData => ({
 /** Two-language exercises, when this copy carries the translation and some mappings are confirmed. */
 export function bilingualOf(data: StudyData): ((vocab: VocabRow, seed: string, kind: BilingualKind) => SessionItem | null) | undefined {
   const translation = data.translation;
-  if (!translation || data.mappings.size === 0) return undefined;
+  if (!translation || (data.mappings.size === 0 && data.notices.size === 0)) return undefined;
   const course = courseOf(data);
-  return (vocab, seed, kind) => bilingualCard({ course, translation, mappings: data.mappings }, vocab, seed, kind);
+  return (vocab, seed, kind) => bilingualCard({ course, translation, mappings: data.mappings, notices: data.notices, writeArabic: data.settings.arabicInput !== 'select' }, vocab, seed, kind);
 }
 
 /** Where the learner is on the Path, read from the answers given so far. */
@@ -36,7 +36,7 @@ export function pathOf(data: StudyData, events: EventRow[], now: Date): PathStat
   return buildPath({ lessons: data.lessons, vocab: data.vocab, events, schedules: data.schedules, profile: data.profile, settings: data.settings, plan: data.plan, now });
 }
 
-export const STAGE_LABEL: Record<StageKind, string> = { s1: STAGE_INFO.s1.title, s2: STAGE_INFO.s2.title, s3: STAGE_INFO.s3.title, s4: STAGE_INFO.s4.title, s5: STAGE_INFO.s5.title, s6: STAGE_INFO.s6.title, repair: 'Another look', s6r: 'Re-check' };
+export const STAGE_LABEL: Record<StageKind, string> = { s1: STAGE_INFO.s1.title, s2: STAGE_INFO.s2.title, s3: STAGE_INFO.s3.title, s4: STAGE_INFO.s4.title, s5: STAGE_INFO.s5.title, s6: STAGE_INFO.s6.title, repair: 'Another look', s6r: 'Re-check', placement: 'Placement check' };
 
 export function findStep(data: StudyData, path: PathState, unitId: string): { step: StepState; lesson: LessonRow } | null {
   for (const lesson of data.lessons) {
@@ -48,17 +48,25 @@ export function findStep(data: StudyData, path: PathState, unitId: string): { st
 
 /** What the check of a step asks for next: the check itself, another look at what was missed, or the re-check. */
 export function checkAction(step: StepState): StageKind {
+  if (step.kind === 'earlier') return step.check.needsRepair ? 'repair' : 'placement';
   if (step.check.runs === 0) return 's6';
   return step.check.needsRepair ? 'repair' : 's6r';
+}
+
+/** What the words introduced before steps still need: their placement check, another look at what it missed, or nothing. */
+export function placementAction(step: StepState): StageKind | null {
+  return step.kind === 'earlier' && step.placement !== 'confirmed' ? checkAction(step) : null;
 }
 
 /** The cards of one stage of one step. */
 export function stageOf(data: StudyData, path: PathState, events: EventRow[], unitId: string, stage: StageKind, now: Date, seed: string): StageSession | null {
   const found = findStep(data, path, unitId);
-  if (!found || found.step.kind !== 'step') return null;
+  if (!found) return null;
+  // Words introduced before steps have no stages to work through: only their placement check and another look at what it missed.
+  if (found.step.kind !== 'step' && stage !== 'placement' && stage !== 'repair') return null;
   const steps = data.lessons.flatMap((l) => path.lessons.get(l.id)?.steps ?? []).filter((s) => s.kind === 'step');
   const at = steps.findIndex((s) => s.unitId === unitId);
-  const recentWords = steps.slice(Math.max(0, at - PATH.recentSteps), at).flatMap((s) => s.words);
+  const recentWords = at < 0 ? [] : steps.slice(Math.max(0, at - PATH.recentSteps), at).flatMap((s) => s.words);
   const known = new Set<string>([...data.recallByVocab.keys(), ...events.filter((e) => e.taskType === 'teach').map((e) => e.vocabId)]);
   return buildStage({ course: courseOf(data), step: found.step, stage, schedules: data.schedules, unitEvents: events.filter((e) => e.unitId === unitId), recentWords, known, carried: path.carried, settings: data.settings, now, tz: data.profile.timezone, seed, bilingual: bilingualOf(data) });
 }
@@ -202,8 +210,8 @@ export async function syncMilestones(data: StudyData, now: Date, path?: PathStat
     introduced: data.recallByVocab.size,
     retentionCards: data.schedules.filter((s) => s.stats.milestoneAt).length,
     coveredLessons: data.lessons.filter((l) => access.get(l.id)?.covered).map((l) => ({ id: l.id, title: l.title })),
-    // Only lessons worked in steps: a lesson made up of words introduced earlier was never checked.
-    readyLessons: path ? data.lessons.filter((l) => path.lessons.get(l.id)?.ready && path.lessons.get(l.id)?.steps.some((x) => x.kind === 'step')).map((l) => ({ id: l.id, title: l.title })) : [],
+    // Only lessons that were checked: worked in steps, or made up of words introduced earlier that the placement check has since confirmed.
+    readyLessons: path ? data.lessons.filter((l) => path.lessons.get(l.id)?.ready && path.lessons.get(l.id)?.steps.some((x) => x.kind === 'step' || x.placement === 'confirmed')).map((l) => ({ id: l.id, title: l.title })) : [],
     firstDelayedSuccess: data.schedules.some((s) => s.stats.delayedCorrect >= 1),
   });
 }

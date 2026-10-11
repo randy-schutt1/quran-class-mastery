@@ -1,4 +1,4 @@
-import { buildTranslationIndex, isMappingsFile, isTranslationFile, type MappingReview, type TranslationIndex } from '@/domain/alignment';
+import { buildTranslationIndex, isCandidatesFile, isMappingsFile, isTranslationFile, type CandidatesFile, type MappingReview, type TranslationIndex } from '@/domain/alignment';
 import { sha256Hex } from '@/lib/hash';
 import { getDb } from '@/storage/db';
 import { audit, logError } from './logs';
@@ -16,12 +16,17 @@ import { audit, logError } from './logs';
 const MANIFEST_URL = '/course/manifest.json';
 const TEXT_URL = '/course/translation-en.json';
 const LINKS_URL = '/course/translation-links.json';
+const CANDIDATES_URL = '/course/translation-candidates.json';
 const PREFIX = 'mapping:';
 
 interface Loaded {
   index: TranslationIndex;
   /** Mappings confirmed earlier and built into this copy of the app. */
   built: MappingReview[];
+  /** This copy carries the proposals made by scripts/align-translation.mjs. */
+  hasCandidates: boolean;
+  /** The course this copy was built with, by the checksum of its pack. */
+  courseSha256: string | null;
 }
 type State = { status: 'idle' | 'loading' | 'ready' | 'absent'; loaded: Loaded | null };
 let state: State = { status: 'idle', loaded: null };
@@ -36,7 +41,7 @@ const skipped = () => typeof window !== 'undefined' && !!(window as unknown as {
 async function load(): Promise<Loaded | null> {
   if (skipped()) return null;
   const manifest = await fetch(MANIFEST_URL).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const described = (manifest as { translation?: { sha256: string; links?: boolean } } | null)?.translation;
+  const described = (manifest as { sha256?: string; translation?: { sha256: string; links?: boolean; candidates?: boolean } } | null)?.translation;
   if (!described) return null;
   const res = await fetch(TEXT_URL);
   if (!res.ok) return null;
@@ -51,7 +56,25 @@ async function load(): Promise<Loaded | null> {
     const links: unknown = await fetch(LINKS_URL).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     if (isMappingsFile(links) && links.translation.sha256 === sha) built = links.mappings;
   }
-  return { index: buildTranslationIndex(file, sha), built };
+  return { index: buildTranslationIndex(file, sha), built, hasCandidates: !!described.candidates, courseSha256: (manifest as { sha256?: string }).sha256 ?? null };
+}
+
+let proposals: Promise<CandidatesFile | null> | null = null;
+
+/**
+ * The proposals for the review screen as the alignment script wrote them, when
+ * this copy carries them and they were made from exactly the translation and
+ * the course in hand. Null otherwise, and the screen works them out itself
+ * with the same code. Fetched once, and only when the review screen asks.
+ */
+export function loadCandidates(): Promise<CandidatesFile | null> {
+  const loaded = state.loaded;
+  if (!loaded || !loaded.hasCandidates) return Promise.resolve(null);
+  proposals ??= fetch(CANDIDATES_URL)
+    .then((r) => (r.ok ? r.json() : null))
+    .then((file: unknown) => (isCandidatesFile(file) && file.sources.translation.sha256 === loaded.index.sha256 && file.sources.course.sha256 === loaded.courseSha256 ? file : null))
+    .catch(() => null);
+  return proposals;
 }
 
 export function ensureTranslation(): void {

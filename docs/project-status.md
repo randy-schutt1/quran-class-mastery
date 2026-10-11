@@ -19,13 +19,12 @@ Last updated: 2026-10-10 (America/New_York).
 
 ## Completed
 
-All P0 (FR01–FR14) and P1 (FR15–FR21) requirements, traced in [requirements-trace.md](requirements-trace.md). Typecheck, lint, 100 unit tests, production build, 53 browser tests, clean-clone build, private-content scans (0.1.0 to 0.6.1). For 0.7.0: FR22 to FR29, 194 unit tests and 67 browser tests in three configurations; numbers in `log.md`.
+All P0 (FR01–FR14) and P1 (FR15–FR21) requirements, traced in [requirements-trace.md](requirements-trace.md). Typecheck, lint, 100 unit tests, production build, 53 browser tests, clean-clone build, private-content scans (0.1.0 to 0.6.1). For 0.7.0: FR22 to FR29, 222 unit tests and 77 browser tests in three configurations; numbers in `log.md`.
 
 ## Open
 
 - **0.7.0 waits for the owner:** merge and publish; the ten choices the plan left open, taken as recommended (approval queue item 9); permission for the verse translation (item 10); confirming translation links (item 11).
 - 0.7.0 has not run on a phone, on the hosted site, across real days, or against the owner's own history (known issues V7, V8).
-- The Arabic comparison used for written answers (`src/lib/arabic-match.ts`) and the one in `scripts/link-ayahs.mjs` are still two pieces of code; the plan asked for one.
 
 - The Qur'an-wide links and their 32 rules are unreviewed (see [ayah-links.md](ayah-links.md)).
 - Physical iPhone test (needs the device; the https address now exists).

@@ -175,11 +175,13 @@ export type Format =
   | 'context-typed'
   | 'cloze-en'
   | 'cloze-en-ar'
-  | 'contrast';
+  | 'contrast'
+  | 'notice'
+  | 'cloze-en-ar-typed';
 /** The six stages of a Path step. */
 export type StageId = 's1' | 's2' | 's3' | 's4' | 's5' | 's6';
 /** Where an answer was given: a stage, or one of the other kinds of practice the Path starts. */
-export type StageTag = StageId | 's6r' | 'repair' | 'warmup' | 'review' | 'lesson-check' | 'part-check' | 'weekly';
+export type StageTag = StageId | 's6r' | 'repair' | 'warmup' | 'review' | 'lesson-check' | 'part-check' | 'weekly' | 'placement';
 export type Rating = 'again' | 'hard' | 'good' | 'easy';
 export type Outcome = 'correct' | 'incorrect' | 'revealed' | 'viewed';
 
@@ -327,7 +329,8 @@ export interface SessionItem {
   /** In a "choose all" question: whether the choices show meanings or Arabic. */
   ask?: 'meaning' | 'arabic';
   /** The easier form a missed card comes back in first. */
-  stepDown?: { format: Format; choices: string[] };
+  /** The easier form a missed card first returns in. `bare` drops the ayah: the word is then asked on its own. */
+  stepDown?: { format: Format; choices: string[]; bare?: boolean };
   /** Set when the card is answered: it was wrong, hinted or shown. Decides whether it returns. */
   missed?: boolean;
   /** Why this card was added after the session was built. */
@@ -336,6 +339,8 @@ export interface SessionItem {
   practiceOnly?: boolean;
   mappingId?: string;
   runSize?: number;
+  /** A gap-fill in an ayah the learner has not just read names the missing word by its course meaning. */
+  cue?: 'meaning';
 }
 
 export interface SessionRow {
@@ -426,6 +431,8 @@ export interface SettingsRow {
   recallInput: 'typed' | 'self';
   /** A new step waits while this many words have not yet been recalled on a later day. */
   maxUnconfirmed: number;
+  /** The share of a check that must be right to pass it, as a percentage. For the step check and the lesson check. */
+  checkPassPct: number;
 }
 
 export interface DayRow {
@@ -520,6 +527,7 @@ export const DEFAULT_SETTINGS: SettingsRow = {
   arabicInput: 'select',
   recallInput: 'typed',
   maxUnconfirmed: 15,
+  checkPassPct: 80,
 };
 
 export const DAILY_MINUTE_CHOICES = [5, 10, 15, 20, 30] as const;

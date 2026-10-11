@@ -5,7 +5,7 @@ import { ayahByExampleId, exampleFromAyah, type QuranIndex } from '@/domain/qura
 import type { AnnotationRow, DayRow, EventRow, ExampleRow, LessonRow, PackRow, PlanRow, ProfileRow, ScheduleRow, SessionRow, SettingsRow, VocabRow } from '@/domain/types';
 import { useLive } from '@/lib/use-live';
 import { studyDateOf } from '@/lib/time';
-import { usableMapping, type MappingReview, type TranslationIndex } from '@/domain/alignment';
+import { glossMatchOf, usableMapping, type MappingReview, type TranslationIndex } from '@/domain/alignment';
 import { ensureQuran, quranNow, subscribeQuran } from '@/services/quran';
 import { ensureTranslation, mappingReviews, subscribeTranslation, translationNow } from '@/services/translation';
 import { getDb } from '@/storage/db';
@@ -35,6 +35,8 @@ export interface StudyData {
   translation: TranslationIndex | null;
   /** Links from a word of an ayah to its words in the translation that a person has confirmed, and that still fit the text. By entry. */
   mappings: Map<string, MappingReview[]>;
+  /** Confirmed links where the translators worded the word differently from the course. Shown as a note; never asked, never scored. By entry. */
+  notices: Map<string, MappingReview[]>;
 }
 
 /** The translation and the confirmed links built into this copy, loaded once per visit. */
@@ -99,11 +101,19 @@ export function useStudyData(): { data: StudyData | null; loading: boolean; erro
     const quran = loadedQuran && d.packs[0]?.id === loadedQuran.courseId ? loadedQuran : null;
     // A decision made on this device replaces the built-in one for the same link.
     const mappings = new Map<string, MappingReview[]>();
+    const notices = new Map<string, MappingReview[]>();
     if (quran && translation) {
       const all = new Map<string, MappingReview>();
       for (const m of translation.built) all.set(m.id, m);
       for (const m of reviews ?? []) all.set(m.id, m);
-      for (const m of all.values()) if (usableMapping(m, quran, translation.index)) mappings.set(m.vocabId, [...(mappings.get(m.vocabId) ?? []), m]);
+      const meaningsOf = new Map(vocab.map((v) => [v.id, v.meanings]));
+      for (const m of all.values()) {
+        const meanings = meaningsOf.get(m.vocabId);
+        if (!meanings || !usableMapping(m, quran, translation.index)) continue;
+        // A link where the translation says something other than the course's meaning never reaches a scored exercise.
+        const into = glossMatchOf(m, meanings, translation.index) === 'divergent' ? notices : mappings;
+        into.set(m.vocabId, [...(into.get(m.vocabId) ?? []), m]);
+      }
     }
     return {
       profile: d.profile,
@@ -126,6 +136,7 @@ export function useStudyData(): { data: StudyData | null; loading: boolean; erro
       scheduleByCard: new Map(d.schedules.map((s) => [s.cardId, s])),
       translation: quran && translation ? translation.index : null,
       mappings,
+      notices,
     };
   }, [live.data, loadedQuran, translation, reviews]);
   return { data, loading: live.loading, error: live.error };

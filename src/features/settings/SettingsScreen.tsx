@@ -134,6 +134,15 @@ export function SettingsScreen() {
                 </select>
               )}
             </Field>
+            <Field label="Pass mark for checks" hint="The share of a step check or a lesson check that must be right. A step check also needs every word of the step typed correctly, whatever this is set to.">
+              {({ id, describedBy }) => (
+                <select id={id} aria-describedby={describedBy} className={inputClass} value={st.checkPassPct} onChange={(e) => set({ checkPassPct: Number(e.target.value) })}>
+                  {[70, 80, 90].map((n) => (
+                    <option key={n} value={n}>{n}%</option>
+                  ))}
+                </select>
+              )}
+            </Field>
           </div>
           <div className="mt-2 grid gap-4 sm:grid-cols-2">
             <Segmented legend="Reading comfort" value={data.profile.readingComfort} onChange={(readingComfort) => setProfile({ readingComfort })} columns={1} options={[{ value: 'new', label: 'New to the script', hint: 'Adds a multiple-choice step before first recall.' }, { value: 'slow', label: 'Read slowly' }, { value: 'comfortable', label: 'Read comfortably' }]} />

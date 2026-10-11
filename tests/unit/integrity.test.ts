@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { parsePack } from '@/domain/content';
 import { acceptedAnswers } from '@/domain/grading';
 import { PATH } from '@/domain/path-config';
+import { cardMaker, phraseWords } from '@/domain/cards';
 import { buildDailyPlan, buildQuiz, pickDistractors, sameSpelling, spellingKey, type CourseData } from '@/domain/planner';
 import { applyAttempt, rebuildSchedules } from '@/domain/scheduler';
 import { baseLetters } from '@/lib/arabic';
+import { letterDistance, sameLetters } from '@/lib/arabic-match';
 import type { EventRow, ScheduleRow, SessionItem, SessionRow } from '@/domain/types';
 import { xpForEvents, XP } from '@/domain/xp';
 import { inspectBackup } from '@/services/backup';
@@ -234,8 +236,8 @@ describe('one right answer, one card per spelling', () => {
       const own = acceptedAnswers(target.meanings);
       const sharesMeaning = new Set(course.vocab.filter((v) => [...acceptedAnswers(v.meanings)].some((a) => own.has(a))).map((v) => baseLetters(v.arabic)));
       for (const mode of ['meaning', 'arabic'] as const) {
-        for (const count of [3, 5]) {
-          const options = pickDistractors(course, target, `seed:${target.id}`, mode, count).map((id) => byId.get(id)!);
+        for (const [count, harder] of [[3, false], [5, false], [3, true], [5, true]] as const) {
+          const options = pickDistractors(course, target, `seed:${target.id}`, mode, count, harder).map((id) => byId.get(id)!);
           expect(options.length).toBe(count);
           for (const o of options) {
             // Not a meaning the course lists for this spelling, and not written with its letters.
@@ -250,7 +252,76 @@ describe('one right answer, one card per spelling', () => {
         }
       }
     }
-    expect(checked).toBeGreaterThan(7000);
+    expect(checked).toBeGreaterThan(14000);
+  });
+
+  it('an entry of several words is built from word tiles in the word bank: its own words in order, and a couple that do not belong', () => {
+    const cp = (...points: number[]) => String.fromCodePoint(...points);
+    const A = cp(0x628, 0x64e, 0x62a);
+    const B = cp(0x62c, 0x64e, 0x62d);
+    expect(phraseWords(`${A} ${B}`)).toEqual([A, B]);
+    expect(phraseWords(A)).toBeNull();
+    // A second form in brackets is one tile, brackets and all.
+    expect(phraseWords(`${A} (${B})`)).toEqual([A, `(${B})`]);
+    expect(phraseWords(`${A} (${B} ${A})`)).toEqual([A, `(${B} ${A})`]);
+    // Alternatives, gaps, arrows and a bracket left open are chosen whole instead.
+    for (const odd of [`${A} / ${B}`, `${A} ... ${B}`, `${A} (${B}`, `${A} \u2190 ${B}`]) expect(phraseWords(odd)).toBeNull();
+
+    const course = real();
+    const make = cardMaker({ course, seed: 'tiles', known: () => false, recallInput: 'typed' });
+    const phrases = course.vocab.filter((v) => v.status !== 'needs-review' && v.status !== 'rejected' && phraseWords(v.arabic));
+    expect(phrases.length).toBeGreaterThan(20);
+    let built = 0;
+    let withBracket = 0;
+    for (const v of phrases) {
+      const card = make.chooseArabic(v, 'bank-arabic', 5, 'step');
+      if (card.format !== 'bank-arabic') continue;
+      built += 1;
+      const own = phraseWords(v.arabic)!;
+      const tiles = [...card.options!];
+      // Every word of the entry is among the tiles, as many times as the entry has it.
+      for (const w of own) {
+        const at = tiles.indexOf(w);
+        expect(at).toBeGreaterThanOrEqual(0);
+        tiles.splice(at, 1);
+      }
+      // What is left does not belong, and is never a part of the entry written another way.
+      expect(tiles.length).toBeGreaterThanOrEqual(1);
+      expect(tiles.length).toBeLessThanOrEqual(2);
+      for (const d of tiles) for (const w of own) expect(sameLetters(d, w)).toBe(false);
+      // An entry with a bracketed form is offered another bracketed form to tell it from, where the course has one.
+      if (own.some((w) => w.startsWith('('))) withBracket += tiles.some((w) => w.startsWith('(')) ? 1 : 0;
+      expect(card.choices).toContain(v.id);
+      // The first choice of the Arabic, which comes before the bank, is still the whole entry among others.
+      expect(make.chooseArabic(v, 'mc-arabic', 3, 'step').options).toBeUndefined();
+    }
+    expect(built).toBeGreaterThan(20);
+    expect(withBracket).toBeGreaterThan(10);
+  });
+
+  it('choices get harder after a first success: words written nearly like the target come before words of its lesson', () => {
+    const course = real();
+    const byId = new Map(course.vocab.map((v) => [v.id, v]));
+    const usable = course.vocab.filter((v) => v.status !== 'needs-review' && v.status !== 'rejected');
+    let led = 0;
+    let withNear = 0;
+    for (const target of usable) {
+      const easy = pickDistractors(course, target, `seed:${target.id}`, 'arabic', 5, false).map((id) => byId.get(id)!);
+      const hard = pickDistractors(course, target, `seed:${target.id}`, 'arabic', 5, true).map((id) => byId.get(id)!);
+      const near = (o: { arabic: string }) => {
+        const d = letterDistance(target.arabic, o.arabic);
+        return d > 0 && d <= (baseLetters(target.arabic).length <= 3 ? 1 : 2);
+      };
+      if (!hard.some(near)) continue;
+      withNear += 1;
+      // Every near look-alike on the harder card stands before every choice that is not one.
+      const firstFar = hard.findIndex((o) => !near(o));
+      expect(firstFar < 0 || !hard.slice(firstFar).some(near)).toBe(true);
+      if (hard.filter(near).length > easy.filter(near).length) led += 1;
+    }
+    // Most entries have at least one such look-alike somewhere in the course, and the harder card uses more of them.
+    expect(withNear).toBeGreaterThan(200);
+    expect(led).toBeGreaterThan(withNear / 2);
   });
 
   it('entries spelled the same are asked as one card in a session', async () => {

@@ -34,7 +34,17 @@ export const FORMATS: Record<Format, FormatInfo> = {
   'cloze-en': { taskType: 'recognition', skill: 'context', scoring: false, label: 'Complete the translation' },
   'cloze-en-ar': { taskType: 'recognition', skill: 'produce', scoring: false, label: 'Arabic for the English' },
   contrast: { taskType: 'recognition', skill: 'recall', scoring: false, label: 'Tell them apart' },
+  // The same gap, with the Arabic written or built from letters instead of chosen: production, so it can move a schedule.
+  'cloze-en-ar-typed': { taskType: 'production', skill: 'produce', scoring: true, label: 'Write the Arabic for the English' },
+  // Shown, with nothing asked: where the published translation words an ayah's word differently from the course.
+  // Kept as a "shown" card, so it is never counted as an answer, right or wrong, by any copy of the app.
+  notice: { taskType: 'teach', skill: 'context', scoring: false, label: 'Notice the wording' },
 };
+
+/** A card that shows a word as new. A notice is shown too, but introduces nothing. */
+export function isIntroduction(x: { format?: Format; taskType: TaskType }): boolean {
+  return x.taskType === 'teach' && x.format !== 'notice';
+}
 
 const LEGACY: Record<TaskType, Format> = {
   teach: 'teach',

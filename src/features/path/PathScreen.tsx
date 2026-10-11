@@ -3,7 +3,6 @@
 import { BookOpen, Check, Lock } from 'lucide-react';
 import Link from 'next/link';
 import { Bar, Button, EmptyState, LinkButton, Loading, PageTitle, Panel } from '@/components/ui';
-import { PATH } from '@/domain/path-config';
 import { lessonProgress } from '@/domain/reports';
 import type { OutlineSlot } from '@/domain/types';
 import { useNow } from '@/lib/use-live';
@@ -82,6 +81,7 @@ export function PathScreen() {
               {a.reason === 'class' ? <span className="rounded-full border border-gold px-2 py-0.5 text-xs font-semibold">Opened for class</span> : null}
               {p.due > 0 ? <span className="rounded-full border border-emerald px-2 py-0.5 text-xs font-semibold text-emerald-strong">{p.due} due</span> : null}
               {a.check.passed ? <span className="rounded-full border border-gold bg-gold-wash px-2 py-0.5 text-xs font-semibold">Holding</span> : a.check.available ? <span className="rounded-full border border-gold px-2 py-0.5 text-xs font-semibold">Lesson check ready</span> : null}
+              {a.steps.some((x) => x.kind === 'earlier' && x.placement !== 'confirmed') ? <span className="rounded-full border border-line px-2 py-0.5 text-xs font-semibold text-ink-soft">Placement check offered</span> : null}
             </span>
             <span className="block text-sm text-ink-soft">
               {state === 'locked'
@@ -131,7 +131,7 @@ export function PathScreen() {
           const lastCheck = (sessions ?? []).filter((x) => x.kind === 'exam' && x.status === 'completed' && x.scope?.partId === part.id).sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''))[0];
           const checkEvents = lastCheck ? (events ?? []).filter((e) => e.sessionId === lastCheck.id) : [];
           const checkRight = checkEvents.filter((e) => e.outcome === 'correct').length;
-          const checkPassed = checkEvents.length > 0 && checkRight / checkEvents.length >= PATH.passShare;
+          const checkPassed = checkEvents.length > 0 && checkRight / checkEvents.length >= data.settings.checkPassPct / 100;
           return (
             <Panel key={part.id} aria-labelledby={`part-${part.id}`}>
               <h2 id={`part-${part.id}`} className="text-xl font-bold">
@@ -160,7 +160,7 @@ export function PathScreen() {
                 <h3 className="font-semibold">{part.title} checkpoint</h3>
                 <p className="text-sm text-ink-soft">
                   A mixed exam on words you have started in this part: some from every lesson, the weak ones and the ones not yet recalled on a later day first. No hints, and results only at the end.
-                  {lastCheck ? ` Last taken ${formatDateShort(studyDateOf(lastCheck.endedAt ?? lastCheck.updatedAt, tz))}: ${checkRight} of ${checkEvents.length} correct${checkPassed ? ', passed' : `, below the ${Math.round(PATH.passShare * 100)}% mark`}.` : ' Not taken yet.'}
+                  {lastCheck ? ` Last taken ${formatDateShort(studyDateOf(lastCheck.endedAt ?? lastCheck.updatedAt, tz))}: ${checkRight} of ${checkEvents.length} correct${checkPassed ? ', passed' : `, below the ${data.settings.checkPassPct}% mark`}.` : ' Not taken yet.'}
                 </p>
                 {introduced >= CHECKPOINT_MIN_WORDS ? (
                   <Button className="mt-2" busy={s.busy} onClick={() => s.start((replace) => startPartCheck(data, part.id, lessonIds, `${part.title} checkpoint`, replace))}>

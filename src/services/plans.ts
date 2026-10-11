@@ -77,6 +77,7 @@ export async function saveSettings(patch: Partial<SettingsRow>): Promise<Setting
     next.masteryMinDays = Math.min(10, Math.max(2, Math.round(next.masteryMinDays)));
     next.masteryMinGapDays = Math.min(60, Math.max(1, Math.round(next.masteryMinGapDays)));
     next.maxUnconfirmed = Math.min(100, Math.max(5, Math.round(next.maxUnconfirmed)));
+    next.checkPassPct = Math.min(100, Math.max(50, Math.round(next.checkPassPct)));
     await db.settings.put(next);
     return next;
   });

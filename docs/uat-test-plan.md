@@ -48,7 +48,7 @@ Download a backup first.
 
 **Day one**
 
-1. Open the Path. Every lesson you had reached is still open, and its words are listed as "Introduced earlier".
+1. Open the Path. Every lesson you had reached is still open, and its words are listed as "Introduced earlier", marked "Not checked yet". Open one such lesson and take its placement check: the words you recall are confirmed in one go, and only a word you miss is shown again.
 2. Continue. Meet the words of the next step; get one choice wrong on purpose and see it come back a few cards later.
 3. Recall: type the meanings. Miss one on purpose; it returns as a choice, then typed again.
 4. Arabic from meaning: where two words share a meaning, the card asks you to tap both.
@@ -58,7 +58,7 @@ Download a backup first.
 
 6. Start today's session. It opens with one recall of each word of the step. Progress → "First recall on a later day" now has numbers.
 7. In the Qur'an: tap the word in the ayah; then choose the word missing from the same ayah. The ayah is shown whole afterwards, with its reference and the Tanzil credit.
-8. Mixed practice, then the step check. Miss one word. The summary offers another look, then a re-check, then says the step is ready and opens the next.
+8. Mixed practice, then the step check. Miss one word. The summary offers another look, then a re-check, then says the step is ready and opens the next. (If you also miss two of the questions that ask for the Arabic, the check falls under 80% and the re-check asks those from the meaning as well.)
 9. On the phone, with sync on: the Path shows the same step and stage as the Mac.
 
 **Things that should never happen.** Tell me if one does: a choice marked wrong that your course also lists for that word; the same Arabic asked twice in one stage as separate cards; a lesson you had open now locked; a word's review pushed days away after a session in which you only met it.

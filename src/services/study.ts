@@ -401,6 +401,14 @@ async function planReturn(db: AppDb, session: SessionRow, items: SessionItem[], 
 
   if (kind === 'step-down' && rootItem.stepDown) {
     const down: SessionItem = { ...stripped(rootItem), ...itemShape(rootItem.vocabId, rootItem.stepDown.format), choices: rootItem.stepDown.choices, stepDown: undefined, key: `${root}r${extras + 1}`, state: 'pending', reason: 'relearn', requeueOf: root, returnKind: 'step-down' };
+    if (rootItem.stepDown.bare) {
+      // Asked in an ayah and missed: the easier form is the word on its own.
+      delete down.exampleId;
+      delete down.segmentIndex;
+      delete down.mappingId;
+      delete down.cue;
+      if (down.choices && down.choices.length === 0) delete down.choices;
+    }
     if (planned >= 0) {
       // The easier card first, then the planned one its distance after that.
       const later = takePlanned('retry');

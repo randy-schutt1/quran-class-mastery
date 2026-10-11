@@ -1,6 +1,7 @@
 import Dexie from 'dexie';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { diffPack, isExampleEligible, parsePack, summarizePack } from '@/domain/content';
+import { buildPath } from '@/domain/path';
 import { buildProgressReport, delayedRecall, recognitionAccuracy } from '@/domain/reports';
 import type { EventRow, SessionItem, SessionRow } from '@/domain/types';
 import { foldForSearch } from '@/lib/arabic';
@@ -70,6 +71,25 @@ describe('backup and restore', () => {
     expect(inspection.counts?.events).toBe(before.events.length);
     await restoreBackup(inspection, 'replace', at('2026-10-12', '13:10:00'));
     expect(await dump()).toEqual(before);
+  });
+
+  it('an older backup, from before lessons were worked in steps, restores with nothing locked and a placement check on offer', async () => {
+    // Four words answered the old way: none of these answers names a step.
+    await study(['2026-10-01', '2026-10-03']);
+    expect((await db.events.toArray()).every((e) => !e.unitId)).toBe(true);
+    const { text } = await exportBackup({ content: false, library: false }, at('2026-10-03', '13:00:00'));
+    await resetData({ progress: true, content: false, library: false }, at('2026-10-03', '13:05:00'));
+    await restoreBackup(await inspectBackup(text), 'replace', at('2026-10-03', '13:10:00'));
+
+    const [lessons, vocab, events, schedules, profile, settings, plans] = await Promise.all([db.lessons.orderBy('order').toArray(), db.vocab.orderBy('courseOrder').toArray(), db.events.toArray(), db.schedules.toArray(), db.profile.get('local'), db.settings.get('local'), db.plans.toArray()]);
+    const path = buildPath({ lessons, vocab, events, schedules, profile: profile!, settings: settings!, plan: plans.sort((a, b) => b.version - a.version)[0], now: at('2026-10-10') });
+    const first = path.lessons.get(lessons[0].id)!;
+    // The restored words are one group, introduced earlier: not taught again, locking nothing, readiness unknown.
+    expect(first.steps.map((x) => [x.kind, x.words.length, x.ready, x.placement])).toEqual([['earlier', 4, true, 'unknown'], ['step', 2, false, null]]);
+    expect(first.unlocked).toBe(true);
+    expect(path.placementsWaiting).toEqual([lessons[0].id]);
+    // Going on means the two words of the lesson not yet introduced, as a step.
+    expect(path.current?.step.words).toEqual(vocab.slice(4, 6).map((v) => v.id));
   });
 
   it('can carry the course and library files inside the backup', async () => {

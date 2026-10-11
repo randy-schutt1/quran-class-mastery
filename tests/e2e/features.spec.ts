@@ -1,8 +1,9 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from './fixtures';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { syntheticToken } from '../shared/synthetic-pack';
-import { collectErrors, count, finishSession, flashLesson, flipCard, importPack, meetAndRecall, nextStage, openFlashcards, packFile, rows, setUp, shot } from './helpers';
+import { collectErrors, count, currentCard, finishSession, flashLesson, flipCard, importPack, meetAndRecall, nextStage, openFlashcards, packFile, rows, setUp, shot, smallTargets } from './helpers';
 
 const stripMarks = (s: string) => s.replace(/[ً-ْ]/g, '');
 
@@ -684,4 +685,69 @@ test('words in ayahs grow with what has been learned', async ({ page }, info) =>
   const started = new Set((await rows<{ vocabId: string }>(page, 'schedules')).map((s) => s.vocabId));
   const session = (await rows<{ status: string; items: { vocabId: string; taskType: string }[] }>(page, 'sessions')).find((x) => x.status === 'active')!;
   expect(session.items.every((i) => i.taskType === 'context' && started.has(i.vocabId))).toBe(true);
+});
+
+test('words introduced before steps: one placement check confirms what is still held, only what it misses is shown again, and nothing is locked', async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const errors = collectErrors(page);
+  await setUp(page);
+  await page.setViewportSize({ width: 390, height: 800 });
+  // Lesson 1, all six words, introduced the old way: on a schedule, with no step behind them.
+  await flashLesson(page, 'Part 1: Synthetic lesson 1');
+  type Saved = { vocabId: string; taskType: string; stage?: string | null; unitId?: string | null; outcome: string; format?: string };
+  expect((await rows<Saved>(page, 'events')).every((e) => !e.unitId)).toBe(true);
+
+  // Nothing waits on it: lesson 2 is open, and the placement check is only mentioned.
+  await page.goto('/path/');
+  await expect(page.getByText('Placement check offered')).toHaveCount(1);
+  await expect(page.getByText(/Opens when .Synthetic lesson 1. is ready/)).toHaveCount(0);
+  await page.goto('/');
+  await expect(page.getByRole('region', { name: 'Checks waiting' }).getByRole('link', { name: /Placement check: .*lesson 1/ })).toBeVisible();
+
+  await page.goto('/lesson/?id=syn-l01');
+  const steps = page.getByRole('region', { name: 'Steps' });
+  await expect(steps.getByText('Introduced earlier')).toBeVisible();
+  await expect(steps.getByText('Not checked yet')).toBeVisible();
+  await expect(steps).toContainText('Whether each is still held is not known until a placement check has asked it once.');
+  // The panel fits a phone, keeps its controls finger-sized and passes the automated accessibility checks.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  expect(await smallTargets(page)).toEqual([]);
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations.map((v) => v.id)).toEqual([]);
+  await shot(page, info.project.name, '25-placement-offered');
+
+  const begin = async (button: ReturnType<typeof page.getByRole>) => {
+    await button.click();
+    await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
+  };
+  // The check: every word once, typed, nothing shown until the end. The third is left blank.
+  await begin(steps.getByRole('button', { name: 'Take the placement check · 6 words' }));
+  expect(await finishSession(page, (n) => (n === 2 ? 'Missed it' : 'Good'))).toBe(6);
+  let saved = (await rows<Saved>(page, 'events')).filter((e) => e.stage === 'placement');
+  expect(saved.map((e) => [e.unitId, e.format])).toEqual(Array(6).fill(['syn-l01#earlier', 'typed-meaning']));
+  const missed = saved.filter((e) => e.outcome !== 'correct').map((e) => e.vocabId);
+  expect(missed.length).toBe(1);
+
+  const next = page.getByRole('region', { name: 'Placement check' });
+  await expect(next).toContainText('The placement check confirmed 5 of 6.');
+  await expect(next).toContainText('Only that one is shown again.');
+  await shot(page, info.project.name, '26-placement-result');
+
+  // Another look at the one word, then a re-check of it alone.
+  await begin(next.getByRole('button', { name: 'Take another look at 1 word' }));
+  await finishSession(page);
+  await begin(page.getByRole('region', { name: 'Placement check' }).getByRole('button', { name: 'Re-check 1 word' }));
+  expect(await finishSession(page)).toBe(1);
+  await expect(page.getByRole('region', { name: 'Placement check' })).toContainText('confirmed all 6, after another look at what it first missed');
+
+  // Of the six words, only the missed one was ever shown again as a card to read.
+  const all = await rows<Saved>(page, 'events');
+  expect(all.filter((e) => e.taskType === 'teach').map((e) => e.vocabId)).toEqual(missed);
+  saved = all.filter((e) => e.stage === 'placement');
+  expect(saved.length).toBe(7);
+
+  await page.goto('/lesson/?id=syn-l01');
+  await expect(page.getByRole('region', { name: 'Steps' }).getByText('Confirmed', { exact: true })).toBeVisible();
+  await page.goto('/path/');
+  await expect(page.getByText('Placement check offered')).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
