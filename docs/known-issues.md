@@ -1,6 +1,6 @@
 # Known issues and verification boundaries
 
-Release 0.11.0 is published (2026-10-12). The section at the end came with it. Entries up to L35 date from 0.2.0 to 0.6.1; later sections say which release they came with. "Local-ready" and "phone-ready" are separate; only the first is claimed. Severity is the impact on the owner's study if left as is.
+Release 0.11.1 is published (2026-10-12). The last two sections came with 0.11.0 and 0.11.1. Entries up to L35 date from 0.2.0 to 0.6.1; later sections say which release they came with. "Local-ready" and "phone-ready" are separate; only the first is claimed. Severity is the impact on the owner's study if left as is.
 
 ## Not verified
 
@@ -138,3 +138,16 @@ Log new issues here with an id, impact, steps, workaround and status. Do not rep
 | V11 | Not seen on a physical iPhone: a card restored after iOS ends the page, the soft keyboard over a card's feedback, VoiceOver reading a restored card or a folded section, the largest text sizes. The browser tests use desktop WebKit with a phone's screen size. | Medium | `docs/learning-upgrades-run/device-verification-packet.md` | Needs the device |
 | V12 | Not seen against the real database: a request that is never answered, and the four lines of the profile panel. The tests use the stand-in, made silent on purpose. | Low | The same packet, section C | Needs the owner's yes |
 | V13 | No learner result exists for any of this. That the reports are now more careful says nothing about whether study has become more effective. | n/a | `docs/learning-upgrades-run/evaluation-protocol.md` | Needs weeks of real use |
+
+## Added with 0.11.1 (2026-10-12)
+
+| # | Limit | Severity | Workaround | State |
+|---|---|---|---|---|
+| L78 | In the stage "In the Qur'an", a word of the step that has no ayah to be asked in keeps one typed card (15 of 466 words in the built-in course, 10 of them spellings the course lists twice). The Path counts the stage done only when every word has an answer in it. | Low | Answer the one card | Open: needs the Path's rule for that stage changed, which the owner has not asked for |
+| L79 | A word that is due is no longer reviewed inside "In the Qur'an": earlier words come there as find-the-word cards, which move no schedule. | Low | It comes up in the day's reviews and in mixed practice | By design (owner, 2026-10-12) |
+| L80 | The later-day recall of a step's words and a word carried from an earlier stage are asked when mixed practice opens, not when "In the Qur'an" does. Doing the ayah stage first on a later day puts them one stage later. | Low | None needed | By design |
+| L81 | Why a card was chosen is no longer shown anywhere ("Why this card?" was removed). Stage and schedule are on the word's page. | Low | The word's page | By design (owner) |
+| L82 | A card no longer says that a word was matched to the course by rule and not checked by a person, nor names Tanzil or the translation. Both are said on Words in ayahs and in Settings. | Low | Words in ayahs, Settings | By design (owner) |
+| L83 | The verse shown beside an ayah may not use the course's meaning for the word: the translators word each verse as a whole. Nothing in it is marked unless the owner confirmed that link. | Low | Confirm or mark links in the owner tools | Inherent |
+| L84 | The ayah shown once a meaning is chosen may be one a later card of the same step asks about. | Low | None | Accepted: answers given with the word seen the same day are already kept out of recall after a gap |
+| V14 | Not seen on a physical phone: the new ayah block, the footnote marks in a verse inside it, and "Stuck?" and "Reveal" on one line. The browser tests cover them at phone size in Chromium and WebKit. | Low | n/a | Needs the owner's device |

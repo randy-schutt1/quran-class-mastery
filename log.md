@@ -797,3 +797,22 @@ Four messages from the owner, each with changes to the cards. All on the branch 
 - `scripts/check-updates.mjs` with a 0.5.0 build: nothing in the update path changed.
 
 Next, for the owner: look at the screenshots in the ignored `evidence/card-cleanup/`, and say whether to merge and publish.
+
+## 2026-10-12, about 08:25 to 09:00 America/New_York — 0.11.1 merged and published; live checks pass
+
+The owner, shown the checks and the choices made along the way: "Merge and publish".
+
+- The version was set to 0.11.1 on the branch (`b0dc5b7`). On that commit, in the scratch copy: `npm run check` passed (typecheck, lint, 397 unit tests, build `mv58dd73` of 142 files, scan clean), and the core and update browser tests passed in the three configurations, 24 of 24. The whole browser suite was not run again after the version change; it had passed on the commit before it (145 passed, 1 skipped, 0 failed). In the repository: `npm run scan -- --git` clean, `node scripts/link-ayahs.mjs --check` matches.
+- [Pull request 12](https://github.com/randy-schutt1/quran-class-mastery/pull/12): the host's preview build of `b0dc5b7` passed. Squash-merged as `ced6ed7`; `main` and the branch hold the same tree.
+- Production answered as 0.11.0 before the merge and as 0.11.1 (build `mv58qme2`) about a minute after it.
+- `npm run scan:hosted`: clean. The translation and its proposals are not on the host.
+- `npm run e2e:hosted`, three configurations: 75 tests, **67 passed, 8 skipped, 0 failed**, 14.4 minutes. The 8 are the same as for every release. The 6 more are the two new card tests in each configuration, against the live site with the owner's translation read by the files-only code: the word in an ayah with its verse once a meaning is chosen; the verse kept back on the card that asks the meaning; the verse there from the start on find-the-word and fill-the-gap.
+- No database change, no upload, no key made or changed.
+
+**Not done, not seen**
+
+- The copy on port 3036 is still 0.11.0 (build `mv530095`); `./out` was not touched. Updating it needs the owner's yes for this version.
+- A physical phone. The owner's own history with these cards.
+- Four choices made in building this stand as built and are the owner's to change: the verse waits for the answer on a card that asks the meaning; the ayah's place links to tanzil.net in place of the source line, and the translation's credit is off cards; 15 words with no ayah keep one typed card in the ayah stage; a confirmed link still gives "type the meaning of the highlighted word" there.
+
+Next, for the owner: on the phone, bring the app to the front (Settings should say 0.11.1), and work a step as far as "In the Qur'an".

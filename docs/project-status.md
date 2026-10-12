@@ -2,9 +2,9 @@
 
 Last updated: 2026-10-12 (America/New_York).
 
-**In hand, not merged:** the branch `card-cleanup` (local only, cut from `main` at `b368309`): the study cards cleaned up as the owner asked on 2026-10-12 (CHANGELOG "Unreleased", `log.md` of that day). Checks pass; it waits for the owner's yes to merge.
+**Phase:** 0.11.1 is on `main` and published at https://quran-class-mastery.vercel.app since 2026-10-12, on the owner's "Merge and publish" ([pull request 12](https://github.com/randy-schutt1/quran-class-mastery/pull/12)): the study cards cleaned up, a word shown in an ayah with its verse once its meaning is chosen, and the stage "In the Qur'an" made of ayah cards only (CHANGELOG 0.11.1). No database change, no upload. **Status:** the live site answers as 0.11.1; its files and the browser tests against it were checked (log.md, 2026-10-12). The copy on http://localhost:3036 is at 0.11.0; bringing it up needs the owner's yes for this version. Not seen: these cards on a physical phone or with the owner's own history.
 
-**Phase:** 0.11.0 is on `main` and published at https://quran-class-mastery.vercel.app since 2026-10-12, on the owner's "Merge and publish" ([pull request 11](https://github.com/randy-schutt1/quran-class-mastery/pull/11)). It carries the fixes from the audit of 2026-10-11: a card saves what it is about to show before it shows it; reports tell met from recalled, first tries from repeats, and checked answers from marked and corrected ones; database calls have a time limit. The record of that run, with every check, is [learning-upgrades-run/completion-report.md](learning-upgrades-run/completion-report.md). No database change, no upload. **Status:** the live site answers as 0.11.0; its files and the browser tests against it were checked (log.md, 2026-10-12). Not seen: a physical iPhone, the live database with a request that is never answered, any result from real days of study (known issues V11 to V13). The copy on http://localhost:3036 was brought up to 0.11.0 the same morning, on the owner's "Yes, update the copy on port 3036" (build `mv530095`).
+**Before it:** 0.11.0 is on `main` and published at https://quran-class-mastery.vercel.app since 2026-10-12, on the owner's "Merge and publish" ([pull request 11](https://github.com/randy-schutt1/quran-class-mastery/pull/11)). It carries the fixes from the audit of 2026-10-11: a card saves what it is about to show before it shows it; reports tell met from recalled, first tries from repeats, and checked answers from marked and corrected ones; database calls have a time limit. The record of that run, with every check, is [learning-upgrades-run/completion-report.md](learning-upgrades-run/completion-report.md). No database change, no upload. **Status:** the live site answers as 0.11.0; its files and the browser tests against it were checked (log.md, 2026-10-12). Not seen: a physical iPhone, the live database with a request that is never answered, any result from real days of study (known issues V11 to V13). The copy on http://localhost:3036 was brought up to 0.11.0 the same morning, on the owner's "Yes, update the copy on port 3036" (build `mv530095`).
 
 ## Milestones
 
@@ -23,6 +23,7 @@ Last updated: 2026-10-12 (America/New_York).
 | M10 The owner's profile, opened with a passphrase (0.9.0) | Published 2026-10-11 | CHANGELOG 0.9.0, `supabase/README.md`, checks in `log.md` |
 | M11 A lesson introduced earlier, worked in steps (0.10.0) | Published 2026-10-11 | CHANGELOG 0.10.0, checks in `log.md` |
 | M12 First-response protection and honest reports (0.11.0) | Published 2026-10-12 | [learning-upgrades-run/](learning-upgrades-run/completion-report.md), CHANGELOG 0.11.0, checks in `log.md` |
+| M13 The study cards cleaned up; the ayah stage asks about ayahs only (0.11.1) | Published 2026-10-12 | CHANGELOG 0.11.1, checks in `log.md` |
 
 ## Completed
 

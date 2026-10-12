@@ -1,5 +1,28 @@
 # Release notes
 
+## 0.11.1 — 2026-10-12 — cleaner cards; "In the Qur'an" asks about ayahs only
+
+Published on 2026-10-12, on your "Merge and publish". Everything in it is something you asked for that morning. Nothing was uploaded or changed in your database. The copy on port 3036 stays at 0.11.0 until you say to update it.
+
+**What changes for you**
+
+- **Choose the meaning:** once you have chosen, the card shows the word marked in an ayah, with that verse of your translation and the ayah's number. The same ayah each time for a word.
+- **Every ayah on a card:** the ayah, its translation, then "Qur'an 26:137". The long line about where the text is from is gone; the number is a link to the ayah on tanzil.net.
+- **"In the Qur'an"** is now ayah questions only: find the word, and the word left out of an ayah.
+- **"Stuck?" and "Reveal"** replace "I am stuck" and "I don't know, show me", on one line.
+- **Gone:** "Why this card?", the note under fill in the blank, and the second half of the "A word you have met" heading.
+
+**Good to know**
+
+- The translation shows only on a device that has it, which means one where your profile is open.
+- On a card that asks what a word means, the translation appears after you answer. Before, it would give the answer away.
+- 15 of your 466 words have no ayah to be asked in. Each keeps one typed card in "In the Qur'an", so that the stage can be finished.
+- The translators sometimes word a verse differently from your course's meaning for a word. Nothing in the English is marked unless you confirmed that link yourself.
+
+**Not seen, and why**
+
+These cards on a physical phone, and with your own history: no test holds your passphrase.
+
 ## 0.11.0 — 2026-10-12 — a card cannot be answered twice as a first try; reports say what your answers support
 
 Published on 2026-10-12, on your "Merge and publish". Built on 2026-10-11 from the audit you asked for. Nothing was uploaded or changed in your database. The copy on port 3036 was brought up to it the same morning, on your yes.
