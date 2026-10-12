@@ -13,6 +13,7 @@ import { compareWritten, decoyLetters, lettersOf, sameLetters, type Spelling } f
 import { hashString, shuffled } from '@/lib/random';
 import type { StudyData } from '../data';
 import { Answer, answerFor, Prompt, savedUi, useGuard, type TaskProps } from './tasks';
+import { VerseUnder } from './verse';
 
 // The exercises added with the Path stages. Each one says what it is asking
 // for, checks the answer itself, and afterwards shows the word and, for an
@@ -67,6 +68,7 @@ export function ChoiceTask({ item, vocab, data, busy, onAnswer, onInteract, chec
           <p className="text-center text-sm font-medium text-ink-soft">{label}</p>
           <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
             {picked === null ? <AyahGap example={example} segmentIndex={item.segmentIndex ?? 0} /> : <AyahText example={example} segmentIndex={item.segmentIndex ?? null} />}
+            <VerseUnder data={data} example={example} />
             <AyahSource example={example} />
           </div>
         </>
@@ -116,7 +118,6 @@ export function ChoiceTask({ item, vocab, data, busy, onAnswer, onInteract, chec
           ) : null}
           {!gap && format !== 'contrast' ? <AlsoListed data={data} vocab={vocab} /> : null}
           {gap ? <Attached data={data} item={item} /> : null}
-          {gap ? <p className="mt-2 text-center text-xs text-ink-soft">Shown is your course&rsquo;s meaning for this word. The app gives no translation of the ayah here.</p> : null}
           <Button className="mt-4 w-full" variant="primary" busy={busy} onClick={() => onAnswer({ outcome: right ? 'correct' : 'incorrect', hintCount: 0, revealed: false, response: picked })}>
             Continue
           </Button>
@@ -525,6 +526,7 @@ export function SpotTask({ item, vocab, data, busy, onAnswer, onInteract, checkp
             );
           })}
         </Arabic>
+        <VerseUnder data={data} example={example} />
         <AyahSource example={example} />
       </div>
       {picked !== null ? (

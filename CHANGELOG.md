@@ -2,14 +2,19 @@
 
 ## Unreleased — branch `card-cleanup`, 2026-10-12
 
-Not merged and not published. Asked for by the owner: "clean up the word cards".
+Not merged and not published. Asked for by the owner in three messages on 2026-10-12: "clean up the word cards".
 
 - The card that shows a word already met says "A word you have met. Read it again." It no longer goes on to say what will be asked next.
 - "Why this card?" is gone from under every study card, with the panel it opened (the reason the card was chosen, its stage, its schedule and the scheduler's estimate). The stage and the schedule are still on the word's own page; the reason a card was chosen is no longer shown anywhere.
 - **Choose the meaning: the word in an ayah.** Once a meaning has been chosen, right or wrong, the card shows the word marked where it stands in one ayah, and under it that verse of the translation when the device has the translation. This replaces the line "Recognising a word is a first step. Recall without choices comes next and is what the schedule counts." Nothing of the ayah is shown before the choice.
   - Which ayah (`ayahToRead` in `src/domain/cards.ts`): one where the owner has confirmed which words of the translation stand for the word, if there is one; otherwise the course's own example; otherwise the shortest ayah of the rest of the text where the word stands in its plain form. It is the same ayah each time for a word. A word whose spelling the course lists twice has none unless a link was confirmed.
-  - The verse is shown whole, unchanged and credited. Words in it are marked only where a link was confirmed; otherwise nothing in the English is marked, and the line under the ayah still says the word was matched by rule.
+  - The verse is shown whole and unchanged. Words in it are marked only where a link was confirmed; otherwise nothing in the English is marked.
   - On a device without the translation the ayah is shown alone.
+- **An ayah's box reads: the ayah, its verse of the translation, its place.** The last line is now only the place ("Qur’an 26:137"). The line "text: Tanzil Project, unchanged. The word was matched to your course by rule and not checked by a person" is gone from every card, and so is the credit line under a verse on a card.
+  - For an ayah from Tanzil's text the place is a link to that ayah on tanzil.net. Tanzil and the translation are still credited by name on Words in ayahs and in Settings, and the translation in the owner's review tools.
+  - When the verse is shown: at once on a card that does not ask what the word means (find the word, fill the gap in the Arabic); only after the answer on a card that does ask (the meaning in an ayah, typed or shown), because the verse would give the answer away. Where the owner has confirmed which words stand for the word, the verse is shown from the start with those words left out, as before.
+  - Nothing is shown during an exam.
+- **Fill in the blank:** the line "Shown is your course's meaning for this word. The app gives no translation of the ayah here." is gone.
 - No change to what is asked, saved or scheduled.
 
 ## 0.11.0 — 2026-10-12

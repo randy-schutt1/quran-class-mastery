@@ -52,10 +52,10 @@ export function BilingualTask({ item, vocab, data, busy, onAnswer, onInteract, c
             <p className="text-center text-sm font-medium text-ink-soft">Read the English. Write the Arabic word that stands where the marked words are. Marks are not needed.</p>
             <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
               {answered ? <AyahText example={example} segmentIndex={item.segmentIndex ?? null} /> : <AyahGap example={example} segmentIndex={item.segmentIndex ?? 0} />}
-              <AyahSource example={example} confirmed />
+              <AyahSource example={example} />
             </div>
             <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-3">
-              <VerseText translation={translation} exampleId={item.exampleId as string} span={mapping.english} />
+              <VerseText translation={translation} exampleId={item.exampleId as string} span={mapping.english} credit={false} />
             </div>
           </>
         )}
@@ -71,10 +71,10 @@ export function BilingualTask({ item, vocab, data, busy, onAnswer, onInteract, c
       <p className="text-center text-sm font-medium text-ink-soft">{toArabic ? 'Read the English. Which Arabic word stands where the marked words are?' : 'Read the Arabic. Which words complete the published translation?'}</p>
       <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
         {toArabic && !answered ? <AyahGap example={example} segmentIndex={item.segmentIndex ?? 0} /> : <AyahText example={example} segmentIndex={item.segmentIndex ?? null} />}
-        <AyahSource example={example} confirmed />
+        <AyahSource example={example} />
       </div>
       <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-3">
-        <VerseText translation={translation} exampleId={item.exampleId} span={mapping.english} hide={!toArabic && !answered} />
+        <VerseText translation={translation} exampleId={item.exampleId} span={mapping.english} hide={!toArabic && !answered} credit={false} />
       </div>
       <fieldset className="mt-4" disabled={answered || saving}>
         <legend className="sr-only">Possible answers</legend>
@@ -138,10 +138,10 @@ export function NoticeTask({ item, vocab, data, busy, onAnswer }: TaskProps) {
       <p className="text-center text-sm font-medium text-ink-soft">Notice the wording. There is nothing to answer.</p>
       <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
         <AyahText example={example} segmentIndex={item.segmentIndex ?? null} />
-        <AyahSource example={example} confirmed />
+        <AyahSource example={example} />
       </div>
       <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-3">
-        <VerseText translation={translation} exampleId={item.exampleId} span={link.english} />
+        <VerseText translation={translation} exampleId={item.exampleId} span={link.english} credit={false} />
       </div>
       <Notice tone="info" className="mt-4" title="Two wordings for one word">
         Your course lists the marked word as <strong>{vocab.meanings.join(' / ')}</strong>. In this verse the published translation has <strong>&ldquo;{spanText(translation, link)}&rdquo;</strong> where it stands. A translation words each verse as a whole, so the two need not match. Both are shown so the difference does not come as a surprise. Nothing here is scored.

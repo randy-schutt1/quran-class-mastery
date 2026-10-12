@@ -10,14 +10,13 @@ import { acceptedAnswers, gradeTyped, normalizeAnswer } from '@/domain/grading';
 import { stageOf } from '@/domain/mastery';
 import { ayahToRead } from '@/domain/cards';
 import { lookAlikes, sameSpelling } from '@/domain/planner';
-import { QURAN_EXAMPLE_PREFIX, quranExampleId } from '@/domain/quran';
 import type { CheckpointAnswer, ItemCheckpoint, Outcome, Rating, SessionItem, VocabRow } from '@/domain/types';
 import { studyDateOf } from '@/lib/time';
 import { spanText } from '@/domain/bilingual';
 import { saveAnnotation } from '@/services/plans';
 import { policyOf } from '@/services/study';
 import type { StudyData } from '../data';
-import { VerseText } from './verse';
+import { VerseUnder } from './verse';
 
 export interface AnswerDraft {
   outcome: Outcome;
@@ -120,26 +119,18 @@ export function Answer({ vocab, data, show = 'meaning' }: { vocab: VocabRow; dat
  * confirmed that they stand for the word.
  */
 export function WordInAyah({ vocab, data }: { vocab: VocabRow; data: StudyData }) {
-  const { lessons, vocab: words, examples, quran, exampleById, translation } = data;
+  const { lessons, vocab: words, examples, quran, exampleById } = data;
   const confirmed = data.mappings.get(vocab.id);
   const differs = data.notices.get(vocab.id);
   const shown = useMemo(() => ayahToRead({ lessons, vocab: words, examples, quran }, vocab, confirmed, differs), [lessons, words, examples, quran, vocab, confirmed, differs]);
   const example = shown ? exampleById.get(shown.exampleId) : undefined;
   if (!shown || !example) return null;
   const link = shown.mappingId ? confirmed?.find((m) => m.id === shown.mappingId) : undefined;
-  const verseId = quranExampleId(example);
-  const hasVerse = !!translation?.byAyah.has(verseId.slice(QURAN_EXAMPLE_PREFIX.length));
   return (
-    <section aria-label="The word in an ayah" className="settle mt-4">
-      <div className="rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
-        <AyahText example={example} segmentIndex={shown.segmentIndex} />
-        <AyahSource example={example} confirmed={!!link} />
-      </div>
-      {translation && hasVerse ? (
-        <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-3">
-          <VerseText translation={translation} exampleId={verseId} span={link?.english ?? null} />
-        </div>
-      ) : null}
+    <section aria-label="The word in an ayah" className="settle mt-4 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
+      <AyahText example={example} segmentIndex={shown.segmentIndex} />
+      <VerseUnder data={data} example={example} span={link?.english ?? null} />
+      <AyahSource example={example} />
     </section>
   );
 }
@@ -441,6 +432,8 @@ export function ContextTask({ item, vocab, data, busy, onAnswer, onInteract, sho
       <p className="text-center text-sm font-medium text-ink-soft">What does the highlighted word mean in your course list?</p>
       <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
         <AyahText example={example} segmentIndex={item.segmentIndex ?? null} />
+        {/* The card asks what the word means, so the verse waits for the answer. */}
+        {shown ? <VerseUnder data={data} example={example} /> : null}
         <AyahSource example={example} />
       </div>
       {!shown ? (
@@ -528,13 +521,10 @@ export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract, check
         <>
           <div className="rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
             <AyahText example={example} segmentIndex={item.segmentIndex ?? null} />
-            <AyahSource example={example} confirmed={!!mapping} />
+            {/* The meaning is what is asked. With a confirmed link its words are left out of the verse until the answer; without one the verse waits for the answer. */}
+            {mapping ? <VerseUnder data={data} example={example} span={mapping.english} hide={result === null} /> : result !== null ? <VerseUnder data={data} example={example} /> : null}
+            <AyahSource example={example} />
           </div>
-          {mapping && data.translation && item.exampleId ? (
-            <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-3">
-              <VerseText translation={data.translation} exampleId={item.exampleId} span={mapping.english} hide={result === null} />
-            </div>
-          ) : null}
         </>
       ) : (
         <Prompt label="Type the meaning">
