@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.12.0 — 2026-10-12 (on the branch `translate-ayahs`; not merged, not published)
+## 0.12.0 — 2026-10-12
 
-Asked for by the owner on 2026-10-12 ("I want to add a new section ... for translating the Quran"), and built to the answers the owner gave to twelve questions the same day (`docs/decision-log.md`). No database change, no upload, no new dependency.
+Asked for by the owner on 2026-10-12 ("I want to add a new section ... for translating the Quran"), built on the branch `translate-ayahs` to the answers the owner gave to twelve questions the same day (`docs/decision-log.md`), and merged on the owner's "Merge and publish". No database change, no upload, no new dependency.
 
 - **A seventh stage in every step: Translate.** It sits after "In the Qur'an" and before Mixed practice, and the step check waits for it. It is made of whole ayahs that hold the step's words: two read in Arabic, then two filled in from the translation (`PATH.translate` in `src/domain/path-config.ts`).
   - How many ayahs the stage is made of is written on its answers. The stage is done when that many whole-ayah cards have been answered, in however many sittings; coming back to it gives only what is left, and never an ayah it has already used. Nothing about it is stored outside the answers.

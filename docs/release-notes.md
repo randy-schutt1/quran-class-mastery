@@ -1,8 +1,8 @@
 # Release notes
 
-## 0.12.0 — built 2026-10-12, not published — translating whole ayahs
+## 0.12.0 — 2026-10-12 — translating whole ayahs
 
-On the branch `translate-ayahs`. It is not on the site or on port 3036: both wait for your word. Nothing was uploaded or changed in your database.
+Published on 2026-10-12, on your "Merge and publish, and update the copy on port 3036". The copy on port 3036 was brought up to it the same day. Nothing was uploaded or changed in your database.
 
 **What changes for you**
 

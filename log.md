@@ -849,3 +849,21 @@ The owner: "I want to add a new section ... for translating the Quran", then ans
 
 Next, for the owner: say whether to merge and publish, and whether to bring the copy on port 3036 up to it.
 
+## 2026-10-12, later America/New_York — 0.12.0 merged and published; live checks pass; the Mac's copy brought up to it
+
+The owner, shown the checks and the choices made in building: "Merge and publish, and update the copy on port 3036".
+
+- [Pull request 13](https://github.com/randy-schutt1/quran-class-mastery/pull/13): the host's preview build of `cc5bd2e` passed. Squash-merged as `37a084e`; `main` and the branch hold the same tree.
+- Production answered as 0.11.1 before the merge and as 0.12.0 (build `mv5vs2dz`) under a minute after it.
+- `npm run scan:hosted`: clean. The translation and its proposals are not on the host.
+- `npm run e2e:hosted`, three configurations: 78 tests, **70 passed, 8 skipped, 0 failed**, 16.3 minutes. The 8 are the same as for every release. The 3 more than last time are the new whole-ayah test in each configuration, against the live site with the owner's translation read by the files-only code: Arabic to English with the verse kept back until the words are given, then English to Arabic filled by choosing and from letters.
+- The copy on port 3036: the published `main` (`37a084e`) was put in a fresh scratch folder with `git archive` and built there with the Mac's own settings file: build `mv5vtgi5`, 148 files, scan clean, no translation in it. The 0.11.1 `out` (build `mv5abx43`) was copied to the session's scratch folder, then the new `out` was copied over `./out`; the two are identical file for file. The same server process answers as 0.12.0, `/translate/` is served, and a clean browser opened the health page with no errors. That yes covers 0.12.0 and no later version.
+- No database change, no upload, no key made or changed.
+
+**Not done, not seen**
+
+- A physical phone. The owner's own history, where an ayah holds many studied words.
+- The choices listed in the entry above stand as built and are the owner's to change.
+
+Next, for the owner: on the phone, bring the app to the front (Settings should say 0.12.0), then open More → Translate ayahs, or go on with the current step as far as "Translate".
+
