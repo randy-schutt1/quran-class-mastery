@@ -2,6 +2,7 @@
 
 import { Lightbulb } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { AlsoAnswer, CheckpointPatch } from '@/domain/evidence';
 import { AyahSource, AyahText, WordArabic } from '@/components/arabic';
 import { Button, inputClass, Notice } from '@/components/ui';
 import { formatOf } from '@/domain/formats';
@@ -9,7 +10,7 @@ import { acceptedAnswers, gradeTyped, normalizeAnswer } from '@/domain/grading';
 import { STAGE_HELP, STAGE_LABEL, stageOf } from '@/domain/mastery';
 import { lookAlikes, sameSpelling } from '@/domain/planner';
 import { predictedRecall } from '@/domain/scheduler';
-import type { ItemReason, Outcome, Rating, SessionItem, VocabRow } from '@/domain/types';
+import type { CheckpointAnswer, ItemCheckpoint, ItemReason, Outcome, Rating, SessionItem, VocabRow } from '@/domain/types';
 import { formatRelativeDue, studyDateOf } from '@/lib/time';
 import { spanText } from '@/domain/bilingual';
 import { saveAnnotation } from '@/services/plans';
@@ -25,7 +26,7 @@ export interface AnswerDraft {
   response?: string | null;
   manualOverride?: boolean;
   /** The other words answered on the same card. */
-  also?: { vocabId: string; outcome: Outcome }[];
+  also?: AlsoAnswer[];
   spelling?: 'exact' | 'letters' | 'near' | 'wrong' | null;
 }
 
@@ -38,7 +39,48 @@ export interface TaskProps {
   onInteract: () => void;
   /** The word's answer was on screen earlier in this session, on a card that showed it. */
   shownEarlier?: boolean;
+  /** What this card had already shown when it was drawn: set after a reload, a reopening, or in another tab. */
+  checkpoint?: ItemCheckpoint;
+  /**
+   * Save what the card is about to show, before it shows it. Resolves false if
+   * that could not be saved, in which case the card shows nothing new: the
+   * session screen says why.
+   */
+  onCheckpoint: (patch: CheckpointPatch) => Promise<boolean>;
 }
+
+/**
+ * Save, then show. Every exercise uses this for the moment it gives something
+ * away: feedback after a check, a hint, the answer. `show` runs only once
+ * `patch` is on the session row, so what the screen shows is never ahead of
+ * what a reload would bring back. While a save is under way nothing else starts.
+ */
+export function useGuard(onCheckpoint: TaskProps['onCheckpoint']): { saving: boolean; guard: (patch: CheckpointPatch, show: () => void) => void } {
+  const [saving, setSaving] = useState(false);
+  const under = useRef(false);
+  const guard = (patch: CheckpointPatch, show: () => void) => {
+    if (under.current) return;
+    under.current = true;
+    setSaving(true);
+    void onCheckpoint(patch).then((ok) => {
+      under.current = false;
+      setSaving(false);
+      if (ok) show();
+    });
+  };
+  return { saving, guard };
+}
+
+/** What a card kept for drawing itself again, read as the shape the card expects. */
+export function savedUi<T extends object>(checkpoint: ItemCheckpoint | undefined): Partial<T> {
+  return (checkpoint?.ui ?? {}) as Partial<T>;
+}
+
+const checkedAs = (right: boolean, response: string | null, also?: AlsoAnswer[]): CheckpointAnswer => ({ outcome: right ? 'correct' : 'incorrect', revealed: false, response, ...(also ? { also: also.map((a) => ({ vocabId: a.vocabId, outcome: a.outcome })) } : {}) });
+const shownAs = (response: string | null = null, also?: AlsoAnswer[]): CheckpointAnswer => ({ outcome: 'revealed', revealed: true, response, ...(also ? { also: also.map((a) => ({ vocabId: a.vocabId, outcome: a.outcome })) } : {}) });
+/** A hint was taken and no answer followed: saved, if the session ends there, as not recalled. */
+const HINT_ONLY: CheckpointAnswer = { outcome: 'incorrect', revealed: false, response: null };
+export const answerFor = { checked: checkedAs, shown: shownAs, hintOnly: HINT_ONLY };
 
 /**
  * "Easy" is not offered on the day a word is introduced, nor right after its
@@ -88,7 +130,7 @@ export function Answer({ vocab, data, show = 'meaning' }: { vocab: VocabRow; dat
 export function WhyThis({ item, data, now }: { item: SessionItem; data: StudyData; now: Date }) {
   const row = data.scheduleByCard.get(item.cardId);
   const tz = data.profile.timezone;
-  const stage = stageOf(row, now, tz, policyOf(data.settings));
+  const stage = stageOf(row, now, tz, policyOf(data.settings), item.skill === 'recall' && data.met.has(item.vocabId));
   const predicted = row ? predictedRecall(row, now) : null;
   return (
     <details className="mt-5 text-sm">
@@ -104,7 +146,7 @@ export function WhyThis({ item, data, now }: { item: SessionItem; data: StudyDat
             {predicted !== null ? ` The scheduler estimates about ${Math.round(predicted * 100)}% chance of recall right now; that is a prediction, not a measurement.` : ''}
           </p>
         ) : (
-          <p className="mt-1">No schedule yet. It starts with your first scored recall.</p>
+          <p className="mt-1">No schedule yet. It starts with your first scored recall; reading a word or choosing among answers does not start one.</p>
         )}
       </div>
     </details>
@@ -280,27 +322,36 @@ export function TeachTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
  * turns it over, and it can be turned back as often as wanted. The answer side
  * is not in the page at all until the first turn. Grading appears after that.
  */
-export function FlashTask({ item, vocab, data, busy, onAnswer, onInteract, shownEarlier }: TaskProps) {
+export function FlashTask({ item, vocab, data, busy, onAnswer, onInteract, shownEarlier, checkpoint, onCheckpoint }: TaskProps) {
   const production = item.taskType === 'production';
-  const [side, setSide] = useState<'front' | 'back'>('front');
-  const [turned, setTurned] = useState(false);
-  const [hints, setHints] = useState(0);
-  const [attempt, setAttempt] = useState('');
+  // A card that had been turned over comes back turned over: its answer has been seen.
+  const [side, setSide] = useState<'front' | 'back'>(checkpoint?.exposed ? 'back' : 'front');
+  const [turned, setTurned] = useState(!!checkpoint?.exposed);
+  const [hints, setHints] = useState(checkpoint?.hints ?? 0);
+  const [attempt, setAttempt] = useState(savedUi<{ attempt: string }>(checkpoint).attempt ?? '');
+  const { saving, guard } = useGuard(onCheckpoint);
   const hide = data.settings.diacritics === 'hide-on-prompts';
   const twins = sameSpelling(data.vocab, vocab);
   const sameGloss = production ? data.vocab.filter((o) => o.id !== vocab.id && o.meanings.join('|') === vocab.meanings.join('|')) : [];
   const note = data.annotations.get(vocab.id);
   const flip = () => {
-    setSide((s) => (s === 'front' ? 'back' : 'front'));
-    setTurned(true);
     onInteract();
+    if (turned) {
+      setSide((s) => (s === 'front' ? 'back' : 'front'));
+      return;
+    }
+    // The first turn shows the answer. If the session ends before the card is marked, it is saved as shown.
+    guard({ exposed: true, close: answerFor.shown(production ? attempt.trim() || null : null), ui: { attempt } }, () => {
+      setSide('back');
+      setTurned(true);
+    });
   };
   const meaning = <span className="text-3xl font-bold">{vocab.meanings.join(' / ')}</span>;
   const arabic = (hideMarks: boolean) => <WordArabic text={vocab.arabic} size="prompt" hideMarks={hideMarks} className="block" />;
 
   return (
     <div>
-      <button type="button" className="flip" onClick={flip} aria-label={side === 'front' ? 'Flip card to see the answer' : 'Flip card back to the question'}>
+      <button type="button" className="flip" onClick={flip} aria-busy={saving} aria-label={side === 'front' ? 'Flip card to see the answer' : 'Flip card back to the question'}>
         <span className="flip-inner" data-side={side}>
           <span className="flip-face" aria-hidden={side !== 'front'}>
             <span className="text-sm font-medium text-ink-soft">{production ? 'Say or write the Arabic for' : 'What does this mean?'}</span>
@@ -340,7 +391,7 @@ export function FlashTask({ item, vocab, data, busy, onAnswer, onInteract, shown
       ) : null}
 
       {!turned ? (
-        !production ? <HintBar vocab={vocab} support={hintSupport(item, data)} hints={hints} onHint={() => { setHints((h) => h + 1); onInteract(); }} /> : null
+        !production ? <HintBar vocab={vocab} support={hintSupport(item, data)} hints={hints} onHint={() => { onInteract(); guard({ hints: hints + 1, close: answerFor.hintOnly }, () => setHints(hints + 1)); }} /> : null
       ) : (
         <div aria-live="polite">
           {production && attempt.trim() ? (
@@ -372,9 +423,17 @@ export function FlashTask({ item, vocab, data, busy, onAnswer, onInteract, shown
 
 // ---------- Context: the word inside a checked ayah ----------
 
-export function ContextTask({ item, vocab, data, busy, onAnswer, onInteract, shownEarlier }: TaskProps) {
-  const [shown, setShown] = useState(false);
-  const [gaveUp, setGaveUp] = useState(false);
+export function ContextTask({ item, vocab, data, busy, onAnswer, onInteract, shownEarlier, checkpoint, onCheckpoint }: TaskProps) {
+  const [shown, setShown] = useState(!!checkpoint?.exposed);
+  const [gaveUp, setGaveUp] = useState(!!savedUi<{ gaveUp: boolean }>(checkpoint).gaveUp);
+  const { saving, guard } = useGuard(onCheckpoint);
+  const show = (gave: boolean) => {
+    onInteract();
+    guard({ exposed: true, close: answerFor.shown(), ui: { gaveUp: gave } }, () => {
+      setGaveUp(gave);
+      setShown(true);
+    });
+  };
   const example = item.exampleId ? data.exampleById.get(item.exampleId) : undefined;
   if (!example) {
     return (
@@ -396,8 +455,8 @@ export function ContextTask({ item, vocab, data, busy, onAnswer, onInteract, sho
       {!shown ? (
         <>
           <div className="mt-5 grid grid-cols-2 gap-2">
-            <Button onClick={() => { setGaveUp(true); setShown(true); onInteract(); }}>I don&rsquo;t know</Button>
-            <Button variant="primary" onClick={() => { setShown(true); onInteract(); }}>
+            <Button disabled={saving} onClick={() => show(true)}>I don&rsquo;t know</Button>
+            <Button variant="primary" disabled={saving} onClick={() => show(false)}>
               Show answer
             </Button>
           </div>
@@ -424,10 +483,13 @@ export function ContextTask({ item, vocab, data, busy, onAnswer, onInteract, sho
 
 // ---------- Typed meaning ----------
 
-export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract }: TaskProps) {
-  const [text, setText] = useState('');
-  const [hints, setHints] = useState(0);
-  const [result, setResult] = useState<'correct' | 'wrong' | 'gave-up' | null>(null);
+export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract, checkpoint, onCheckpoint }: TaskProps) {
+  // What was typed and how it was checked come back as they were: the first answer stands.
+  const was = savedUi<{ text: string; result: 'correct' | 'wrong' | 'gave-up' }>(checkpoint);
+  const [text, setText] = useState(was.text ?? '');
+  const [hints, setHints] = useState(checkpoint?.hints ?? 0);
+  const [result, setResult] = useState<'correct' | 'wrong' | 'gave-up' | null>(was.result ?? null);
+  const { saving, guard } = useGuard(onCheckpoint);
   const [rating, setRating] = useState<Rating>('good');
   const [remember, setRemember] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -456,7 +518,13 @@ export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
   const check = () => {
     if (!text.trim()) return;
     onInteract();
-    setResult(gradeTyped(text, vocab.meanings, extra).matched ? 'correct' : 'wrong');
+    const matched = gradeTyped(text, vocab.meanings, extra).matched;
+    const answer = answerFor.checked(matched, text.trim());
+    guard({ exposed: true, first: answer, close: answer, ui: { text, result: matched ? 'correct' : 'wrong' } }, () => setResult(matched ? 'correct' : 'wrong'));
+  };
+  const giveUp = () => {
+    onInteract();
+    guard({ exposed: true, close: answerFor.shown(text.trim() || null), ui: { text, result: 'gave-up' } }, () => setResult('gave-up'));
   };
   const commit = async (outcome: Outcome, manualOverride = false) => {
     if (manualOverride && remember) await saveAnnotation(vocab.id, { acceptedAnswers: [...(note?.acceptedAnswers ?? []), text.trim()] });
@@ -496,7 +564,7 @@ export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
         <div className="mt-1 flex gap-2">
           <input ref={inputRef} id="typed-answer" className={inputClass} value={text} readOnly={result !== null} onChange={(e) => { setText(e.target.value); onInteract(); }} autoComplete="off" autoCapitalize="none" spellCheck={false} enterKeyHint="done" />
           {result === null ? (
-            <Button type="submit" variant="primary" disabled={!text.trim()}>
+            <Button type="submit" variant="primary" disabled={!text.trim() || saving}>
               Check
             </Button>
           ) : null}
@@ -505,8 +573,8 @@ export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
 
       {result === null ? (
         <>
-          <HintBar vocab={vocab} support={example ? 'none' : hintSupport(item, data)} hints={hints} onHint={() => { setHints((h) => h + 1); onInteract(); }} />
-          <button type="button" className="mt-2 inline-flex min-h-11 items-center text-sm text-ink-soft underline underline-offset-2" onClick={() => { setResult('gave-up'); onInteract(); }}>
+          <HintBar vocab={vocab} support={example ? 'none' : hintSupport(item, data)} hints={hints} onHint={() => { onInteract(); guard({ hints: hints + 1, close: answerFor.hintOnly }, () => setHints(hints + 1)); }} />
+          <button type="button" className="mt-2 inline-flex min-h-11 items-center text-sm text-ink-soft underline underline-offset-2" disabled={saving} onClick={giveUp}>
             I don&rsquo;t know, show me
           </button>
         </>
@@ -572,8 +640,14 @@ export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
 
 // ---------- Recognition (introductory support, never moves a schedule) ----------
 
-export function RecognitionTask({ item, vocab, data, busy, onAnswer, onInteract }: TaskProps) {
-  const [picked, setPicked] = useState<string | null>(null);
+export function RecognitionTask({ item, vocab, data, busy, onAnswer, onInteract, checkpoint, onCheckpoint }: TaskProps) {
+  const [picked, setPicked] = useState<string | null>(savedUi<{ picked: string }>(checkpoint).picked ?? null);
+  const { saving, guard } = useGuard(onCheckpoint);
+  const pick = (id: string) => {
+    onInteract();
+    const answer = answerFor.checked(id === vocab.id, id);
+    guard({ exposed: true, first: answer, close: answer, ui: { picked: id } }, () => setPicked(id));
+  };
   const hide = data.settings.diacritics === 'hide-on-prompts';
   const choices = (item.choices ?? []).map((id) => data.vocabById.get(id)).filter((v): v is VocabRow => !!v);
   const correct = picked === vocab.id;
@@ -582,7 +656,7 @@ export function RecognitionTask({ item, vocab, data, busy, onAnswer, onInteract 
       <Prompt label="Choose the meaning">
         <WordArabic text={vocab.arabic} size="prompt" hideMarks={hide && picked === null} className="block" />
       </Prompt>
-      <fieldset className="mt-4" disabled={picked !== null}>
+      <fieldset className="mt-4" disabled={picked !== null || saving}>
         <legend className="sr-only">Possible meanings</legend>
         <div className="grid gap-2">
           {choices.map((c) => {
@@ -592,7 +666,7 @@ export function RecognitionTask({ item, vocab, data, busy, onAnswer, onInteract 
               <button
                 key={c.id}
                 type="button"
-                onClick={() => { setPicked(c.id); onInteract(); }}
+                onClick={() => pick(c.id)}
                 aria-pressed={isPick}
                 className={`flex min-h-12 items-center justify-between gap-2 rounded-[var(--radius-control)] border px-4 py-2 text-left ${isRight ? 'border-emerald bg-emerald-wash font-semibold' : isPick ? 'border-danger bg-danger-wash' : 'border-line bg-surface hover:border-ink-soft'}`}
               >

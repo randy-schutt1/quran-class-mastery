@@ -1,4 +1,7 @@
-import type { ExampleRow, ExampleSegment } from './types';
+import { isVocabEligible } from './content';
+import { stageOf } from './mastery';
+import type { MasteryPolicy } from './scheduler';
+import type { ExampleRow, ExampleSegment, ScheduleRow, VocabRow } from './types';
 
 // The whole Qur'an, with each word tied to the course entry it is a form of.
 //
@@ -38,8 +41,38 @@ export interface QuranIndex {
   /** Ayah indexes in which the entry is the word itself (not only an attached particle). */
   byVocab: Map<string, number[]>;
   courseId: string;
-  counts: { ayahs: number; ayahsLinked: number; words: number; wordsLinked: number; entries: number; entriesLinked: number };
+  counts: LinkCounts;
   textSha256: string;
+}
+
+/**
+ * The counts the links file carries. The first block is what the linker itself
+ * worked on. The second (0.11.0 on) is stated over the whole text as the app
+ * shows it, which is the denominator every screen uses; see CorpusCoverage.
+ */
+export interface LinkCounts {
+  ayahs: number;
+  ayahsLinked: number;
+  /** Words of the ayahs the linker could compare with the grammar file. Ayahs it had to leave out are not in this number. */
+  words: number;
+  /** Of those, words with any link, an attached particle included. */
+  wordsLinked: number;
+  entries: number;
+  entriesLinked: number;
+  ayahsSkipped?: number;
+  wordsSkipped?: number;
+  wordsLeftAmbiguous?: number;
+  /** Every word of the text as shown: all ayahs, pause and prostration signs left out, the basmala printed before a surah's first ayah left out. */
+  textWords?: number;
+  /** Words of the ayahs the linker left out whole. They are in `textWords` and can never be linked. */
+  textWordsInSkippedAyahs?: number;
+  /** Words that are themselves a form of a course entry. Each word once, however many entries it is linked to. */
+  textWordsWholeLinked?: number;
+  /** Words with any link: the word itself, or only a particle written onto it. Each word once. */
+  textWordsAnyLinked?: number;
+  /** Ayahs with at least one word that is itself a form of a course entry, and ayahs where every word is. */
+  ayahsWholeLinked?: number;
+  ayahsEveryWordLinked?: number;
 }
 
 export interface LinksFile {
@@ -172,21 +205,31 @@ export function contextChoices(index: QuranIndex, vocabId: string): { exampleId:
   return out.sort((x, y) => x.words - y.words || x.exampleId.localeCompare(y.exampleId)).slice(0, CONTEXT_POOL);
 }
 
+// What follows speaks of "linked" words, never "known" or "understood" ones.
+// A link ties a written form to a course entry. Which entries count is the
+// caller's choice (`knows`): the entries the learner has started, or only
+// those they have recalled after a gap. Neither says the learner understands
+// the word where it stands.
+
 export interface AyahReading {
   ayah: QuranAyah;
-  /** Word tokens the learner can read: the word itself is a course entry they have started. */
+  /** Words that are themselves a form of an entry in the chosen set. Each word once. */
   readable: number;
-  /** For each token with something known on it: the entries known there, the word's own first. */
+  /** Words where only a particle written onto them is in the chosen set; the word itself is not. Never counted in `readable`. */
+  attachedOnly: number;
+  /** For each token with something of the chosen set on it: those entries, the word's own first. */
   known: Map<number, string[]>;
 }
 
-/** What the learner can read in one ayah. `knows` is "has started this entry, and the entry is usable". */
+/** The links of one ayah to a chosen set of entries. `knows` says which entries are in the set; it should leave out entries that are held back. */
 export function readAyah(a: QuranAyah, knows: (vocabId: string) => boolean): AyahReading {
   const known = new Map<number, string[]>();
   const readableTokens = new Set<number>();
+  const anyTokens = new Set<number>();
   for (const l of a.links) {
     if (!knows(l.vocabId)) continue;
     const list = known.get(l.token) ?? [];
+    if (a.isWord[l.token]) anyTokens.add(l.token);
     if (l.kind === LINK_KIND.attached) list.push(l.vocabId);
     else {
       list.unshift(l.vocabId);
@@ -194,7 +237,7 @@ export function readAyah(a: QuranAyah, knows: (vocabId: string) => boolean): Aya
     }
     known.set(l.token, list);
   }
-  return { ayah: a, readable: readableTokens.size, known };
+  return { ayah: a, readable: readableTokens.size, attachedOnly: [...anyTokens].filter((t) => !readableTokens.has(t)).length, known };
 }
 
 export interface QuranOverview {
@@ -205,8 +248,11 @@ export interface QuranOverview {
   all: number;
   /** Ayahs in which at least half the words are readable. */
   half: number;
-  /** Readable words across the whole text. */
+  /** Words across the whole text that are themselves a form of an entry in the chosen set. */
   readableWords: number;
+  /** Words where only a particle written onto them is in the chosen set. Not in `readableWords`. */
+  attachedOnlyWords: number;
+  /** Every word of the text as shown: the one denominator. See CorpusCoverage. */
   words: number;
 }
 
@@ -215,14 +261,15 @@ export function quranOverview(index: QuranIndex, knows: (vocabId: string) => boo
   let all = 0;
   let half = 0;
   let readableWords = 0;
+  let attachedOnlyWords = 0;
   let words = 0;
-  // Only entries the learner knows can make an ayah readable, so start from those.
-  const touched = new Set<number>();
-  for (const [vocabId, list] of index.byVocab) if (knows(vocabId)) for (const i of list) touched.add(i);
+  // An ayah is listed when a word of it is itself in the chosen set. Particles written onto other words are counted wherever they stand.
+  const anyKnown = index.ayahs.length > 0 && [...new Set(index.ayahs.flatMap((a) => a.links.map((l) => l.vocabId)))].some(knows);
   for (const a of index.ayahs) {
     words += a.words;
-    if (!touched.has(a.index)) continue;
+    if (!anyKnown || a.links.length === 0) continue;
     const r = readAyah(a, knows);
+    attachedOnlyWords += r.attachedOnly;
     if (r.readable === 0) continue;
     open.push(r);
     readableWords += r.readable;
@@ -230,5 +277,78 @@ export function quranOverview(index: QuranIndex, knows: (vocabId: string) => boo
     if (r.readable * 2 >= a.words) half += 1;
   }
   open.sort((x, y) => y.readable / y.ayah.words - x.readable / x.ayah.words || y.readable - x.readable || x.ayah.index - y.ayah.index);
-  return { open, total: index.ayahs.length, all, half, readableWords, words };
+  return { open, total: index.ayahs.length, all, half, readableWords, attachedOnlyWords, words };
+}
+
+/**
+ * How much of the text is linked to a set of course entries, under one stated
+ * definition that every screen and the links file's own counts use.
+ *
+ * Denominator: every word of Tanzil's Uthmani text as the app shows it. All
+ * 6,236 ayahs are in it, including the few the linker could not compare with
+ * the grammar file and so left without links. Pause and prostration signs are
+ * not words. The basmala printed before a surah's first ayah is not counted.
+ *
+ * Numerators: a word is counted once, however many entries it is linked to.
+ * `wholeLinked` are words that are themselves a form of an entry. `anyLinked`
+ * adds words where only a particle written onto them ("and", "in", "for") is
+ * an entry: knowing the particle does not give the word.
+ *
+ * It measures links between written forms, made by rule and reviewed by
+ * nobody. It is not a share of the Qur'an that anyone understands.
+ */
+export interface CorpusCoverage {
+  ayahs: number;
+  words: number;
+  wholeLinked: number;
+  anyLinked: number;
+  ayahsWholeLinked: number;
+  ayahsEveryWordLinked: number;
+  /** Words in ayahs that carry no link at all to any entry, in or out of the set. */
+  wordsInUnlinkedAyahs: number;
+}
+
+export function corpusCoverage(index: QuranIndex, inSet: (vocabId: string) => boolean = () => true): CorpusCoverage {
+  const out: CorpusCoverage = { ayahs: index.ayahs.length, words: 0, wholeLinked: 0, anyLinked: 0, ayahsWholeLinked: 0, ayahsEveryWordLinked: 0, wordsInUnlinkedAyahs: 0 };
+  for (const a of index.ayahs) {
+    out.words += a.words;
+    if (a.links.length === 0) {
+      out.wordsInUnlinkedAyahs += a.words;
+      continue;
+    }
+    const r = readAyah(a, inSet);
+    out.wholeLinked += r.readable;
+    out.anyLinked += r.readable + r.attachedOnly;
+    if (r.readable > 0) out.ayahsWholeLinked += 1;
+    if (r.readable === a.words) out.ayahsEveryWordLinked += 1;
+  }
+  return out;
+}
+
+/**
+ * The entries whose forms are lit by default: usable, and started. An entry is
+ * started from its first recall answer, right or wrong. Started is not
+ * remembered. An entry that has only been read or chosen from options is not
+ * started, and is never lit.
+ */
+export function startedSet(vocabById: Map<string, VocabRow>, recallByVocab: Map<string, ScheduleRow>): (vocabId: string) => boolean {
+  return (id) => {
+    const v = vocabById.get(id);
+    return !!v && isVocabEligible(v) && recallByVocab.has(id);
+  };
+}
+
+/**
+ * The narrower set: usable entries recalled unaided on a later day, and not
+ * since missed or left well past their review date. Read from the entry's
+ * record as it stands at `now`, never from the day it was first met, so an
+ * entry leaves the set when it lapses.
+ */
+export function heldSet(vocabById: Map<string, VocabRow>, recallByVocab: Map<string, ScheduleRow>, now: Date, tz: string, policy: MasteryPolicy): (vocabId: string) => boolean {
+  return (id) => {
+    const v = vocabById.get(id);
+    if (!v || !isVocabEligible(v)) return false;
+    const stage = stageOf(recallByVocab.get(id), now, tz, policy);
+    return stage === 'strengthening' || stage === 'maintaining';
+  };
 }

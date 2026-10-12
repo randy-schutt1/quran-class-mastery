@@ -188,8 +188,14 @@ export function ProfilePanel() {
         <>
           <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
             <div>
-              <dt className="font-semibold">Last saved to your profile</dt>
-              <dd className="text-ink-soft">{status.lastOkAt ? when(status.lastOkAt) : 'Not yet'}</dd>
+              <dt className="font-semibold">Saved on this device</dt>
+              <dd className="text-ink-soft">{count(status.local, 'answer', 'answers')}. Each is saved here the moment it is given, with or without a connection.</dd>
+            </div>
+            <div>
+              <dt className="font-semibold">Confirmed in your profile</dt>
+              <dd className="text-ink-soft">
+                {count(status.local - status.pending, 'answer', 'answers')}, counted only once your database has answered for them. {status.lastOkAt ? `Last confirmed ${when(status.lastOkAt)}.` : 'Nothing has been confirmed yet.'}
+              </dd>
             </div>
             <div>
               <dt className="font-semibold">Waiting to be sent</dt>
@@ -211,9 +217,13 @@ export function ProfilePanel() {
                 <span role="status">{filesLine(files)}</span>
               </dd>
             </div>
+            <div>
+              <dt className="font-semibold">Only ever on this device</dt>
+              <dd className="text-ink-soft">The words you typed in an answer, a session that is still open, corrections made in Owner tools, and PDFs you added to the library yourself. A backup file from Your data below can carry them; your profile does not.</dd>
+            </div>
           </dl>
 
-          {failedSince && !message ? <Notice tone={failedSince.problem === 'offline' ? 'warn' : 'error'} title={`Last try, ${when(failedSince.at)}, did not finish`}>{PROBLEM[failedSince.problem]}</Notice> : null}
+          {failedSince && !message ? <Notice tone={failedSince.problem === 'offline' || failedSince.problem === 'timeout' ? 'warn' : 'error'} title={`Last try, ${when(failedSince.at)}, did not finish`}>{PROBLEM[failedSince.problem]}</Notice> : null}
 
           {status.passphrase === false ? (
             <form

@@ -141,6 +141,13 @@ interface MilestoneFacts {
   /** Lessons whose every step has passed its check. */
   readyLessons?: { id: string; title: string }[];
   firstDelayedSuccess: boolean;
+  /** At least one recall answer is on record. Without it, the study so far has been reading, choosing and matching. */
+  recallAttempted?: boolean;
+}
+
+/** What the first study day's milestone says: what was actually done on it. */
+export function firstDayDetail(recallAttempted: boolean): string {
+  return recallAttempted ? 'You completed your first recall attempt.' : 'You completed your first practice: reading new words and choosing among answers. Recalling a word without choices comes next, and is what counts toward retention.';
 }
 
 /** Record milestones that the data now supports. Ids are fixed, so each is recorded once. */
@@ -148,10 +155,10 @@ export async function refreshMilestones(f: MilestoneFacts): Promise<MilestoneRow
   const db = getDb();
   const streak = computeStreaks(f.studyDates, f.plans, f.today);
   const wanted: Omit<MilestoneRow, 'achievedAt' | 'studyDate' | 'seenAt'>[] = [];
-  if (f.studyDates.length >= 1) wanted.push({ id: 'start', kind: 'start', title: 'First study day', detail: 'You completed your first recall attempt.' });
+  if (f.studyDates.length >= 1) wanted.push({ id: 'start', kind: 'start', title: 'First study day', detail: firstDayDetail(f.recallAttempted ?? f.introduced > 0) });
   for (const n of [3, 7, 14, 30, 60, 100]) if (streak.best >= n) wanted.push({ id: `streak-${n}`, kind: 'consistency', title: `${n} planned days in a row`, detail: 'Counts planned study days. Scheduled rest days do not break it.' });
-  for (const n of [10, 50, 100, 250, 450]) if (f.introduced >= n) wanted.push({ id: `introduced-${n}`, kind: 'coverage', title: `${n} words introduced`, detail: 'Coverage only. Retention is tracked separately.' });
-  for (const l of f.coveredLessons) wanted.push({ id: `lesson-${l.id}`, kind: 'coverage', title: `Lesson covered: ${l.title}`, detail: 'Every available word in this lesson has been introduced.' });
+  for (const n of [10, 50, 100, 250, 450]) if (f.introduced >= n) wanted.push({ id: `introduced-${n}`, kind: 'coverage', title: `${n} words started`, detail: 'Each has at least one recall answer. That is coverage only; retention is tracked separately.' });
+  for (const l of f.coveredLessons) wanted.push({ id: `lesson-${l.id}`, kind: 'coverage', title: `Lesson covered: ${l.title}`, detail: 'Every available word in this lesson has at least one recall answer.' });
   for (const l of f.readyLessons ?? []) wanted.push({ id: `lesson-ready-${l.id}`, kind: 'coverage', title: `Lesson ready: ${l.title}`, detail: 'Every step of this lesson passed its check. That is being ready to go on; whether the words hold shows on later days.' });
   if (f.firstDelayedSuccess) wanted.push({ id: 'first-delayed', kind: 'retention', title: 'First delayed recall', detail: 'You recalled a word unaided at least a day after last seeing it.' });
   for (const n of [1, 10, 25, 50, 100, 200]) if (f.retentionCards >= n) wanted.push({ id: `retention-${n}`, kind: 'retention', title: n === 1 ? 'First word at the retention milestone' : `${n} words at the retention milestone`, detail: 'Unaided recall on several separate days, the latest after a long gap.' });

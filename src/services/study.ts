@@ -1,11 +1,12 @@
 import Dexie from 'dexie';
 import { isVocabEligible } from '@/domain/content';
+import { GUARD_VERSION, mergeCheckpoint, settleAlso, settleAnswer, type AlsoAnswer, type CheckpointPatch } from '@/domain/evidence';
 import { formatOf, isRecallFormat, isScoringItem, itemShape } from '@/domain/formats';
 import { gradeTyped, isScoringTask, isUnaided, resolveRating } from '@/domain/grading';
 import { PATH } from '@/domain/path-config';
 import { applyAttempt, gapDaysSince, isDue, type MasteryPolicy } from '@/domain/scheduler';
 import { isPlannedDay, planForDate } from '@/domain/streaks';
-import type { DayRow, EventRow, Format, Outcome, PlanRow, Rating, ScheduleRow, SessionItem, SessionKind, SessionRow, SettingsRow, VocabRow } from '@/domain/types';
+import type { DayRow, EventRow, Format, ItemCheckpoint, Outcome, PlanRow, ProfileRow, Rating, ScheduleRow, SessionItem, SessionKind, SessionRow, SettingsRow, VocabRow } from '@/domain/types';
 import { newId } from '@/lib/random';
 import { splitActiveByDate, studyDateOf } from '@/lib/time';
 import { getDb, type AppDb } from '@/storage/db';
@@ -13,6 +14,12 @@ import { getDb, type AppDb } from '@/storage/db';
 // The write path for study. One answer = one transaction that inserts the
 // immutable event, advances that skill's schedule, checkpoints the session and
 // updates the day projection. A unique command id makes retries harmless.
+//
+// Before a card shows anything in return for what the learner did (feedback, a
+// hint, the answer), that is written to the session row as a checkpoint
+// (saveCheckpoint). A checkpoint is not an answer and scores nothing. It is
+// what lets the card be drawn again exactly as it was after a reload, and what
+// is saved as the card's answer if the session is ended with it on screen.
 
 export class SessionConflictError extends Error {
   constructor(message = 'This session changed in another tab.') {
@@ -65,11 +72,15 @@ export async function getOpenSession(db: AppDb = getDb()): Promise<SessionRow | 
 export async function startSession(draft: NewSession, tabId: string, now = new Date(), replaceOpen = false): Promise<SessionRow> {
   const db = getDb();
   if (draft.items.length === 0) throw new Error('There is nothing to study in this session.');
-  return db.transaction('rw', db.sessions, db.plans, async () => {
+  return db.transaction('rw', CARD_TABLES(db), async () => {
     const open = await db.sessions.where('status').anyOf('active', 'grading').toArray();
     if (open.length > 0) {
       if (!replaceOpen) throw new ActiveSessionExistsError(open[0].id);
-      for (const s of open) await db.sessions.put({ ...s, status: 'abandoned', endedAt: now.toISOString(), updatedAt: now.toISOString(), revision: s.revision + 1 });
+      for (const s of open) {
+        // A card that had already shown its answer is saved before its session is set aside.
+        const closed = await closeOpenCard(db, s);
+        await db.sessions.put({ ...closed, status: 'abandoned', endedAt: now.toISOString(), updatedAt: now.toISOString(), revision: s.revision + 1 });
+      }
     }
     const plans = await db.plans.toArray();
     const iso = now.toISOString();
@@ -96,12 +107,17 @@ export async function startSession(draft: NewSession, tabId: string, now = new D
   });
 }
 
-/** End a session early. Completed answers are already saved and stay saved. */
+/**
+ * End a session early. Completed answers are already saved and stay saved. If
+ * the card on screen had already shown its answer or a hint, it is saved too,
+ * as what it was: see closeOpenCard.
+ */
 export async function endSession(sessionId: string, now = new Date()): Promise<SessionRow | undefined> {
   const db = getDb();
-  return db.transaction('rw', db.sessions, async () => {
-    const s = await db.sessions.get(sessionId);
-    if (!s || s.status === 'completed' || s.status === 'abandoned') return s;
+  return db.transaction('rw', CARD_TABLES(db), async () => {
+    const before = await db.sessions.get(sessionId);
+    if (!before || before.status === 'completed' || before.status === 'abandoned') return before;
+    const s = await closeOpenCard(db, before);
     const answered = s.items.some((i) => i.state === 'done');
     const next: SessionRow = { ...s, status: answered ? 'completed' : 'abandoned', endedAt: now.toISOString(), updatedAt: now.toISOString(), revision: s.revision + 1 };
     await db.sessions.put(next);
@@ -179,6 +195,41 @@ async function bumpDays(db: AppDb, event: EventRow, plans: PlanRow[]): Promise<b
   return goalJustMet;
 }
 
+/** Every table a saved card touches. */
+const CARD_TABLES = (db: AppDb) => [db.events, db.schedules, db.sessions, db.days, db.plans, db.profile, db.settings, db.vocab];
+
+export interface CheckpointInput {
+  sessionId: string;
+  itemKey: string;
+  tabId: string;
+  now: Date;
+  patch: CheckpointPatch;
+}
+
+/**
+ * Save what the card on screen is about to show, before it shows it. Only the
+ * tab that owns the session may, and only for the card the session is on.
+ * Saving the same thing twice changes nothing. It does not move the session's
+ * revision, so the answer that follows is still accepted.
+ */
+export async function saveCheckpoint(input: CheckpointInput): Promise<ItemCheckpoint> {
+  const db = getDb();
+  return db.transaction('rw', db.sessions, async () => {
+    const session = await db.sessions.get(input.sessionId);
+    if (!session) throw new Error('Session not found.');
+    if (session.status !== 'active') throw new SessionClosedError();
+    if (session.ownerTabId !== input.tabId) throw new SessionOwnershipError();
+    const idx = session.items.findIndex((i) => i.key === input.itemKey);
+    const item = session.items[idx];
+    if (!item || item.state !== 'pending' || idx !== session.position) throw new SessionConflictError('This item was already answered.');
+    const iso = input.now.toISOString();
+    const checkpoint = mergeCheckpoint(item.checkpoint, input.patch, iso);
+    const items = session.items.map((i, n) => (n === idx ? { ...i, checkpoint } : i));
+    await db.sessions.put({ ...session, items, updatedAt: iso, heartbeatAt: iso });
+    return checkpoint;
+  });
+}
+
 interface EventDraft {
   commandId: string;
   session: SessionRow;
@@ -198,6 +249,10 @@ interface EventDraft {
   settings: SettingsRow;
   vocab: VocabRow | undefined;
   spelling?: EventRow['spelling'];
+  /** The card was drawn again from its checkpoint before this. */
+  restored?: boolean;
+  /** Saved by the session being ended, not by the learner going on. */
+  closed?: boolean;
 }
 
 /** Cards answered since this word's answer was last on screen in this session, or null if it has not been. */
@@ -286,7 +341,12 @@ async function recordAttempt(db: AppDb, d: EventDraft, plans: PlanRow[]): Promis
     stage: item.stage ?? null,
     rules: RULES_VERSION,
     sinceExposure: sinceExposureOf(session.items, d.itemIndex, item.vocabId),
+    guard: GUARD_VERSION,
+    lastSeenAt: await lastSavedCardAt(db, item.vocabId, d.happenedAt.toISOString()),
   };
+  if (d.restored) event.restored = true;
+  if (d.closed) event.closed = true;
+  if (item.requeueOf && item.returnKind !== 'filler') event.returned = item.returnKind ?? 'retry';
   if (practice) event.practice = true;
   if (item.unitWords) event.unitWords = item.unitWords;
   if (item.mappingId) event.mappingId = item.mappingId;
@@ -318,13 +378,104 @@ async function recordAttempt(db: AppDb, d: EventDraft, plans: PlanRow[]): Promis
   return { event, schedule, goalJustMet };
 }
 
+/** When a card about this word was last saved before `before`, by the answers on this device. */
+async function lastSavedCardAt(db: AppDb, vocabId: string, before: string): Promise<string | null> {
+  let last: string | null = null;
+  await db.events
+    .where('vocabId')
+    .equals(vocabId)
+    .each((e) => {
+      if (e.happenedAt < before && (last === null || e.happenedAt > last)) last = e.happenedAt;
+    });
+  return last;
+}
+
 const stripped = (i: SessionItem): SessionItem => {
   const copy = { ...i };
   delete copy.eventId;
   delete copy.response;
   delete copy.missed;
+  // A card that returns is a new card: it starts with nothing shown.
+  delete copy.checkpoint;
   return copy;
 };
+
+interface CardFacts {
+  outcome: Outcome;
+  hintCount: number;
+  revealed: boolean;
+  selfRating: Rating | null;
+  response: string | null;
+  manualOverride: boolean;
+  confidence: number | null;
+  startedAt: Date;
+  happenedAt: Date;
+  activeMs: number;
+  also: AlsoAnswer[];
+  spelling?: EventRow['spelling'];
+  restored?: boolean;
+  closed?: boolean;
+}
+
+/** One answered card: an event for its word, and one for each other word answered on it. */
+async function recordCard(db: AppDb, commandId: string, session: SessionRow, idx: number, f: CardFacts, ctx: { profile: ProfileRow; settings: SettingsRow; plans: PlanRow[] }): Promise<{ event: EventRow; schedule: ScheduleRow | null; goalJustMet: boolean }> {
+  const item = session.items[idx];
+  const shared = { session, itemIndex: idx, timezone: ctx.profile.timezone, settings: ctx.settings, restored: f.restored, closed: f.closed };
+  const first = await recordAttempt(
+    db,
+    { ...shared, commandId, item, outcome: f.outcome, hintCount: f.hintCount, revealed: f.revealed, selfRating: f.selfRating, response: f.response, manualOverride: f.manualOverride, confidence: f.confidence, startedAt: f.startedAt, happenedAt: f.happenedAt, activeMs: f.activeMs, vocab: await db.vocab.get(item.vocabId), spelling: f.spelling },
+    ctx.plans,
+  );
+  // A card that covers several words saves one answer for each of them.
+  for (const other of f.also) {
+    if (other.vocabId === item.vocabId) continue;
+    await recordAttempt(
+      db,
+      { ...shared, commandId: `${commandId}#${other.vocabId}`, item: { ...item, ...itemShape(other.vocabId, formatOf(item)) }, outcome: other.outcome, hintCount: 0, revealed: false, selfRating: null, response: null, manualOverride: !!other.manualOverride, confidence: null, startedAt: f.happenedAt, happenedAt: f.happenedAt, activeMs: 0, vocab: await db.vocab.get(other.vocabId) },
+      ctx.plans,
+    );
+  }
+  return first;
+}
+
+/**
+ * The card a session is on, if it has already shown its answer or a hint and
+ * the session is being ended: save it as what it was. A first answer that was
+ * checked is saved as checked. An answer that was shown without one, or a hint
+ * that was never followed by an answer, is saved as not recalled. Nothing is
+ * saved for a card that showed nothing. Uses the same command id as going on
+ * would have, so the card can never be saved twice. Runs inside the caller's
+ * transaction and returns the session with that card done.
+ */
+async function closeOpenCard(db: AppDb, session: SessionRow): Promise<SessionRow> {
+  if (session.exam || session.status !== 'active') return session;
+  const idx = session.position;
+  const item = session.items[idx];
+  const cp = item?.checkpoint;
+  if (!item || item.state !== 'pending' || !cp?.close) return session;
+  const [profile, settings, plans] = await Promise.all([db.profile.get('local'), db.settings.get('local'), db.plans.toArray()]);
+  if (!profile || !settings) return session;
+  const commandId = `${session.id}:${item.key}`;
+  const dup = await db.events.where('commandId').equals(commandId).first();
+  const facts = settleAnswer({ outcome: cp.close.outcome, hintCount: cp.hints, revealed: cp.close.revealed, manualOverride: false }, cp, item);
+  const event =
+    dup ??
+    (
+      await recordCard(
+        db,
+        commandId,
+        session,
+        idx,
+        { ...facts, selfRating: null, response: cp.close.response, confidence: null, startedAt: new Date(cp.startedAt), happenedAt: new Date(cp.last), activeMs: cp.activeMs, also: cp.close.also ?? [], spelling: cp.close.spelling, restored: cp.restored, closed: true },
+        { profile, settings, plans },
+      )
+    ).event;
+  const items = session.items.map((i) => ({ ...i }));
+  items[idx] = { ...items[idx], state: 'done', eventId: event.id, missed: facts.outcome !== 'correct' || facts.hintCount > 0 || facts.revealed };
+  delete items[idx].checkpoint;
+  const nextIndex = nextPendingIndex(items, idx + 1);
+  return { ...session, items, position: nextIndex === -1 ? items.length : nextIndex };
+}
 
 /**
  * Review cards borrowed from the schedule so that a card returning near the
@@ -444,7 +595,7 @@ export interface AnswerInput {
   manualOverride?: boolean;
   confidence?: number | null;
   /** The other words answered on the same card: each pair of a matching board, each right answer of a "choose all". */
-  also?: { vocabId: string; outcome: Outcome }[];
+  also?: AlsoAnswer[];
   spelling?: EventRow['spelling'];
 }
 
@@ -464,7 +615,7 @@ export interface AnswerResult {
  */
 export async function submitAnswer(input: AnswerInput): Promise<AnswerResult> {
   const db = getDb();
-  return db.transaction('rw', [db.events, db.schedules, db.sessions, db.days, db.plans, db.profile, db.settings, db.vocab], async () => {
+  return db.transaction('rw', CARD_TABLES(db), async () => {
     const existing = await db.events.where('commandId').equals(input.commandId).first();
     const session = await db.sessions.get(input.sessionId);
     if (!session) throw new Error('Session not found.');
@@ -479,65 +630,25 @@ export async function submitAnswer(input: AnswerInput): Promise<AnswerResult> {
     const item = session.items[idx];
     if (!item || item.state !== 'pending' || idx !== session.position) throw new SessionConflictError('This item was already answered.');
 
-    const [profile, settings, plans, vocab] = await Promise.all([db.profile.get('local'), db.settings.get('local'), db.plans.toArray(), db.vocab.get(item.vocabId)]);
+    const [profile, settings, plans] = await Promise.all([db.profile.get('local'), db.settings.get('local'), db.plans.toArray()]);
     if (!profile || !settings) throw new Error('Profile is not set up.');
 
-    const { event, schedule, goalJustMet } = await recordAttempt(
+    // What the card had already shown stands, whatever the screen reports now.
+    const cp = item.checkpoint;
+    const facts = settleAnswer({ outcome: input.outcome, hintCount: input.hintCount, revealed: input.revealed, manualOverride: input.manualOverride ?? false }, cp, item);
+    const { event, schedule, goalJustMet } = await recordCard(
       db,
-      {
-        commandId: input.commandId,
-        session,
-        item,
-        itemIndex: idx,
-        outcome: input.outcome,
-        hintCount: input.hintCount,
-        revealed: input.revealed,
-        selfRating: input.selfRating ?? null,
-        response: input.response ?? null,
-        manualOverride: input.manualOverride ?? false,
-        confidence: input.confidence ?? null,
-        startedAt: input.startedAt,
-        happenedAt: input.now,
-        activeMs: input.activeMs,
-        timezone: profile.timezone,
-        settings,
-        vocab,
-        spelling: input.spelling,
-      },
-      plans,
+      input.commandId,
+      session,
+      idx,
+      { ...facts, selfRating: input.selfRating ?? null, response: input.response ?? null, confidence: input.confidence ?? null, startedAt: input.startedAt, happenedAt: input.now, activeMs: input.activeMs, also: settleAlso(input.also ?? [], cp), spelling: input.spelling, restored: cp?.restored },
+      { profile, settings, plans },
     );
 
-    // A card that covers several words saves one answer for each of them.
-    for (const other of input.also ?? []) {
-      if (other.vocabId === item.vocabId) continue;
-      await recordAttempt(
-        db,
-        {
-          commandId: `${input.commandId}#${other.vocabId}`,
-          session,
-          item: { ...item, ...itemShape(other.vocabId, formatOf(item)) },
-          itemIndex: idx,
-          outcome: other.outcome,
-          hintCount: 0,
-          revealed: false,
-          selfRating: null,
-          response: null,
-          manualOverride: false,
-          confidence: null,
-          startedAt: input.now,
-          happenedAt: input.now,
-          activeMs: 0,
-          timezone: profile.timezone,
-          settings,
-          vocab: await db.vocab.get(other.vocabId),
-        },
-        plans,
-      );
-    }
-
-    const missed = input.outcome !== 'correct' || input.hintCount > 0 || input.revealed;
+    const missed = facts.outcome !== 'correct' || facts.hintCount > 0 || facts.revealed;
     const items = session.items.map((i) => ({ ...i }));
     items[idx] = { ...items[idx], state: 'done', eventId: event.id, missed };
+    delete items[idx].checkpoint;
 
     const requeued = await planReturn(db, session, items, idx, missed, settings, input.now);
     const nextIndex = nextPendingIndex(items, idx + 1);

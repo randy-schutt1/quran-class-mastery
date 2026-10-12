@@ -376,10 +376,14 @@ describe('progress report', () => {
     await study(['2026-10-01', '2026-10-03', '2026-10-12']);
     const [vocab, schedules, events, days, plans, sessions, settings] = await Promise.all([db.vocab.toArray(), db.schedules.toArray(), db.events.toArray(), db.days.toArray(), db.plans.toArray(), db.sessions.toArray(), db.settings.get('local')]);
     const report = buildProgressReport({ now: at('2026-10-12', '14:00:00'), tz: TZ, policy: policyOf(settings!), vocab, schedules, events, days, plans, sessions });
-    expect(report.coverage).toEqual({ eligible: 18, introduced: 4, quarantined: 0, total: 18 });
+    expect(report.coverage).toEqual({ eligible: 18, met: 4, recallStarted: 4, quarantined: 0, total: 18 });
     // Day 1 is the first exposure (no delay). Day 2 and 3 are delayed attempts: 8 in all, one missed.
-    expect(report.recall.allTime).toMatchObject({ correct: 7, attempts: 8, smallSample: true });
-    expect(report.recall.allTime.rate).toBeCloseTo(7 / 8);
+    // They were flashcards, which the learner marks: reported as self-marked, never as checked by the app.
+    expect(report.recall.allTime.self).toMatchObject({ correct: 7, attempts: 8, smallSample: true });
+    expect(report.recall.allTime.self.rate).toBeCloseTo(7 / 8);
+    expect(report.recall.allTime.checked).toMatchObject({ attempts: 0, rate: null });
+    expect(report.recall.allTime).toMatchObject({ corrected: 0, underADay: 0 });
+    expect(report.recall.allTime.recent.attempts).toBe(0);
     // The missed card comes back twice in the same session (once to get it right, once to confirm). Neither is delayed recall.
     expect(report.sameSession.attempts).toBe(2);
     expect(report.stages.new).toBe(14);
@@ -389,13 +393,15 @@ describe('progress report', () => {
     expect(report.delayedTested).toBe(4);
     expect(report.streak).toMatchObject({ current: 1, best: 1, todayDone: true });
     expect(report.totals.studyDays).toBe(3);
-    expect(report.bySkill.context.delayed).toMatchObject({ attempts: 0, rate: null });
-    expect(report.recognition.rate).toBeNull();
+    expect(report.bySkill.context.delayed.checked).toMatchObject({ attempts: 0, rate: null });
+    expect(report.bySkill.context.delayed.self).toMatchObject({ attempts: 0, rate: null });
+    expect(report.recognition.first.rate).toBeNull();
   });
 
   it('shows untested skills as untested, not as zero or as mastered', () => {
     expect(delayedRecall([], 'recall', null)).toEqual({ correct: 0, attempts: 0, rate: null, smallSample: false });
-    expect(recognitionAccuracy([], null).rate).toBeNull();
+    expect(recognitionAccuracy([], null).first.rate).toBeNull();
+    expect(recognitionAccuracy([], null).repeat.rate).toBeNull();
   });
 
   it('awards no retention milestone on day one, however many answers are right', async () => {

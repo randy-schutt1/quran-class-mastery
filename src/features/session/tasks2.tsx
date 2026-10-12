@@ -12,7 +12,7 @@ import type { ExampleRow, Outcome, SessionItem, VocabRow } from '@/domain/types'
 import { compareWritten, decoyLetters, lettersOf, sameLetters, type Spelling } from '@/lib/arabic-match';
 import { hashString, shuffled } from '@/lib/random';
 import type { StudyData } from '../data';
-import { Answer, Prompt, type TaskProps } from './tasks';
+import { Answer, answerFor, Prompt, savedUi, useGuard, type TaskProps } from './tasks';
 
 // The exercises added with the Path stages. Each one says what it is asking
 // for, checks the answer itself, and afterwards shows the word and, for an
@@ -38,8 +38,14 @@ const optionClass = (state: 'idle' | 'right' | 'wrong' | 'picked' | 'missed') =>
  * choose the word missing from an ayah, or tell a word from the ones written
  * with the same letters. Chosen answers never move a schedule.
  */
-export function ChoiceTask({ item, vocab, data, busy, onAnswer, onInteract }: TaskProps) {
-  const [picked, setPicked] = useState<string | null>(null);
+export function ChoiceTask({ item, vocab, data, busy, onAnswer, onInteract, checkpoint, onCheckpoint }: TaskProps) {
+  const [picked, setPicked] = useState<string | null>(savedUi<{ picked: string }>(checkpoint).picked ?? null);
+  const { saving, guard } = useGuard(onCheckpoint);
+  const pick = (id: string) => {
+    onInteract();
+    const answer = answerFor.checked(id === vocab.id, id);
+    guard({ exposed: true, first: answer, close: answer, ui: { picked: id } }, () => setPicked(id));
+  };
   const format = formatOf(item);
   const example = item.exampleId ? data.exampleById.get(item.exampleId) : undefined;
   const choices = (item.choices ?? []).map((id, i) => ({ id, vocab: data.vocabById.get(id), text: item.options?.[i] })).filter((c): c is { id: string; vocab: VocabRow; text: string | undefined } => !!c.vocab);
@@ -69,14 +75,14 @@ export function ChoiceTask({ item, vocab, data, busy, onAnswer, onInteract }: Ta
           <span className="text-3xl font-bold">{vocab.meanings.join(' / ')}</span>
         </Prompt>
       )}
-      <fieldset className="mt-4" disabled={picked !== null}>
+      <fieldset className="mt-4" disabled={picked !== null || saving}>
         <legend className="sr-only">Possible answers</legend>
         <div className="grid grid-cols-2 gap-2">
           {choices.map((c) => {
             const isRight = picked !== null && c.id === vocab.id;
             const isPick = picked === c.id;
             return (
-              <button key={c.id} type="button" aria-pressed={isPick} onClick={() => { setPicked(c.id); onInteract(); }} className={`${optionClass(isRight ? 'right' : isPick ? 'wrong' : 'idle')} !justify-center`}>
+              <button key={c.id} type="button" aria-pressed={isPick} onClick={() => pick(c.id)} className={`${optionClass(isRight ? 'right' : isPick ? 'wrong' : 'idle')} !justify-center`}>
                 <Arabic size="row">{c.text ?? c.vocab.arabic}</Arabic>
                 {isRight ? <span className="sr-only">Correct answer</span> : isPick ? <span className="sr-only">Your choice</span> : null}
               </button>
@@ -150,12 +156,13 @@ function AlsoListed({ data, vocab }: { data: StudyData; vocab: VocabRow }) {
  * learner puts the words in, in order; a couple of tiles do not belong. It is
  * a choice from what is on screen, so it moves no schedule.
  */
-export function WordTilesTask({ item, vocab, data, busy, onAnswer, onInteract }: TaskProps) {
+export function WordTilesTask({ item, vocab, data, busy, onAnswer, onInteract, checkpoint, onCheckpoint }: TaskProps) {
   const tiles = item.options ?? [];
   const parts = useMemo(() => entryParts(vocab.arabic) ?? [], [vocab.arabic]);
   const target = useMemo(() => parts.filter((p) => p.word).map((p) => p.text), [parts]);
-  const [used, setUsed] = useState<number[]>([]);
-  const [checked, setChecked] = useState(false);
+  const [used, setUsed] = useState<number[]>(savedUi<{ used: number[] }>(checkpoint).used ?? []);
+  const [checked, setChecked] = useState(!!checkpoint?.first);
+  const { saving, guard } = useGuard(onCheckpoint);
   const built = used.map((i) => tiles[i]);
   const full = built.length >= target.length;
   const right = built.length === target.length && built.every((w, i) => w === target[i]);
@@ -199,7 +206,15 @@ export function WordTilesTask({ item, vocab, data, busy, onAnswer, onInteract }:
             <Button onClick={() => setUsed([])} disabled={used.length === 0}>
               Clear
             </Button>
-            <Button variant="primary" onClick={() => { setChecked(true); onInteract(); }} disabled={!full}>
+            <Button
+              variant="primary"
+              onClick={() => {
+                onInteract();
+                const answer = answerFor.checked(right, built.join(' ') || null);
+                guard({ exposed: true, first: answer, close: answer, ui: { used } }, () => setChecked(true));
+              }}
+              disabled={!full || saving}
+            >
               Check
             </Button>
           </div>
@@ -256,9 +271,10 @@ export function AyahGap({ example, segmentIndex }: { example: ExampleRow; segmen
 
 // ---------- Every right answer: a spelling with several meanings, or a meaning with several words ----------
 
-export function SelectAllTask({ item, vocab, data, busy, onAnswer, onInteract }: TaskProps) {
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [checked, setChecked] = useState(false);
+export function SelectAllTask({ item, vocab, data, busy, onAnswer, onInteract, checkpoint, onCheckpoint }: TaskProps) {
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(savedUi<{ picked: string[] }>(checkpoint).picked ?? []));
+  const [checked, setChecked] = useState(!!checkpoint?.first);
+  const { saving, guard } = useGuard(onCheckpoint);
   const meanings = item.ask !== 'arabic';
   const correct = useMemo(() => new Set(item.group ?? [vocab.id]), [item.group, vocab.id]);
   const choices = (item.choices ?? []).map((id) => data.vocabById.get(id)).filter((v): v is VocabRow => !!v);
@@ -273,6 +289,12 @@ export function SelectAllTask({ item, vocab, data, busy, onAnswer, onInteract }:
     });
   };
   const outcome: Outcome = exact ? 'correct' : 'incorrect';
+  const also = [...correct].filter((id) => id !== vocab.id).map((vocabId) => ({ vocabId, outcome }));
+  const check = () => {
+    onInteract();
+    const answer = answerFor.checked(exact, [...picked].join(','), also);
+    guard({ exposed: true, first: answer, close: answer, ui: { picked: [...picked] } }, () => setChecked(true));
+  };
   return (
     <div>
       <Prompt label={meanings ? `Your course lists this spelling ${correct.size} times. Tap every meaning it gives.` : `Your course lists ${correct.size} words with this meaning. Tap every one.`}>
@@ -295,7 +317,7 @@ export function SelectAllTask({ item, vocab, data, busy, onAnswer, onInteract }:
         </div>
       </fieldset>
       {!checked ? (
-        <Button className="mt-4 w-full" variant="primary" disabled={picked.size === 0} onClick={() => { setChecked(true); onInteract(); }}>
+        <Button className="mt-4 w-full" variant="primary" disabled={picked.size === 0 || saving} onClick={check}>
           Check
         </Button>
       ) : (
@@ -305,7 +327,7 @@ export function SelectAllTask({ item, vocab, data, busy, onAnswer, onInteract }:
             className="mt-4 w-full"
             variant="primary"
             busy={busy}
-            onClick={() => onAnswer({ outcome, hintCount: 0, revealed: false, response: [...picked].join(','), also: [...correct].filter((id) => id !== vocab.id).map((vocabId) => ({ vocabId, outcome })) })}
+            onClick={() => onAnswer({ outcome, hintCount: 0, revealed: false, response: [...picked].join(','), also })}
           >
             Continue
           </Button>
@@ -321,30 +343,41 @@ export function SelectAllTask({ item, vocab, data, busy, onAnswer, onInteract }:
  * A board of pairs. Tap a word and a meaning, in either order. A pair counts
  * as known only if it was matched without a wrong try on either of its halves.
  */
-export function MatchTask({ item, vocab, data, busy, onAnswer, onInteract }: TaskProps) {
+export function MatchTask({ item, vocab, data, busy, onAnswer, onInteract, checkpoint, onCheckpoint }: TaskProps) {
+  const was = savedUi<{ matched: string[]; slips: string[] }>(checkpoint);
+  const { guard } = useGuard(onCheckpoint);
   const pairs = useMemo(() => (item.group ?? [vocab.id]).map((id) => data.vocabById.get(id)).filter((v): v is VocabRow => !!v), [item.group, vocab.id, data.vocabById]);
   const left = useMemo(() => shuffled(pairs, `${item.key}:l`), [pairs, item.key]);
   const rightSide = useMemo(() => shuffled(pairs, `${item.key}:r`), [pairs, item.key]);
   const [a, setA] = useState<string | null>(null);
   const [m, setM] = useState<string | null>(null);
-  const [matched, setMatched] = useState<Set<string>>(new Set());
-  const [slips, setSlips] = useState<Set<string>>(new Set());
+  // Pairs already matched and wrong tries already made come back as they were: a reload does not hand out a clean board.
+  const [matched, setMatched] = useState<Set<string>>(() => new Set(was.matched ?? []));
+  const [slips, setSlips] = useState<Set<string>>(() => new Set(was.slips ?? []));
   const [flash, setFlash] = useState<{ a: string; m: string } | null>(null);
   const [said, setSaid] = useState('');
 
   const tryPair = (arabicId: string | null, meaningId: string | null) => {
     if (!arabicId || !meaningId) return;
-    if (arabicId === meaningId) {
-      setMatched((s) => new Set(s).add(arabicId));
-      setSaid('Matched.');
-    } else {
-      setSlips((s) => new Set(s).add(arabicId).add(meaningId));
-      setFlash({ a: arabicId, m: meaningId });
-      setSaid('Not a pair.');
-      window.setTimeout(() => setFlash(null), 500);
-    }
-    setA(null);
-    setM(null);
+    const pair = arabicId === meaningId;
+    const nextMatched = pair ? new Set(matched).add(arabicId) : matched;
+    const nextSlips = pair ? slips : new Set(slips).add(arabicId).add(meaningId);
+    // Once the last pair is made the board is an answer; until then only what has been tried is kept.
+    const whole = nextMatched.size === pairs.length;
+    const answer = whole ? answerFor.checked(!nextSlips.has(vocab.id), null, pairs.filter((v) => v.id !== vocab.id).map((v) => ({ vocabId: v.id, outcome: nextSlips.has(v.id) ? ('incorrect' as const) : ('correct' as const) }))) : undefined;
+    guard({ ui: { matched: [...nextMatched], slips: [...nextSlips] }, ...(answer ? { exposed: true, first: answer, close: answer } : {}) }, () => {
+      if (pair) {
+        setMatched(nextMatched);
+        setSaid('Matched.');
+      } else {
+        setSlips(nextSlips);
+        setFlash({ a: arabicId, m: meaningId });
+        setSaid('Not a pair.');
+        window.setTimeout(() => setFlash(null), 500);
+      }
+      setA(null);
+      setM(null);
+    });
   };
   const pickA = (id: string) => {
     onInteract();
@@ -430,8 +463,9 @@ export function MatchTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
  * finds its form in the ayah. This asks about the written form only, which is
  * what the links between the Qur'an and the course actually establish.
  */
-export function SpotTask({ item, vocab, data, busy, onAnswer, onInteract }: TaskProps) {
-  const [picked, setPicked] = useState<number | null>(null);
+export function SpotTask({ item, vocab, data, busy, onAnswer, onInteract, checkpoint, onCheckpoint }: TaskProps) {
+  const [picked, setPicked] = useState<number | null>(savedUi<{ picked: number }>(checkpoint).picked ?? null);
+  const { saving, guard } = useGuard(onCheckpoint);
   const example = item.exampleId ? data.exampleById.get(item.exampleId) : undefined;
   const tokens = useMemo(() => {
     if (!example) return [];
@@ -472,7 +506,18 @@ export function SpotTask({ item, vocab, data, busy, onAnswer, onInteract }: Task
             const state = picked === null ? undefined : isTarget(t) ? 'right' : picked === i ? 'wrong' : undefined;
             return (
               <span key={i}>
-                <button type="button" className="ayah-token" data-state={state} disabled={picked !== null} aria-pressed={picked === i} onClick={() => { setPicked(i); onInteract(); }}>
+                <button
+                  type="button"
+                  className="ayah-token"
+                  data-state={state}
+                  disabled={picked !== null || saving}
+                  aria-pressed={picked === i}
+                  onClick={() => {
+                    onInteract();
+                    const answer = answerFor.checked(isTarget(t), t.text);
+                    guard({ exposed: true, first: answer, close: answer, ui: { picked: i } }, () => setPicked(i));
+                  }}
+                >
                   {t.text}
                 </button>
                 {gapAfter}
@@ -499,11 +544,15 @@ export function SpotTask({ item, vocab, data, busy, onAnswer, onInteract }: Task
 // ---------- A spelling with several known entries, typed ----------
 
 /** One Arabic prompt, one box for each meaning the course lists under it. The order of the answers does not matter. */
-export function TypedGroupTask({ item, vocab, data, busy, onAnswer, onInteract }: TaskProps) {
+export function TypedGroupTask({ item, vocab, data, busy, onAnswer, onInteract, checkpoint, onCheckpoint }: TaskProps) {
   const members = useMemo(() => (item.group ?? [vocab.id]).map((id) => data.vocabById.get(id)).filter((v): v is VocabRow => !!v), [item.group, vocab.id, data.vocabById]);
-  const [texts, setTexts] = useState<string[]>(() => members.map(() => ''));
-  const [result, setResult] = useState<Map<string, boolean> | null>(null);
-  const [gaveUp, setGaveUp] = useState(false);
+  const was = savedUi<{ texts: string[]; got: Record<string, boolean>; gaveUp: boolean }>(checkpoint);
+  const [texts, setTexts] = useState<string[]>(() => was.texts ?? members.map(() => ''));
+  const [result, setResult] = useState<Map<string, boolean> | null>(() => (was.got ? new Map(Object.entries(was.got)) : null));
+  const [gaveUp, setGaveUp] = useState(!!was.gaveUp);
+  const { saving, guard } = useGuard(onCheckpoint);
+  const typed = () => texts.map((t) => t.trim()).filter(Boolean).join(' | ') || null;
+  const others = members.filter((v) => v.id !== vocab.id);
   const first = useRef<HTMLInputElement>(null);
   useEffect(() => {
     first.current?.focus();
@@ -517,18 +566,25 @@ export function TypedGroupTask({ item, vocab, data, busy, onAnswer, onInteract }
       const hit = members.find((v) => !got.get(v.id) && gradeTyped(t, v.meanings, data.annotations.get(v.id)?.acceptedAnswers ?? []).matched);
       if (hit) got.set(hit.id, true);
     }
-    setResult(got);
+    const answer = answerFor.checked(!!got.get(vocab.id), typed(), others.map((v) => ({ vocabId: v.id, outcome: got.get(v.id) ? ('correct' as const) : ('incorrect' as const) })));
+    guard({ exposed: true, first: answer, close: answer, ui: { texts, got: Object.fromEntries(got) } }, () => setResult(got));
+  };
+  const giveUp = () => {
+    onInteract();
+    guard({ exposed: true, close: answerFor.shown(typed(), others.map((v) => ({ vocabId: v.id, outcome: 'revealed' as const }))), ui: { texts, gaveUp: true } }, () => setGaveUp(true));
   };
   const commit = (all: boolean | null) => {
     const outcomeOf = (id: string): Outcome => (gaveUp ? 'revealed' : (all ?? result?.get(id)) ? 'correct' : 'incorrect');
+    // "My answers meant the same" corrects only the entries the check did not accept; each is saved as a correction.
+    const corrected = (id: string) => all === true && !result?.get(id);
     onAnswer({
       outcome: outcomeOf(vocab.id),
       hintCount: 0,
       revealed: gaveUp,
       selfRating: 'good',
-      response: texts.map((t) => t.trim()).filter(Boolean).join(' | ') || null,
-      manualOverride: all === true,
-      also: members.filter((v) => v.id !== vocab.id).map((v) => ({ vocabId: v.id, outcome: outcomeOf(v.id) })),
+      response: typed(),
+      manualOverride: corrected(vocab.id),
+      also: others.map((v) => ({ vocabId: v.id, outcome: outcomeOf(v.id), ...(corrected(v.id) ? { manualOverride: true } : {}) })),
     });
   };
   const allRight = !!result && [...result.values()].every(Boolean);
@@ -555,13 +611,13 @@ export function TypedGroupTask({ item, vocab, data, busy, onAnswer, onInteract }
           </div>
         ))}
         {!shown ? (
-          <Button type="submit" variant="primary" className="w-full" disabled={texts.every((t) => !t.trim())}>
+          <Button type="submit" variant="primary" className="w-full" disabled={texts.every((t) => !t.trim()) || saving}>
             Check
           </Button>
         ) : null}
       </form>
       {!shown ? (
-        <button type="button" className="mt-2 inline-flex min-h-11 items-center text-sm text-ink-soft underline underline-offset-2" onClick={() => { setGaveUp(true); onInteract(); }}>
+        <button type="button" className="mt-2 inline-flex min-h-11 items-center text-sm text-ink-soft underline underline-offset-2" disabled={saving} onClick={giveUp}>
           I don&rsquo;t know, show me
         </button>
       ) : (
@@ -604,33 +660,50 @@ export function TypedGroupTask({ item, vocab, data, busy, onAnswer, onInteract }
  * the entry's own dictionary form is accepted as the right word too, with the
  * form in the ayah shown afterwards.
  */
-export function ArabicInputTask({ item, vocab, data, busy, onAnswer, onInteract, inAyah, lead }: TaskProps & { inAyah?: string; lead?: (answered: boolean) => ReactNode }) {
+export function ArabicInputTask({ item, vocab, data, busy, onAnswer, onInteract, checkpoint, onCheckpoint, inAyah, lead }: TaskProps & { inAyah?: string; lead?: (answered: boolean) => ReactNode }) {
   const tiles = data.settings.arabicInput !== 'keyboard';
   const target = inAyah ?? vocab.arabic;
-  const [text, setText] = useState('');
-  const [used, setUsed] = useState<number[]>([]);
-  const [tries, setTries] = useState(0);
-  const [verdict, setVerdict] = useState<Spelling | null>(null);
-  const [gaveUp, setGaveUp] = useState(false);
+  const was = savedUi<{ text: string; used: number[]; tries: number; verdict: Spelling | null; gaveUp: boolean }>(checkpoint);
+  const [text, setText] = useState(was.text ?? '');
+  const [used, setUsed] = useState<number[]>(was.used ?? []);
+  const [tries, setTries] = useState(was.tries ?? 0);
+  const [verdict, setVerdict] = useState<Spelling | null>(was.verdict ?? null);
+  const [gaveUp, setGaveUp] = useState(!!was.gaveUp);
+  const { saving, guard } = useGuard(onCheckpoint);
   const letters = useMemo(() => {
     const own = lettersOf(target);
     return shuffled([...own, ...decoyLetters(target, own.length > 5 ? 3 : 2, hashString(item.key + vocab.id))], `${item.key}:tiles`);
   }, [target, vocab.id, item.key]);
   const built = tiles ? used.map((i) => letters[i]).join('') : text;
-  const final = verdict !== null && (verdict !== 'near' || tries > 1);
   // In an ayah the word may carry an ending or a joined-on particle. Writing the word itself is still the right word.
-  const asListed = !!inAyah && verdict !== 'exact' && verdict !== 'letters' && sameLetters(built, vocab.arabic);
+  const listedAs = (v: Spelling | null) => !!inAyah && v !== null && v !== 'exact' && v !== 'letters' && sameLetters(built, vocab.arabic);
+  const asListed = listedAs(verdict);
+  // The word as listed settles the card at once. It can stand one letter from the form in the ayah, and "try once
+  // more" was then never offered and nothing else was either: the card had no way on.
+  const settles = (v: Spelling | null, n: number) => v !== null && (v !== 'near' || n > 1 || listedAs(v));
+  const final = settles(verdict, tries);
   const right = verdict === 'exact' || verdict === 'letters' || asListed;
 
   const check = () => {
     onInteract();
-    setTries((t) => t + 1);
-    setVerdict(compareWritten(built, target));
+    const v = compareWritten(built, target);
+    const n = tries + 1;
+    const ok = v === 'exact' || v === 'letters' || listedAs(v);
+    // "One letter out, try once more" gives nothing away; the verdict that settles the card does.
+    const answer = settles(v, n) ? { ...answerFor.checked(ok, built || null), spelling: v } : undefined;
+    guard({ ui: { text, used, tries: n, verdict: v }, hints: n > 1 ? 1 : 0, ...(answer ? { exposed: true, first: answer, close: answer } : {}) }, () => {
+      setTries(n);
+      setVerdict(v);
+    });
   };
   const again = () => {
     setVerdict(null);
     setUsed([]);
     setText('');
+  };
+  const giveUp = () => {
+    onInteract();
+    guard({ exposed: true, close: answerFor.shown(built || null), ui: { text, used, gaveUp: true } }, () => setGaveUp(true));
   };
   const shown = final || gaveUp;
 
@@ -664,7 +737,7 @@ export function ArabicInputTask({ item, vocab, data, busy, onAnswer, onInteract,
                 <Button onClick={() => setUsed([])} disabled={used.length === 0}>
                   Clear
                 </Button>
-                <Button variant="primary" onClick={check} disabled={used.length === 0}>
+                <Button variant="primary" onClick={check} disabled={used.length === 0 || saving}>
                   Check
                 </Button>
               </div>
@@ -684,20 +757,20 @@ export function ArabicInputTask({ item, vocab, data, busy, onAnswer, onInteract,
           </label>
           <div className="mt-1 flex gap-2">
             <input id="write-arabic" lang="ar" dir="rtl" className={`${inputClass} arabic text-2xl`} value={text} onChange={(e) => { setText(e.target.value); onInteract(); }} autoComplete="off" autoCorrect="off" spellCheck={false} />
-            <Button type="submit" variant="primary" disabled={!text.trim()}>
+            <Button type="submit" variant="primary" disabled={!text.trim() || saving}>
               Check
             </Button>
           </div>
         </form>
       ) : null}
 
-      {verdict === 'near' && !final && !asListed ? (
+      {verdict === 'near' && !final ? (
         <Notice tone="warn" className="mt-4" title="Very close: one letter is out" action={<Button variant="primary" onClick={again}>Try once more</Button>}>
           This is not counted as a miss. Have one more go.
         </Notice>
       ) : null}
       {!shown && verdict === null ? (
-        <button type="button" className="mt-2 inline-flex min-h-11 items-center text-sm text-ink-soft underline underline-offset-2" onClick={() => { setGaveUp(true); onInteract(); }}>
+        <button type="button" className="mt-2 inline-flex min-h-11 items-center text-sm text-ink-soft underline underline-offset-2" disabled={saving} onClick={giveUp}>
           I don&rsquo;t know, show me
         </button>
       ) : null}

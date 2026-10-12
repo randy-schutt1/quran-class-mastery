@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { isIntroduction } from '@/domain/formats';
 import { ayahByExampleId, exampleFromAyah, type QuranIndex } from '@/domain/quran';
 import type { AnnotationRow, DayRow, EventRow, ExampleRow, LessonRow, PackRow, PlanRow, ProfileRow, ScheduleRow, SessionRow, SettingsRow, VocabRow } from '@/domain/types';
 import { useLive } from '@/lib/use-live';
@@ -29,7 +30,14 @@ export interface StudyData {
   exampleById: { get(id: string): ExampleRow | undefined };
   /** The whole Qur'an with its links to this course, once loaded; null for a course it was not made for. */
   quran: QuranIndex | null;
+  /** Words with at least one recall answer: on a schedule. "Recall started". */
   recallByVocab: Map<string, ScheduleRow>;
+  /**
+   * Words that have been met: shown as a new word, or already on a recall
+   * schedule (the only sign there is for a word scheduled before introductions
+   * were recorded, or first asked in a quiz). Met says nothing about memory.
+   */
+  met: Set<string>;
   scheduleByCard: Map<string, ScheduleRow>;
   /** The English verse translation, when this copy of the app carries one. */
   translation: TranslationIndex | null;
@@ -85,9 +93,19 @@ async function load() {
   return { profile, settings, plans, packs, lessons, vocab, examples, schedules, days, annotations, open };
 }
 
+/** The words that have been shown as new, from the introduction cards on record. */
+async function introducedIds(): Promise<string[]> {
+  const ids = new Set<string>();
+  await getDb().events.each((e) => {
+    if (isIntroduction(e)) ids.add(e.vocabId);
+  });
+  return [...ids];
+}
+
 /** Everything the study screens need, kept live. Events are loaded separately where reports need them. */
 export function useStudyData(): { data: StudyData | null; loading: boolean; error: unknown } {
   const live = useLive(load, []);
+  const shown = useLive(introducedIds, []).data;
   const loadedQuran = useQuran();
   const translation = useTranslation();
   const reviews = useLive(mappingReviews, []).data;
@@ -133,12 +151,13 @@ export function useStudyData(): { data: StudyData | null; loading: boolean; erro
       exampleById: exampleLookup(d.examples, quran),
       quran,
       recallByVocab: new Map(d.schedules.filter((s) => s.skill === 'recall').map((s) => [s.vocabId, s])),
+      met: new Set<string>([...(shown ?? []), ...d.schedules.filter((s) => s.skill === 'recall').map((s) => s.vocabId)]),
       scheduleByCard: new Map(d.schedules.map((s) => [s.cardId, s])),
       translation: quran && translation ? translation.index : null,
       mappings,
       notices,
     };
-  }, [live.data, loadedQuran, translation, reviews]);
+  }, [live.data, loadedQuran, translation, reviews, shown]);
   return { data, loading: live.loading, error: live.error };
 }
 

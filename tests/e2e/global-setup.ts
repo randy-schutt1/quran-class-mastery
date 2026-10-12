@@ -18,6 +18,8 @@ import { CloudCallError, createFakeCloud, type FakeCloud } from '../shared/fake-
 //   POST /__test/reset            a fresh database and an empty bucket
 //   GET  /__test/events           how many events and link decisions the database holds
 //   POST /__test/outage?on=1|0    make the API and the storage drop every connection, the way a lost network does
+//   POST /__test/stall?on=1|after|0   make them accept every request and never answer, the way a stalled connection
+//                                 does; with "after", the request is acted on first and then never answered
 //   POST /__test/files            put invented files in the bucket: { list, objects: { path: base64 } }
 //   POST /__test/own-files        put the owner's real files there, from what `npm run files:prepare` laid out on
 //                                 this Mac (work/private-files/); answers { staged: false } where that is absent
@@ -45,6 +47,13 @@ async function readBody(req: IncomingMessage): Promise<string> {
 export default async function globalSetup(): Promise<() => Promise<void>> {
   let cloud: FakeCloud = await createFakeCloud();
   let outage = false;
+  // Requests held open without an answer, so they can be let go when the stall ends.
+  let stall: 'off' | 'before' | 'after' = 'off';
+  const held = new Set<import('node:net').Socket>();
+  const hold = (req: IncomingMessage) => {
+    held.add(req.socket);
+    req.socket.once('close', () => held.delete(req.socket));
+  };
   // Files too large to hold in memory are served from where they were staged.
   let onDisk = new Map<string, string>();
   const server: Server = createServer((req, res) => {
@@ -60,13 +69,22 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
           outage = url.searchParams.get('on') === '1';
           return send(200, { outage });
         }
+        if (path === '/__test/stall' && req.method === 'POST') {
+          const on = url.searchParams.get('on');
+          stall = on === '1' ? 'before' : on === 'after' ? 'after' : 'off';
+          if (stall === 'off') for (const socket of held) socket.destroy();
+          return send(200, { stall });
+        }
         if (outage && (path.startsWith('/rest/') || path.startsWith('/storage/'))) return void req.socket.destroy();
+        if (stall === 'before' && req.method !== 'OPTIONS' && (path.startsWith('/rest/') || path.startsWith('/storage/'))) return void hold(req);
         if (req.method === 'OPTIONS') return send(200, {});
         if (path === '/__test/reset' && req.method === 'POST') {
           await cloud.close();
           cloud = await createFakeCloud();
           onDisk = new Map();
           outage = false;
+          stall = 'off';
+          for (const socket of held) socket.destroy();
           return send(200, { ok: true });
         }
         if (path === '/__test/events') {
@@ -118,7 +136,10 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
         if (!rpc || req.method !== 'POST') return send(404, { code: 'PGRST125', message: 'Not found' });
         if (!req.headers.apikey || req.headers['content-profile'] !== 'quran_mastery') return send(401, { code: 'PGRST301', message: 'No API key or schema' });
         const args = JSON.parse((await readBody(req)) || '{}') as Record<string, unknown>;
-        return send(200, await cloud.call(rpc[1], args, key));
+        const result = await cloud.call(rpc[1], args, key);
+        // Acted on, and the answer never sent.
+        if (stall === 'after') return void hold(req);
+        return send(200, result);
       } catch (error) {
         if (error instanceof CloudCallError) return send(STATUS[error.code] ?? 400, { code: error.code, message: error.message });
         return send(500, { code: 'XX000', message: String((error as Error)?.message ?? error) });
@@ -130,6 +151,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     server.listen(CLOUD_PORT, '127.0.0.1', resolve);
   });
   return async () => {
+    for (const socket of held) socket.destroy();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await cloud.close();
   };

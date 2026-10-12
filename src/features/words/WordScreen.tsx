@@ -144,7 +144,8 @@ function WordDetail({ v, data }: { v: VocabRow; data: StudyData }) {
         <ul className="mt-2 divide-y divide-line text-sm">
           {(Object.keys(SKILL_LABEL) as Skill[]).map((skill) => {
             const row = data.scheduleByCard.get(cardIdOf(v.id, skill));
-            const stage = stageOf(row, now, tz, policy);
+            // Being shown a word is meeting it for recall; the other skills start with their own first answer.
+            const stage = stageOf(row, now, tz, policy, skill === 'recall' && data.met.has(v.id));
             const predicted = row ? predictedRecall(row, now) : null;
             const off = !data.profile.enabledSkills.includes(skill);
             return (
@@ -160,7 +161,7 @@ function WordDetail({ v, data }: { v: VocabRow; data: StudyData }) {
                       ? 'No usable ayah example for this word.'
                       : off
                         ? 'Not started. This skill is switched off in Settings.'
-                        : STAGE_HELP.new}
+                        : STAGE_HELP[stage]}
                   {predicted !== null ? ` Scheduler’s estimate of recall now: about ${Math.round(predicted * 100)}% (a prediction).` : ''}
                 </p>
               </li>

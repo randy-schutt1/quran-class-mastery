@@ -18,11 +18,12 @@ import type { useStart } from '../shared/useStart';
 export function StageDots({ step }: { step: StepState }) {
   const done = STAGES.filter((s) => step.stages[s] === 'done').length;
   return (
-    <ol className="flex items-center gap-1" aria-label={`${done} of 6 stages done`}>
+    // Sized in pixels on purpose: these are marks, not text, and six of them must fit beside a label at any text size.
+    <ol className="flex max-w-full items-center gap-[4px]" aria-label={`${done} of 6 stages done`}>
       {STAGES.map((s) => {
         const st = step.stages[s];
         return (
-          <li key={s} title={`${STAGE_INFO[s].title}: ${st === 'done' ? 'done' : st === 'open' ? 'open' : 'not yet'}`} className={`h-2 w-5 rounded-full ${st === 'done' ? 'bg-emerald' : st === 'open' ? 'border border-emerald bg-emerald-wash' : 'bg-surface-2'}`}>
+          <li key={s} title={`${STAGE_INFO[s].title}: ${st === 'done' ? 'done' : st === 'open' ? 'open' : 'not yet'}`} className={`h-[8px] w-[20px] min-w-0 shrink rounded-full ${st === 'done' ? 'bg-emerald' : st === 'open' ? 'border border-emerald bg-emerald-wash' : 'bg-surface-2'}`}>
             <span className="sr-only">
               {STAGE_INFO[s].title}: {st === 'done' ? 'done' : st === 'open' ? 'open' : 'not yet'}
             </span>

@@ -74,7 +74,7 @@ test('real course: built in on first launch with true counts; study, path, words
   const withAWord = await stat('At least one word');
   expect(withAWord).toBeGreaterThan(50);
   expect(withAWord).toBeLessThan(6236);
-  expect(await stat('Every word known')).toBeLessThanOrEqual(await stat('Half or more'));
+  expect(await stat('Every word linked')).toBeLessThanOrEqual(await stat('Half or more'));
   await expect(page.getByRole('link', { name: 'Tanzil Project (tanzil.net)' })).toBeVisible();
   // Each ayah on screen is, character for character, an ayah of the Tanzil text.
   const tanzil = await page.evaluate(async () => {

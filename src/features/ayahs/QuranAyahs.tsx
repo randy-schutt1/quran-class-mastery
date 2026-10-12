@@ -3,10 +3,11 @@
 import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Arabic, AyahText, WordArabic } from '@/components/arabic';
-import { Bar, Button, EmptyState, LinkButton, PageTitle, Panel } from '@/components/ui';
+import { Bar, Button, Disclosure, EmptyState, LinkButton, PageTitle, Panel, Segmented } from '@/components/ui';
 import { translationCredit } from '@/domain/alignment';
 import { isVocabEligible } from '@/domain/content';
-import { exampleFromAyah, quranOverview, type AyahReading, type QuranIndex } from '@/domain/quran';
+import { corpusCoverage, exampleFromAyah, heldSet, quranOverview, startedSet, type AyahReading, type QuranIndex } from '@/domain/quran';
+import { policyOf } from '@/services/study';
 import { useTranslation, type StudyData } from '../data';
 import { startQuiz } from '../session-start';
 import { StartFeedback } from '../shared/OpenSessionDialog';
@@ -14,13 +15,18 @@ import { useStart } from '../shared/useStart';
 
 const PAGE = 15;
 
-/** "Has started this entry, and the entry is in use". Words not yet started are never highlighted. */
+/** The entries lit by default: usable and started. See domain/quran.ts, startedSet. */
 export function knowsOf(data: StudyData): (vocabId: string) => boolean {
-  return (id) => {
-    const v = data.vocabById.get(id);
-    return !!v && isVocabEligible(v) && data.recallByVocab.has(id);
-  };
+  return startedSet(data.vocabById, data.recallByVocab);
 }
+
+/** The narrower set: recalled after a gap and not since lapsed. See domain/quran.ts, heldSet. */
+export function heldOf(data: StudyData, now: Date): (vocabId: string) => boolean {
+  return heldSet(data.vocabById, data.recallByVocab, now, data.profile.timezone, policyOf(data.settings));
+}
+
+type View = 'started' | 'held';
+const VIEW_WORDS: Record<View, string> = { started: 'words you have started', held: 'words you have recalled after a gap' };
 
 /** Where the text and the matching come from. Tanzil's licence asks for this wherever its text is shown. */
 export function QuranCredit({ className = '' }: { className?: string }) {
@@ -51,7 +57,7 @@ export function QuranCredit({ className = '' }: { className?: string }) {
   );
 }
 
-function AyahCard({ reading, data }: { reading: AyahReading; data: StudyData }) {
+function AyahCard({ reading, data, view }: { reading: AyahReading; data: StudyData; view: View }) {
   const [active, setActive] = useState<number | null>(null);
   const a = reading.ayah;
   const picked = active !== null ? (reading.known.get(active) ?? []).map((id) => data.vocabById.get(id)).filter((v): v is NonNullable<typeof v> => !!v) : [];
@@ -76,8 +82,8 @@ function AyahCard({ reading, data }: { reading: AyahReading; data: StudyData }) 
           Qur&rsquo;an {a.surah}:{a.ayah}
         </p>
         <p className="text-sm text-ink-soft">
-          {left === 0 ? <span className="mr-2 rounded-full bg-emerald px-2 py-0.5 text-xs font-semibold text-on-emerald">Every word</span> : null}
-          You know {reading.readable} of {a.words} {a.words === 1 ? 'word' : 'words'}
+          {left === 0 ? <span className="mr-2 rounded-full bg-emerald px-2 py-0.5 text-xs font-semibold text-on-emerald">Every word linked</span> : null}
+          {reading.readable} of {a.words} {a.words === 1 ? 'word is a form' : 'words are forms'} of {VIEW_WORDS[view]}
         </p>
       </div>
       <Arabic as="p" size="ayah" className="mt-2 text-center">
@@ -94,30 +100,43 @@ function AyahCard({ reading, data }: { reading: AyahReading; data: StudyData }) 
             ))}
           </span>
         ) : (
-          <p className="pt-2.5 text-sm text-ink-soft">Say what each highlighted word means, then tap it to check.</p>
+          <p className="pt-2.5 text-sm text-ink-soft">Say what each highlighted word means in your course, then tap it to check.</p>
         )}
       </div>
     </Panel>
   );
 }
 
-/** Words in ayahs, drawn from the whole Qur'an: what the learner can already pick out, most complete ayahs first. */
+/** Words in ayahs, drawn from the whole Qur'an: the forms linked to what the learner has started, most complete ayahs first. */
 export function QuranAyahs({ data, quran }: { data: StudyData; quran: QuranIndex }) {
   const s = useStart();
   const [shown, setShown] = useState(PAGE);
-  const overview = useMemo(() => quranOverview(quran, knowsOf(data)), [quran, data]);
-  const share = overview.words > 0 ? (100 * overview.readableWords) / overview.words : 0;
+  const [view, setView] = useState<View>('started');
+  const overview = useMemo(() => quranOverview(quran, view === 'held' ? heldOf(data, new Date()) : knowsOf(data)), [quran, data, view]);
+  // The same count over every usable entry of the course: what the links could reach at most.
+  const course = useMemo(() => corpusCoverage(quran, (id) => { const v = data.vocabById.get(id); return !!v && isVocabEligible(v); }), [quran, data.vocabById]);
+  const pct = (n: number) => { const share = overview.words > 0 ? (100 * n) / overview.words : 0; return `${share < 10 ? share.toFixed(1) : Math.round(share)}%`; };
+  const started = data.recallByVocab.size > 0;
 
   return (
     <div>
-      <PageTitle title="Words in ayahs" lead="Every ayah of the Qur&rsquo;an that has a word you have started learning. The ones you can read most of come first, and more words light up as you learn them." />
+      <PageTitle title="Words in ayahs" lead="Every ayah of the Qur&rsquo;an that has a form of a word you have started. The ayahs with the largest share of such words come first, and more words light up as you start them." />
       <StartFeedback s={s} />
 
       <Panel>
-        <div className="grid grid-cols-3 gap-3">
+        <Segmented
+          legend="Light up"
+          value={view}
+          onChange={(v) => { setView(v); setShown(PAGE); }}
+          options={[
+            { value: 'started', label: 'Words started', hint: 'Answered from memory at least once, right or wrong.' },
+            { value: 'held', label: 'Recalled after a gap', hint: 'Recalled unaided on a later day, and not since missed or overdue.' },
+          ]}
+        />
+        <div className="mt-4 grid grid-cols-3 gap-3">
           <div>
             <p className="text-2xl font-bold tabular-nums">{overview.all.toLocaleString()}</p>
-            <p className="text-sm font-medium">Every word known</p>
+            <p className="text-sm font-medium">Every word linked</p>
             <p className="text-xs text-ink-soft">ayahs</p>
           </div>
           <div>
@@ -135,7 +154,11 @@ export function QuranAyahs({ data, quran }: { data: StudyData; quran: QuranIndex
           <Bar value={overview.readableWords} max={overview.words} label={`${overview.readableWords.toLocaleString()} of ${overview.words.toLocaleString()} words`} />
         </div>
         <p className="mt-2 text-sm text-ink-soft">
-          {overview.readableWords.toLocaleString()} of the Qur&rsquo;an&rsquo;s {overview.words.toLocaleString()} words ({share < 10 ? share.toFixed(1) : Math.round(share)}%) are forms of words you have started. Started is not the same as remembered: Progress shows what has held up after a gap.
+          {overview.readableWords.toLocaleString()} of the Qur&rsquo;an&rsquo;s {overview.words.toLocaleString()} words ({pct(overview.readableWords)}) are forms of {VIEW_WORDS[view]}.
+          {overview.attachedOnlyWords > 0 ? ` In ${overview.attachedOnlyWords.toLocaleString()} more, only a short word written onto the word (such as “and”, “in” or “for”) is one of them; the word itself is not, and is not counted.` : ''}
+        </p>
+        <p className="mt-2 text-sm">
+          These are links between written forms, made by rule and checked by nobody. A highlighted word is a form of a course word. That does not say you remember the word, or that it means here what your course lists{view === 'started' ? ': a word counts as started from its first recall answer, right or wrong' : ''}. Progress shows what has held up after a gap.
         </p>
         {overview.open.length > 0 ? (
           <Button className="mt-3" variant="primary" busy={s.busy} onClick={() => s.start((replace) => startQuiz(data, { mode: 'context', count: 10, lessonIds: null, includeNew: false, exam: false, title: 'Words in ayahs' }, replace))}>
@@ -144,16 +167,42 @@ export function QuranAyahs({ data, quran }: { data: StudyData; quran: QuranIndex
         ) : null}
       </Panel>
 
+      <Disclosure id="quran-coverage" title="How far the course&rsquo;s words reach" className="mt-3" hint="The whole course against the whole text, and what the count leaves out.">
+        <dl className="grid grid-cols-2 gap-3 text-sm">
+          <div>
+            <dt className="text-ink-soft">Words that are a form of a course entry</dt>
+            <dd className="text-lg font-bold tabular-nums">{course.wholeLinked.toLocaleString()} ({pct(course.wholeLinked)})</dd>
+          </div>
+          <div>
+            <dt className="text-ink-soft">Counting words with only an attached particle</dt>
+            <dd className="text-lg font-bold tabular-nums">{course.anyLinked.toLocaleString()} ({pct(course.anyLinked)})</dd>
+          </div>
+        </dl>
+        <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-ink-soft">
+          <li>Out of {course.words.toLocaleString()} words: every word of all {course.ayahs.toLocaleString()} ayahs of the Uthmani text as shown here. Pause and prostration signs are not counted as words, and nor is the basmala printed before a surah&rsquo;s first ayah.</li>
+          <li>{course.wordsInUnlinkedAyahs.toLocaleString()} of those words are in ayahs with no link at all, among them the few ayahs where the text and the grammar file divide the words differently. They stay in the total and can never be linked.</li>
+          <li>A word is counted once, however many course entries it is linked to. Entries held back for review are left out.</li>
+          <li>The second figure is larger because it adds words where only a particle written onto them is a course entry. Knowing the particle does not give the word.</li>
+          <li>Both count links between written forms. Neither is a share of the Qur&rsquo;an that is understood, and neither is the workbook&rsquo;s own figure, which states no method.</li>
+        </ul>
+      </Disclosure>
+
       {overview.open.length === 0 ? (
         <div className="mt-4">
-          <EmptyState title="Your first ayahs open with your first words" action={<LinkButton href="/" variant="primary">Start today&rsquo;s session</LinkButton>}>
-            Learn a few words and come back: every ayah that contains them will be here, with those words highlighted.
-          </EmptyState>
+          {view === 'held' && started ? (
+            <EmptyState title="No word has been recalled after a gap yet" action={<Button onClick={() => setView('started')}>Show words started</Button>}>
+              A word appears here once you have recalled it unaided on a later day than you last answered it. It leaves again if it is then missed or left well past its review date.
+            </EmptyState>
+          ) : (
+            <EmptyState title="Your first ayahs open with your first words" action={<LinkButton href="/" variant="primary">Start today&rsquo;s session</LinkButton>}>
+              Start a few words and come back: every ayah that contains a form of them will be here, with those words highlighted. A word is started when you first answer it from memory; reading it or choosing it from options is not enough.
+            </EmptyState>
+          )}
         </div>
       ) : (
         <ul className="mt-4 space-y-3">
           {overview.open.slice(0, shown).map((r) => (
-            <AyahCard key={r.ayah.index} reading={r} data={data} />
+            <AyahCard key={r.ayah.index} reading={r} data={data} view={view} />
           ))}
         </ul>
       )}

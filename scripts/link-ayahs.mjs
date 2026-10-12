@@ -516,6 +516,26 @@ if (process.argv.includes('--hold-examples')) {
 
 const linkedWords = linksByAyah.reduce((n, l) => n + new Set(l.map((x) => x[0])).size, 0);
 const linkedEntries = [...stats.values()].filter((s) => s.words > 0).length;
+
+// The same counts stated over the whole text as the app shows it, which is the
+// one denominator the app's screens use (src/domain/quran.ts, corpusCoverage).
+// Every ayah is in it, the ones left out above included: their words are in the
+// total and can never be linked. A word is counted once however many entries it
+// is linked to. "Whole" means the word itself is a form of an entry; a word
+// with only a particle written onto it linked (kind 3) is in "any" alone.
+const ATTACHED = 3;
+const text = { words: 0, inSkipped: 0, whole: 0, any: 0, ayahsWhole: 0, ayahsEvery: 0 };
+ayahs.forEach((y, i) => {
+  const n = y.wordTokens.length;
+  text.words += n;
+  if (!y.words) text.inSkipped += n;
+  const any = new Set(linksByAyah[i].map((l) => l[0]));
+  const whole = new Set(linksByAyah[i].filter((l) => l[2] !== ATTACHED).map((l) => l[0]));
+  text.any += any.size;
+  text.whole += whole.size;
+  if (whole.size > 0) text.ayahsWhole += 1;
+  if (n > 0 && whole.size === n) text.ayahsEvery += 1;
+});
 const output = {
   format: 'qcm-ayah-links',
   version: 1,
@@ -538,6 +558,12 @@ const output = {
     entries: entries.length,
     entriesLinked: linkedEntries,
     wordsLeftAmbiguous: tiedWords,
+    textWords: text.words,
+    textWordsInSkippedAyahs: text.inSkipped,
+    textWordsWholeLinked: text.whole,
+    textWordsAnyLinked: text.any,
+    ayahsWholeLinked: text.ayahsWhole,
+    ayahsEveryWordLinked: text.ayahsEvery,
   },
   skipped,
   mismatched,
@@ -569,6 +595,8 @@ console.log(`The course's own example links, against the grammar file: ${JSON.st
 
 const c = output.counts;
 console.log(`Ayahs: ${c.ayahs}; with at least one linked word: ${c.ayahsLinked}; left out because the text and grammar file count words differently: ${c.ayahsSkipped}; single words left out for a spelling difference: ${c.wordsSkipped}.`);
-console.log(`Words: ${c.words}; linked to a course entry: ${c.wordsLinked} (${((100 * c.wordsLinked) / c.words).toFixed(1)}%); left unlinked as ambiguous: ${c.wordsLeftAmbiguous}.`);
+console.log(`Words the linker could compare: ${c.words}; with any link: ${c.wordsLinked} (${((100 * c.wordsLinked) / c.words).toFixed(1)}%); left unlinked as ambiguous: ${c.wordsLeftAmbiguous}.`);
+console.log(`Over the whole text as shown (${c.textWords} words, ${c.textWordsInSkippedAyahs} of them in the ayahs left out): the word itself a form of an entry: ${c.textWordsWholeLinked} (${((100 * c.textWordsWholeLinked) / c.textWords).toFixed(2)}%); any link, attached particles included: ${c.textWordsAnyLinked} (${((100 * c.textWordsAnyLinked) / c.textWords).toFixed(2)}%).`);
+console.log(`Ayahs with a word that is itself a form of an entry: ${c.ayahsWholeLinked}; with every word one: ${c.ayahsEveryWordLinked}.`);
 console.log(`Course entries: ${c.entries}; linked to at least one ayah: ${c.entriesLinked}.`);
 console.log(`course/ayah-links.json: ${(Buffer.byteLength(outText) / 1024).toFixed(0)} KB.`);

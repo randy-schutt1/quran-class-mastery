@@ -70,6 +70,22 @@ export function isRecallFormat(x: { format?: Format; taskType: TaskType }): bool
   return FORMATS[formatOf(x)].scoring;
 }
 
+const SELF_GRADED: ReadonlySet<Format> = new Set<Format>(['flash-meaning', 'say-arabic', 'context-meaning']);
+
+/**
+ * An exercise the learner marks themselves: the answer is shown and they say
+ * how it went. Nothing checked it, so it is reported as self-reported, apart
+ * from answers the app checked.
+ */
+export function isSelfGraded(x: { format?: Format; taskType: TaskType }): boolean {
+  return SELF_GRADED.has(formatOf(x));
+}
+
+/** A card that puts the word and its meaning on screen the moment it is drawn, with nothing asked first. */
+export function showsAnswerAtOnce(x: { format?: Format; taskType: TaskType }): boolean {
+  return x.taskType === 'teach';
+}
+
 /** The fields that follow from a format, for building a session item. */
 export function itemShape(vocabId: string, format: Format): Pick<SessionItem, 'cardId' | 'vocabId' | 'skill' | 'taskType' | 'format'> {
   const f = FORMATS[format];
