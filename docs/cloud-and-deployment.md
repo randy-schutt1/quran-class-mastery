@@ -58,3 +58,24 @@ The section above describes the state before this. What is live now:
 ## Changed later on 2026-10-10 (0.3.0): the hosted copy includes the course
 
 Owner decision: fix the workbook's course into the app rather than import it. The host now runs `npm run build`, which builds `course/pack.json` in. `npm run deploy` then checks that the course on the host is byte-for-byte the tracked file and that no course text, PDF or credential appears anywhere else. The statements above that the hosted build "never includes the course" describe 0.2.1.
+
+## What is saved where, and what a failure costs (2026-10-11)
+
+| | Where it is | Lost if this device is lost |
+|---|---|---|
+| An answer, the moment it is given | This device | Only if it had not yet been confirmed in the profile |
+| An answer the database has answered for | This device and the profile | No |
+| A setting, a note, a milestone, a plan, a decision about a translation link | This device, and the profile once confirmed | Only what was still waiting |
+| The words typed in an answer | This device only | Yes |
+| A session that is still open, with what its current card has shown | This device only | Yes |
+| Corrections made in Owner tools | This device only | Yes |
+| PDFs added to the library by hand | This device only | Yes |
+| The verse translation and the course PDFs | Private storage, fetched to each device that has the profile open | No: fetched again |
+
+Settings, Your profile shows the first three as separate lines: saved on this device, confirmed in your profile, waiting to be sent. An answer counts as confirmed only after the database has answered for it.
+
+**A request that is not answered.** A call to the database is given up after 20 seconds (`CLOUD_TIMEOUT_MS`); a download after 30 seconds with nothing arriving (`DOWNLOAD_IDLE_MS`). It is reported as "did not answer in time", which is a different state from "could not be reached": the request may have arrived. Nothing from it is counted as confirmed. The next sync sends it again, and the database stores nothing twice. Study is never held up by any of this: an answer is saved on the device first, always.
+
+**Recovery.** A new device: open the site and type the passphrase. A forgotten passphrase with a device still open: change it there. A forgotten passphrase with no device open: the profile cannot be opened, and there is no reset. A lost database: every device that had the profile open still holds the whole history, and a backup file carries it. A device with the profile open is not reminded to make a backup, by the owner's choice, so that file is the owner's own to remember.
+
+**Stale lines above.** The sections dated before 0.3.0 describe a site deployed from the Mac, with no course in it and no database connection. Since 2026-10-10 Vercel builds from GitHub on a merge to `main`, the course is built in, and the profile's database is connected. Those sections are kept as history.

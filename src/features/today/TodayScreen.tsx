@@ -136,7 +136,7 @@ export function TodayScreen() {
       ) : null}
 
       {error ? (
-        <Notice tone="error" className="mb-4" title="The session could not be started">
+        <Notice tone="error" className="mb-4" title={error.endsWith('is still open.') ? 'The session could not be ended' : 'The session could not be started'}>
           {error}
         </Notice>
       ) : null}
@@ -342,7 +342,14 @@ export function TodayScreen() {
         footer={
           <>
             <Button onClick={() => setConfirmEnd(false)}>Keep it</Button>
-            <Button variant="primary" onClick={() => { if (open) void endSession(open.id); setConfirmEnd(false); }}>
+            <Button
+              variant="primary"
+              onClick={() => {
+                // Ending can save the card the session is on. If that cannot be saved the session stays open, and this says why.
+                if (open) endSession(open.id).catch((err) => { void logError('today.end', err); setError(`${describeStorageError(err)} The session was not ended and is still open.`); });
+                setConfirmEnd(false);
+              }}
+            >
               End session
             </Button>
           </>

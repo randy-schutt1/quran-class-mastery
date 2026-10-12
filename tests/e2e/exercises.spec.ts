@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { mkdirSync } from 'node:fs';
-import { collectErrors, currentCard, finishSession, nextStage, ownFiles, rows, shot, smallTargets, type CurrentCard } from './helpers';
+import { answerCard, collectErrors, currentCard, finishSession, flipCard, nextStage, ownFiles, phoneProblems, rows, shot, smallTargets, type CurrentCard } from './helpers';
 
 // The exercise screens that only the real course brings up: an entry listed
 // in parts, words that share a meaning, and, once the verse translation is on
@@ -100,6 +100,150 @@ test('real course, with writing Arabic switched on: an entry listed in parts is 
   expect(bank.every((e) => e.outcome === 'correct' && !e.scored)).toBe(true);
   // What was put into the frame is kept with the answer: the entry's two words, in order. The brackets are the frame's, not the learner's.
   expect(bank.some((e) => (e.response ?? '').trim().split(/\s+/).length === 2 && !/[()]/.test(e.response ?? ''))).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+/**
+ * Take the card on screen as far as showing something in return (feedback, the
+ * answer, a wrong try), wrongly where there is a choice. Returns how the card
+ * is then finished, or null for a card with nothing to show before it is saved.
+ */
+async function showSomething(page: Page, card: CurrentCard): Promise<'continue' | 'grade' | 'board' | null> {
+  const main = page.locator('main');
+  const options = main.locator('fieldset button');
+  const wrongAt = card.choices.findIndex((id) => id !== card.word.id && !card.group.some((g) => g.id === id));
+  switch (card.format) {
+    case 'typed-meaning':
+    case 'context-typed':
+      await page.locator(card.group.length > 1 ? '#typed-0' : '#typed-answer').fill('zzz');
+      await main.getByRole('button', { name: 'Check', exact: true }).click();
+      return 'continue';
+    case 'typed-arabic':
+    case 'cloze-en-ar-typed':
+      await main.getByRole('button', { name: /show me$/ }).click();
+      return 'continue';
+    case 'flash-meaning':
+    case 'say-arabic':
+      await flipCard(page).click();
+      return 'grade';
+    case 'context-meaning':
+      await main.getByRole('button', { name: 'Show answer' }).click();
+      return 'grade';
+    case 'spot-form':
+      await main.locator('.ayah-token').first().click();
+      return 'continue';
+    case 'match': {
+      // One wrong try: the first word against a meaning that is not its own.
+      const [a, b] = card.group;
+      if (!a || !b) return null;
+      await main.getByRole('list', { name: 'Arabic words' }).getByRole('button', { name: a.arabic, exact: true }).click();
+      await main.getByRole('list', { name: 'Meanings' }).getByRole('button', { name: b.meanings.join(' / '), exact: true }).click();
+      await expect(main.getByText(/with a wrong try/)).toBeVisible();
+      return 'board';
+    }
+    case 'contrast':
+      if (card.group.length > 1) {
+        await options.nth(Math.max(0, wrongAt)).click();
+        await main.getByRole('button', { name: 'Check', exact: true }).click();
+        return 'continue';
+      }
+      await options.nth(Math.max(0, wrongAt)).click();
+      return 'continue';
+    case 'bank-arabic':
+      // An entry built from word tiles has no single wrong tap; it is covered by its own test above.
+      if ((await options.count()) === 0) return null;
+      await options.nth(Math.max(0, wrongAt)).click();
+      return 'continue';
+    case 'mc-meaning':
+    case 'mc-arabic':
+    case 'cloze-ar':
+      await options.nth(Math.max(0, wrongAt)).click();
+      return 'continue';
+    default:
+      return null;
+  }
+}
+
+test('real course: each kind of exercise, reloaded after it has shown its feedback, comes back as it was, fits a phone and is saved once as what it was', async ({ page }, info) => {
+  test.setTimeout(420_000);
+  const errors = collectErrors(page);
+  await firstLaunch(page);
+  await page.goto('/settings/');
+  await page.getByText('Choose it, then build it from letters', { exact: true }).click();
+  await expect.poll(async () => (await rows<{ arabicInput: string }>(page, 'settings'))[0]?.arabicInput).toBe('tiles');
+
+  const seen = new Map<string, string>();
+  const problems: string[] = [];
+  const kindOf = (card: CurrentCard) => (card.group.length > 1 && card.format !== 'match' ? `${card.format}-group` : card.format);
+  const movedOn = (card: CurrentCard) => expect.poll(async () => { const now = await currentCard(page); return !now || now.sessionId !== card.sessionId || now.key !== card.key; }, { timeout: 10_000 }).toBe(true);
+
+  /** One session: the first card of each kind is interrupted after it has shown something; the rest are answered. */
+  const walk = async () => {
+    for (let i = 0; i < 200; i += 1) {
+      const card = await currentCard(page);
+      if (!card) break;
+      if (card.status === 'grading') {
+        await page.getByRole('button', { name: 'Save results' }).click();
+        break;
+      }
+      const kind = kindOf(card);
+      const how = card.exam || card.format === 'teach' || seen.has(kind) ? null : await showSomething(page, card);
+      if (!how) {
+        await answerCard(page, card, 'Good');
+        await movedOn(card);
+        continue;
+      }
+      seen.set(kind, card.key);
+      const before = await rows(page, 'events');
+      await page.reload();
+      await expect(page.getByText('Picked up where it was left')).toBeVisible();
+      // The same card, and nothing saved by the reload.
+      expect((await currentCard(page))?.key).toBe(card.key);
+      expect(await rows(page, 'events')).toHaveLength(before.length);
+      if (how === 'board') await expect(page.locator('main').getByText(/with a wrong try/)).toBeVisible();
+      else if (how === 'grade') await expect(page.locator('main').getByRole('button', { name: 'Good', exact: true }).or(page.locator('main').getByRole('button', { name: 'Continue', exact: true }))).toBeVisible();
+      else await expect(page.locator('main').getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
+      // No way to answer the card afresh: nothing to type into, no option to pick again.
+      if (card.format === 'typed-meaning' && card.group.length <= 1) await expect(page.locator('#typed-answer')).not.toBeEditable();
+      problems.push(...(await phoneProblems(page, `restored ${kind}`)));
+      await shot(page, info.project.name, `restored-${kind}`);
+      if (how === 'board') await answerCard(page, card, 'Good');
+      else if (how === 'grade') await page.locator('main').getByRole('button', { name: 'Good', exact: true }).or(page.locator('main').getByRole('button', { name: 'Continue', exact: true })).first().click();
+      else await page.locator('main').getByRole('button', { name: 'Continue', exact: true }).click();
+      await movedOn(card);
+    }
+    await expect(page.getByRole('heading', { name: /Session complete|You stopped early|Exam saved/ })).toBeVisible();
+  };
+
+  // The first step of the first lesson: Meet, then whatever the Path offers next, four sessions in all.
+  await page.goto('/');
+  await page.getByRole('button', { name: /Start today/ }).click();
+  await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
+  await walk();
+  for (let stage = 0; stage < 4; stage += 1) {
+    const next = page.getByRole('region', { name: 'Next on your Path' }).getByRole('button').first();
+    if (!(await next.isVisible().catch(() => false))) break;
+    await next.click();
+    await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
+    await walk();
+  }
+
+  console.log(`MEASURE restored-kinds ${info.project.name}: ${[...seen.keys()].sort().join(', ')}`);
+  // Choosing and typed recall are in every step; the rest depend on the words (this lesson's words share meanings, so it
+  // has no matching board: that one is interrupted in evidence.spec.ts, on the synthetic course). At least five kinds in all.
+  for (const kind of ['mc-meaning', 'typed-meaning']) expect([...seen.keys()], `a ${kind} card was interrupted`).toContain(kind);
+  expect(seen.size).toBeGreaterThanOrEqual(5);
+  expect(problems).toEqual([]);
+
+  // Every interrupted card was saved once, as a card that was restored, and never as a clean unaided answer.
+  type Saved = { commandId: string; restored?: boolean; guard?: number; unaided: boolean; outcome: string; format?: string; taskType: string; scored: boolean };
+  const events = await rows<Saved>(page, 'events');
+  expect(new Set(events.map((e) => e.commandId)).size).toBe(events.length);
+  expect(events.every((e) => e.guard === 1)).toBe(true);
+  const restored = events.filter((e) => e.restored);
+  expect(restored.length).toBeGreaterThanOrEqual(seen.size);
+  // A typed or written answer that was interrupted after a miss or "show me" is not unaided, whatever was done after the reload.
+  expect(restored.filter((e) => (e.format === 'typed-meaning' || e.format === 'typed-arabic') && e.unaided)).toEqual([]);
   expect(errors).toEqual([]);
 });
 

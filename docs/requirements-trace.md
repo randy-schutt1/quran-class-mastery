@@ -69,3 +69,19 @@ Each requirement from [requirements.md](requirements.md), where it lives, and th
 | Plan 4.2 (word bank, all 67) | Every entry listed in more than one word is built from tiles | `domain/cards` `entryParts`, `features/session/tasks2` `WordTilesTask` | unit: integrity.test "every entry the course lists in more than one word is built from word tiles…" (all 66 usable); e2e: exercises "…an entry listed in parts is built from tiles…" | Met |
 | Plan 5.6 (check under 60%) | Stages 1 to 3 reopen the next day for the missed words | `domain/path` `evaluate` (`reopened`) | unit: path.test "after a check under the hard-step mark, the first three stages open again for the missed words from the next day" | Met |
 | Plan 5.8 (Maintaining) | Context first, bare prompt only after a miss, wherever a link is reviewed | `domain/planner`, `features/session/tasks` `TypedTask` | unit: path.test "a review is asked in the form that suits how well the word is held" (translation link, owner-approved example, and no reviewed link); by hand in the browser (log.md) | Met |
+
+## Audit of 2026-10-11 (branch `learning-upgrades`)
+
+| Audit item | What it asked for | Where it lives | Test | State |
+|---|---|---|---|---|
+| A1 | No unaided first try after a reload, a reopening, another tab or a new session | `domain/evidence`, `services/study` (`saveCheckpoint`, `closeOpenCard`), every task in `features/session` | unit: `evidence.test.ts` (26); browser: `evidence.spec.ts` (8), `exercises.spec.ts` "each kind of exercise, reloaded…" | Met locally |
+| A2 | First tries apart from repeats, with a stated item count | `domain/reports` `splitTries`, `byExercise`, `recognitionAccuracy` | unit: `reports.test.ts`; browser: `reports.spec.ts` | Met locally |
+| A3 | Met apart from recall attempted; a truthful first milestone | `domain/mastery` (`met`), `domain/reports`, `features/data` (`met`), `services/plans` `firstDayDetail` | unit: `reports.test.ts` "four words met…"; browser: `reports.spec.ts` | Met locally |
+| A4 | No missed or planned days before the start | `domain/streaks` `studyStart`, `summarizeWeek`; `domain/reports` `goalDays30` | unit: `reports.test.ts` (4); browser: `reports.spec.ts` | Met locally |
+| A5 | No "known" claim; one denominator; attached particles apart; held entries out | `domain/quran` `corpusCoverage`, `startedSet`, `heldSet`; `features/ayahs/QuranAyahs`; `scripts/link-ayahs.mjs` | unit: `reports.test.ts` (3, one on the real files); browser: `reports.spec.ts`, built-in course | Met locally |
+| A6 | Checked, self-marked and corrected apart; study date against elapsed time | `domain/evidence` `tierOf`, `recentlySeen`; `domain/reports` `delayedEvidence`, `exposureOf` | unit: `reports.test.ts` (6); browser: `reports.spec.ts` | Met locally |
+| A7 | A request that is never answered ends, releases the guard, claims nothing | `services/cloud` `deadline`, `httpTransport`; `services/private-files` | unit: `timeout.test.ts` (10); browser: `profile.spec.ts` "when the database stops answering…" | Met locally, against the stand-in |
+| A8, A9 | Reviewed grammar teaching; an unseen-context assessment | `domain/concepts` (the gate only) | unit: `concepts.test.ts` (12, invented data) | **Not met.** Specified; waits on a qualified reviewer |
+| A10 | One clear next action; detail folded, nothing removed | `features/today/TodayScreen`, `features/progress/ProgressScreen`, `components/ui` `Disclosure` | browser: `reports.spec.ts` "Today offers one next action…", `layout.spec.ts` | Met locally |
+| A11 | Device, live-service and recovery verification | `docs/learning-upgrades-run/device-verification-packet.md` | None: needs the device and the owner | **Not met.** Packet prepared |
+| A12 | Content and rights decisions; stale docs corrected | `docs/learning-upgrades-run/content-review-packet.md`; corrections in `known-issues.md`, `cloud-and-deployment.md`, `ayah-links.md` | None | Decisions open; docs corrected |

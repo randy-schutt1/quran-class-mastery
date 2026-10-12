@@ -139,6 +139,17 @@ describe('a card that showed its answer cannot be answered again as new', () => 
     expect(await db.events.count()).toBe(1);
   });
 
+  it('the answer is marked as restored when the screen says it drew the card from its checkpoint, whether or not the row was marked first', async () => {
+    const s = await open(typed(words.slice(0, 2)));
+    await checkpoint(s, { exposed: true, first: wrong, close: wrong });
+    // The mark on the row lost the race with a quick Continue: the answer still says so.
+    const r = await submitAnswer(answer(await live(s), { outcome: 'incorrect', restored: true }));
+    expect(r.event.restored).toBe(true);
+    // And a card answered straight through is not marked.
+    const next = await submitAnswer(answer(r.session, { outcome: 'correct' }));
+    expect(next.event.restored).toBeUndefined();
+  });
+
   it('a hint taken before an interruption is still counted', async () => {
     const s = await open(typed(words.slice(0, 2)));
     await checkpoint(s, { hints: 1, close: hintOnly });
@@ -330,5 +341,29 @@ describe('answers saved before the protection existed', () => {
     // The new answer knows the old card as the last time the word was on record.
     expect(r.event.lastSeenAt).toBe(old.happenedAt);
     expect(r.event.guard).toBe(GUARD_VERSION);
+  });
+});
+
+describe('what a session holds when it is backed up', () => {
+  it('a backup carries an open card’s checkpoint; a restore closes that session, as it always has, and saves nothing for the card (a stated limit)', async () => {
+    const { exportBackup, inspectBackup, restoreBackup, resetData } = await import('@/services/backup');
+    const s = await open(typed(words.slice(0, 2)));
+    await checkpoint(s, { exposed: true, first: wrong, close: wrong, ui: { text: 'zzz', result: 'wrong' } });
+    const backup = await exportBackup({ content: false, library: false });
+    // The checkpoint is in the file, as part of the session.
+    expect(JSON.parse(backup.text).data.sessions[0].items[0].checkpoint.first).toEqual(wrong);
+    await resetData({ progress: true, content: false, library: false });
+    expect(await db.sessions.count()).toBe(0);
+    const inspection = await inspectBackup(backup.text);
+    expect(inspection.ok).toBe(true);
+    await restoreBackup(inspection, 'replace');
+    // An unfinished session belongs to the device it was started on: restored, it is closed. Its record of what the card showed is kept
+    // on the row, and no answer is made up for it. This is the one path on which a card that showed its answer leaves no answer behind
+    // (known issue L76).
+    const row = await live(s);
+    expect(row.status).toBe('abandoned');
+    expect(row.items[0].checkpoint).toMatchObject({ exposed: true, first: wrong });
+    expect(await db.events.count()).toBe(0);
+    await expect(submitAnswer(answer(row, { outcome: 'correct' }))).rejects.toThrow('already ended');
   });
 });

@@ -5,7 +5,7 @@ import type { CheckpointAnswer, EventRow, Format, ItemCheckpoint, Outcome, TaskT
 // First-response protection.
 //
 // A card can show its answer before the answer is saved: feedback after a
-// check, a hint, "show me", a flashcard turned over. Until 0.11.0 all of that
+// check, a hint, "show me", a flashcard turned over. Up to 0.10.0 all of that
 // lived only on the screen, so a reload between seeing the answer and saving
 // the card threw it away, and the card came back blank to be answered again as
 // if for the first time.

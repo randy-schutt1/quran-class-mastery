@@ -47,7 +47,7 @@ export interface QuranIndex {
 
 /**
  * The counts the links file carries. The first block is what the linker itself
- * worked on. The second (0.11.0 on) is stated over the whole text as the app
+ * worked on. The second (added after 0.10.0) is stated over the whole text as the app
  * shows it, which is the denominator every screen uses; see CorpusCoverage.
  */
 export interface LinkCounts {

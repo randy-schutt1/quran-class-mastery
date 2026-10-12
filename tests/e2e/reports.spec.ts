@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { collectErrors, count, currentCard, finishSession, meetAndRecall, phoneProblems, rows, setUp, shot } from './helpers';
+import { collectErrors, count, currentCard, finishSession, meetAndRecall, nextStage, phoneProblems, rows, setUp, shot } from './helpers';
 
 // What the screens say after study, and what they are careful not to say:
 // met is not recalled, a retry is not a first try, a day before the learner
@@ -189,6 +189,68 @@ test('recall after a gap keeps app-checked answers, a correction by hand and a w
   // The weekly report keeps them apart as well.
   await page.goto('/report/');
   await expect(page.getByRole('row', { name: /Arabic to meaning 1 more counted by your own correction 1 of 2 \(50%, small sample\) No attempts/ })).toBeVisible();
+});
+
+test('Today offers one next action in each state (first day, session open, more to do, back after days away), and everything else is still a tap away', async ({ page }, info) => {
+  test.setTimeout(180_000);
+  await page.clock.setFixedTime(new Date('2026-10-05T15:00:00Z'));
+  await setUp(page);
+  // The one control on Today that is drawn as the thing to do next.
+  const primary = () => page.locator('main').locator('button.bg-emerald, a.bg-emerald').filter({ visible: true });
+  const names = async () => (await primary().allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+
+  // First day: start.
+  await expect(page.getByRole('button', { name: /Start today/ })).toBeVisible();
+  expect(await names()).toEqual(['Start today’s session']);
+  await shot(page, info.project.name, 'rp-14-today-first-day');
+
+  // A session left open: resume it. Nothing else competes with that.
+  await page.getByRole('button', { name: /Start today/ }).click();
+  await expect(page.getByRole('button', { name: 'I have read it' })).toBeVisible();
+  await page.getByRole('button', { name: 'I have read it' }).click();
+  await page.getByRole('button', { name: 'Leave' }).click();
+  await page.getByRole('button', { name: 'Leave and resume later' }).click();
+  await expect(page.getByRole('heading', { name: 'Session in progress' })).toBeVisible();
+  expect(await names()).toEqual(['Resume session']);
+  await expect(page.getByRole('region', { name: 'Current lesson' })).toHaveCount(0);
+  await shot(page, info.project.name, 'rp-15-today-session-open');
+  if (phone(info.project.name)) expect(await phoneProblems(page, 'Today, session open')).toEqual([]);
+
+  // Finished, with the next stage waiting: one more session, and where it stands on the Path beside it, not above it.
+  await page.getByRole('link', { name: 'Resume session' }).click();
+  await finishSession(page);
+  await nextStage(page);
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Start another session' })).toBeVisible();
+  expect(await names()).toEqual(['Start another session']);
+  await expect(page.getByRole('region', { name: 'Current lesson' }).getByRole('button')).toHaveCount(1);
+
+  // Back after three days: the reviews that are due are the session, and it is still the one thing asked.
+  await page.clock.setFixedTime(new Date('2026-10-08T15:00:00Z'));
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: /Start today/ })).toBeVisible();
+  expect(await names()).toEqual(['Start today’s session']);
+  await expect(page.getByRole('region', { name: "Today's session" })).toContainText(/3 (overdue )?reviews?/);
+  await shot(page, info.project.name, 'rp-16-today-back-after-days');
+  if (phone(info.project.name)) expect(await phoneProblems(page, 'Today, back after days')).toEqual([]);
+
+  // Nothing was taken away to make room: every place the app has is still one or two taps from here.
+  for (const name of ['Today', 'Path', 'Practice', 'Words', 'Progress']) await expect(page.getByRole('navigation').getByRole('link', { name, exact: true }).first()).toBeVisible();
+  // The rest are under More on a phone, and in the side list on a wide screen.
+  const moreButton = page.getByRole('button', { name: /^More/ });
+  const onPhone = await moreButton.isVisible();
+  if (onPhone) await moreButton.click();
+  const rest = onPhone ? page.getByRole('dialog', { name: 'More' }) : page.locator('body');
+  for (const name of [/Study plan/, /Words in ayahs/, /Library/, /Weekly report/, /Settings/, /Owner tools/]) await expect(rest.getByRole('link', { name }).first()).toBeVisible();
+  if (onPhone) await page.keyboard.press('Escape');
+  await page.goto('/progress/');
+  await expect(page.getByRole('link', { name: 'Weekly report' })).toBeVisible();
+  for (const title of ['Where you stand', 'Recall after a gap', 'Words that need attention', 'By kind of practice', 'First recall on a later day', 'By exercise', 'Is the practice working?', 'Where your words are', 'Reviews', 'Consistency', 'Milestones']) await expect(page.getByRole('heading', { name: title, exact: true })).toHaveCount(1);
+  // On the Path the way on comes first.
+  await page.goto('/path/');
+  await expect(page.getByRole('region', { name: 'Continue' })).toBeVisible();
+  expect((await page.locator('main').locator('button.bg-emerald, a.bg-emerald').filter({ visible: true }).count())).toBe(1);
+  await shot(page, info.project.name, 'rp-17-path-continue');
 });
 
 test.describe('the built-in course', () => {

@@ -49,3 +49,14 @@ You chose to fix the workbook's course into the app rather than build a separate
 ## Already authorised and done
 
 Local build, dependency installs, tests, source copies, private GitHub storage of code and documentation. On 2026-10-10: publication to Vercel, the `quran_mastery` schema in Supabase, and the course fixed into the app and committed.
+
+## Added 2026-10-11, with the branch `learning-upgrades`
+
+| # | Decision | What is ready | What happens if you say yes | Current state |
+|---|---|---|---|---|
+| 12 | **Merge the branch `learning-upgrades`** | The branch, local only; [learning-upgrades-run/completion-report.md](learning-upgrades-run/completion-report.md) | It is pushed, merged into `main`, and Vercel publishes it. The version becomes 0.11.0. Then `npm run scan:hosted` and `npm run e2e:hosted` | Not asked for. Nothing was pushed |
+| 13 | **Bring the copy on port 3036 up to that version** | Nothing until item 12 | The published `main` is built in a scratch folder and copied over `./out` | Not asked for. It is at 0.9.0 |
+| 14 | **A qualified reader for the course and for new teaching content** | [content-review-packet.md](learning-upgrades-run/content-review-packet.md), [pilot-spec.md](learning-upgrades-run/pilot-spec.md), [unseen-assessment-spec.md](learning-upgrades-run/unseen-assessment-spec.md) | The first lesson's pilot and the unseen-context assessment can be written and then built | No reviewer named |
+| 15 | **Rights**: the course on the hosted site, the translation, the links, a reviewer's text | Section B of the content review packet | Whatever you decide is recorded and the app keeps to it | Open; present behaviour unchanged |
+| 16 | **Run the four-week evaluation** | [evaluation-protocol.md](learning-upgrades-run/evaluation-protocol.md) | You pick a day 0 and study as usual; the attempts CSV carries what the report needs | Not started |
+| 17 | **Whether a flashcard turned over and left unmarked should be saved as a miss when the session is ended** | Known issue L68, decision log | If no: such a card is left unsaved, and the word may be asked afresh the same day with its answer already seen | Built as "saved as shown" |

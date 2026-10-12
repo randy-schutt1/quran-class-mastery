@@ -63,3 +63,41 @@ The plan and its reasoning are in [path-audit-and-spec.md](path-audit-and-spec.m
 - **A translation's wording is not the course's meaning.** Where a person has marked that the published translation words a word differently in some ayah, the learner is shown both side by side and asked nothing. Accepting the translator's wording as an answer there would teach the wrong meaning for the word.
 - **What is measured:** Progress → "First recall on a later day" compares words learned in steps with words introduced earlier, and "By exercise" shows first-try accuracy per exercise. These show whether the change helped; passing software tests does not.
 
+## As built: what each figure means (branch `learning-upgrades`, 2026-10-11)
+
+These are the definitions the reports use. Each is a count over saved answers with its denominator. None is an estimate, and none changes an answer or a schedule.
+
+| Term | Meaning | Not |
+|---|---|---|
+| Met | A usable entry that has been shown as a new word, or is on a recall schedule (the only sign there is for a word scheduled before introductions were recorded, or first asked in a quiz) | Recalled. Nothing is known about memory |
+| Recall started | The entry has at least one recall answer, right or wrong: it is on a schedule | Remembered |
+| Recalled after a gap | At least one unaided right answer on a later study date than the card's previous scored answer | Holding |
+| Holding | The retention milestone is met now, and the entry has not since been missed or left well past its review date | "Ever reached the milestone", which is shown beside it |
+| First try | The first answer for a word, in an exercise, in a session | A card that came back after a miss, its confirmation, or a planned second ask: those are repeats |
+| Checked by the app | The app compared what was typed, written or chosen with the course | Marked by the learner, or corrected by hand |
+| Marked by you | The learner saw the answer and said how it went (flashcards, said aloud, the word in an ayah) | Checked |
+| Corrected by hand | The app's check said wrong and the learner counted it right. Saved as right, moves the schedule, counted, and in neither figure above | Checked |
+| Later study date | A date on the study calendar after the previous scored answer's. Two answers twenty minutes apart across midnight are on different dates | 24 hours. The hours are shown |
+| Last recorded card | The last saved card about a word before an answer, in any session, read from the whole log | The last time the word was seen. A card shown and never answered, or a device that has not synced, is not known |
+| Seen recently | The last recorded card was on the same study date, or within 12 hours (`FRESH_HOURS`) | A schedule rule. It only decides which column of a report an answer is in |
+| A form of a word started | A word of the Qur'an text linked by rule to an entry that has a recall answer | A word that is known, understood or can be read |
+
+**What a card saves, and when.** Before a card shows anything in return for what the learner did, that is written to the session row. The card is drawn from it. The answer saved at the end is the first response, with every hint that was shown and every reveal that was asked for. A reload, a reopening, another tab or a new session cannot make it cleaner. `src/domain/evidence.ts` holds the rules.
+
+**What counts as the answer being on screen**, for "last recorded card":
+
+| Card | When its answer is on screen | Recorded |
+|---|---|---|
+| A new word to read | The moment it is drawn | Yes: written before it is drawn, and saved as shown if the session ends there |
+| Typed, written, chosen, found in an ayah | When the check is shown | Yes: the first answer is written before the check is shown |
+| "Show me" | When it is tapped | Yes |
+| A hint | Part of the answer, when it is tapped | Yes, as a hint: the card is assisted from then on |
+| A flashcard, a word in an ayah the learner marks | When it is turned over | Yes. If the session ends before it is marked it is saved as shown |
+| A matching board | Each pair, as it is made | The tries are kept through a reload. A board left unfinished when the session ends is not saved |
+| Choices on a card that is never answered | The right answer is among them | No. This is not known |
+| Another entry's meaning named beside an answer ("same spelling, other entries") | When the answer is shown | No, not for that other entry |
+| An exam | Only at its results | Each answer is dated when it was given, a little before its result was shown |
+
+So "last recorded card" can be later than the truth and never earlier, and the reports say "recorded".
+
+**The scheduler was not changed.** What moves a schedule, the one schedule-moving answer a day, and the retention milestone are as they were. The new distinctions are in the reports only.

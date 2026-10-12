@@ -230,9 +230,11 @@ function Runner({ session, data }: { session: SessionRow; data: StudyData }) {
     // Once per card that needs it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [owned, atOnce, shownSaved, item?.key]);
-  // A card drawn again from its checkpoint is marked as such, so the saved answer says so.
+  // A card drawn again from its checkpoint is marked as such on the row, so that ending the session says so too. The
+  // answer itself is told directly (below), so nothing depends on this write landing before a quick tap on Continue;
+  // if it loses that race the card is already saved, and there is nothing to report.
   useEffect(() => {
-    if (owned && resumed && item?.checkpoint && !item.checkpoint.restored) writeCheckpoint({ restored: true }).catch(checkpointFailed);
+    if (owned && resumed && item?.checkpoint && !item.checkpoint.restored) writeCheckpoint({ restored: true }).catch((err) => (err instanceof SessionOwnershipError ? setOwned(false) : undefined));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [owned, resumed, item?.key]);
 
@@ -250,6 +252,7 @@ function Runner({ session, data }: { session: SessionRow; data: StudyData }) {
       now,
       startedAt: startedOf(now.getTime()),
       activeMs: carried + (t?.elapsed(now.getTime()) ?? 0),
+      restored: resumed,
       ...draft,
     };
     const run = () => {
@@ -304,7 +307,7 @@ function Runner({ session, data }: { session: SessionRow; data: StudyData }) {
     return (
       <Notice tone="warn" title="A card in this session can no longer be shown">
         Its word was removed from the course after the session was built. Your saved answers are safe.
-        <Button className="mt-2" onClick={() => void endSession(session.id)}>
+        <Button className="mt-2" onClick={() => void endSession(session.id).catch((err) => logError('session.end', err))}>
           End this session
         </Button>
       </Notice>
@@ -398,7 +401,8 @@ function Runner({ session, data }: { session: SessionRow; data: StudyData }) {
             <Button
               onClick={() => {
                 setLeaveOpen(false);
-                void (session.exam ? closeExamForGrading(session.id) : endSession(session.id));
+                // Ending can now save the card on screen, so it can fail as any save can: then the session stays open and says so.
+                (session.exam ? closeExamForGrading(session.id) : endSession(session.id)).catch((err) => fail(err, null));
               }}
             >
               {session.exam ? 'Finish and see results' : 'End it now'}

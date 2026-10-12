@@ -3,10 +3,10 @@
 import { useMemo, useState } from 'react';
 import { Button, EmptyState, LinkButton, Loading, PageTitle, percent, Segmented } from '@/components/ui';
 import { isVocabEligible } from '@/domain/content';
-import { FRESH_HOURS } from '@/domain/evidence';
+import { FRESH_HOURS, tierOf } from '@/domain/evidence';
 import { isIntroduction } from '@/domain/formats';
 import { STAGE_LABEL, stageOf } from '@/domain/mastery';
-import { delayedEvidence, exposureOf, tryCounts } from '@/domain/reports';
+import { delayedEvidence, exposureOf, splitTries, tryCounts } from '@/domain/reports';
 import { summarizeWeek } from '@/domain/streaks';
 import { xpForEvents } from '@/domain/xp';
 import type { EventRow, Skill } from '@/domain/types';
@@ -74,12 +74,19 @@ export function ReportScreen() {
   const recognition = attempts.filter((e) => e.taskType === 'recognition');
   const chosen = tryCounts(recognition);
 
+  // Worked out over the whole log, so that a week's export says the same of an answer as the full one.
+  const firstTries = new Set(splitTries(events).first.map((e) => e.id));
   const exportEvents = (all: boolean) => {
     const rows = (all ? events : weekEvents).map((e) => {
       const v = data.vocabById.get(e.vocabId);
-      return [e.happenedAt, e.studyDate, e.timezone, e.vocabId, v?.arabic ?? '', v?.meanings.join(' / ') ?? '', e.skill, e.taskType, e.outcome, e.rating ?? '', e.unaided, e.hintCount, e.repeatInSession, e.afterTeach, e.exam, e.gapDays ?? '', Math.round(e.activeMs / 1000), e.response ?? ''];
+      // The columns after typed_response say what kind of evidence the answer is: who marked it, how long the word had been out of
+      // sight by the cards on record, and whether the card was interrupted. They are added at the end so that a sheet made from an
+      // earlier export still lines up.
+      const seen = view.exposure.get(e.id);
+      return [e.happenedAt, e.studyDate, e.timezone, e.vocabId, v?.arabic ?? '', v?.meanings.join(' / ') ?? '', e.skill, e.taskType, e.outcome, e.rating ?? '', e.unaided, e.hintCount, e.repeatInSession, e.afterTeach, e.exam, e.gapDays ?? '', Math.round(e.activeMs / 1000), e.response ?? '',
+        e.format ?? '', e.taskType === 'teach' ? '' : tierOf(e) === 'checked' ? 'app' : tierOf(e) === 'self' ? 'you' : 'you, correcting the app', e.manualOverride, firstTries.has(e.id), seen?.lastSeenAt ?? '', seen?.hoursSince == null ? '' : seen.hoursSince.toFixed(1), seen?.recent ?? false, seen?.cardsBefore ?? 0, e.revealed, !!e.restored, !!e.closed, e.guard !== undefined];
     });
-    const csv = toCsv(['happened_at_utc', 'study_date', 'timezone', 'word_id', 'arabic', 'meaning', 'skill', 'task', 'outcome', 'rating', 'unaided', 'hints', 'same_session_repeat', 'after_reading', 'exam', 'gap_days', 'active_seconds', 'typed_response'], rows);
+    const csv = toCsv(['happened_at_utc', 'study_date', 'timezone', 'word_id', 'arabic', 'meaning', 'skill', 'task', 'outcome', 'rating', 'unaided', 'hints', 'same_session_repeat', 'after_reading', 'exam', 'gap_days', 'active_seconds', 'typed_response', 'exercise', 'marked_by', 'corrected_by_hand', 'first_try_in_session', 'last_card_about_word_utc', 'hours_since_last_card', 'seen_same_day_or_within_12h', 'cards_about_word_before', 'answer_shown', 'card_restored_after_interruption', 'saved_when_session_ended', 'first_response_protected'], rows);
     downloadText(`quran-class-mastery-attempts-${all ? 'all' : start}.csv`, csv, 'text/csv');
     void audit('export.csv', 'attempts', 'ok', `${rows.length} rows`);
   };

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { collectErrors, count, currentCard, flipCard, openFlashcards, phoneProblems, rows, setUp, shot } from './helpers';
+import { answerCard, collectErrors, count, currentCard, flipCard, openFlashcards, phoneProblems, rows, setUp, shot, smallTargets } from './helpers';
 
 // First-response protection, on the screens themselves. What a card has shown
 // (feedback, a hint, the answer) is saved before it is shown, so a reload, a
@@ -8,6 +8,21 @@ import { collectErrors, count, currentCard, flipCard, openFlashcards, phoneProbl
 // clean first try. Synthetic course, disposable profile.
 
 const SMALL = { lessons: 1, wordsPerLesson: 5, withExamples: true };
+
+/** The screen as it stands, at each width the app is checked at: nothing wider than the screen, every control finger-sized. Puts the width back. */
+async function fitsEveryWidth(page: Page, label: string): Promise<string[]> {
+  const was = page.viewportSize();
+  const problems: string[] = [];
+  for (const width of [360, 390, 430, 1440]) {
+    await page.setViewportSize({ width, height: width >= 1024 ? 900 : 800 });
+    await page.waitForTimeout(150);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (over > 1) problems.push(`${label} at ${width}px: ${over}px wider than the screen`);
+    for (const t of await smallTargets(page)) problems.push(`${label} at ${width}px: small target ${t}`);
+  }
+  if (was) await page.setViewportSize(was);
+  return problems;
+}
 
 interface Saved {
   vocabId: string;
@@ -72,6 +87,7 @@ test('a wrong answer that was checked stays wrong through a reload: the card com
   await expect(page.getByText('Picked up where it was left')).toBeVisible();
   await shot(page, info.project.name, 'ev-02-wrong-after-reload');
   if (info.project.name !== 'desktop-chromium') expect(await phoneProblems(page, 'restored typed card')).toEqual([]);
+  expect(await fitsEveryWidth(page, 'restored typed card')).toEqual([]);
 
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByText('Card 2 of')).toBeVisible();
@@ -80,6 +96,7 @@ test('a wrong answer that was checked stays wrong through a reload: the card com
   await expect(figure(page, 'Missed or shown')).toHaveText('1');
   await shot(page, info.project.name, 'ev-03-summary-no-unaided-claim');
   if (info.project.name !== 'desktop-chromium') expect(await phoneProblems(page, 'summary')).toEqual([]);
+  expect(await fitsEveryWidth(page, 'summary')).toEqual([]);
 
   const events = await saved(page);
   expect(events.length).toBe(1);
@@ -186,6 +203,7 @@ test('an answer seen in one session is not a clean first try in the next: ending
   await expect(page.getByText('Ending now saves it as not recalled')).toBeVisible();
   await shot(page, info.project.name, 'ev-06-leave-with-answer-shown');
   if (info.project.name !== 'desktop-chromium') expect(await phoneProblems(page, 'leave dialog')).toEqual([]);
+  expect(await fitsEveryWidth(page, 'leave dialog')).toEqual([]);
   await page.getByRole('button', { name: 'End it now' }).click();
   await expect(page.getByRole('heading', { name: 'You stopped early. Progress is saved.' })).toBeVisible();
   await expect(figure(page, 'Missed or shown')).toHaveText('1');
@@ -206,7 +224,7 @@ test('an answer seen in one session is not a clean first try in the next: ending
   await expect(page.getByRole('heading', { name: 'Session complete' })).toBeVisible();
   // Four first tries. The fifth right answer had been shown earlier today, and is counted apart.
   await expect(figure(page, 'Unaided correct')).toHaveText('4');
-  await expect(figure(page, 'Correct, seen earlier today')).toHaveText('1');
+  await expect(figure(page, 'Correct, seen recently')).toHaveText('1');
   await shot(page, info.project.name, 'ev-07-summary-seen-earlier-today');
   const later = (await saved(page)).find((e) => e.vocabId === shown?.word.id && e.outcome === 'correct');
   expect(later).toMatchObject({ scored: false, practice: true, rating: null, lastSeenAt: first[0].happenedAt });
@@ -279,6 +297,118 @@ test('a choice that was made, and a word that was shown to be read, come back as
   }
 });
 
+test('a matching board keeps its wrong tries through a reload: the pairs that slipped are saved as slipped', async ({ page }, info) => {
+  await setUp(page, { lessons: 1, wordsPerLesson: 4, withExamples: true });
+  await page.getByRole('button', { name: /Start today/ }).click();
+  const main = page.locator('main');
+  // Read and choose until the first matching board.
+  let board = await currentCard(page);
+  for (let i = 0; i < 20 && board?.format !== 'match'; i += 1) {
+    if (!board) throw new Error('The session ended before a matching board came up.');
+    if (board.format === 'teach') await main.getByRole('button', { name: 'I have read it' }).click();
+    else {
+      await main.locator('fieldset button').nth(board.choices.indexOf(board.word.id)).click();
+      await main.getByRole('button', { name: 'Continue', exact: true }).click();
+    }
+    const was = board.key;
+    await expect.poll(async () => (await currentCard(page))?.key).not.toBe(was);
+    board = await currentCard(page);
+  }
+  expect(board?.format).toBe('match');
+  const [a, b, ...rest] = (board as NonNullable<typeof board>).group;
+  const arabic = (w: { arabic: string }) => main.getByRole('list', { name: 'Arabic words' }).getByRole('button', { name: w.arabic, exact: true });
+  const meaning = (w: { meanings: string[] }) => main.getByRole('list', { name: 'Meanings' }).getByRole('button', { name: w.meanings.join(' / '), exact: true });
+  // One wrong try (the first word against the second word's meaning), then one right pair.
+  await arabic(a).click();
+  await meaning(b).click();
+  await expect(main.getByText('2 words with a wrong try')).toBeVisible();
+  const third = rest[0];
+  await arabic(third).click();
+  await meaning(third).click();
+  await expect(main.getByText(`1 of ${(board as NonNullable<typeof board>).group.length} matched, 2 words with a wrong try.`)).toBeVisible();
+  expect(await count(page, 'events')).toBeGreaterThan(0);
+  const before = await count(page, 'events');
+
+  await page.reload();
+  // The board is as it was left: the pair made is still made, and the wrong tries are still counted.
+  await expect(main.getByText(`1 of ${(board as NonNullable<typeof board>).group.length} matched, 2 words with a wrong try.`)).toBeVisible();
+  await expect(arabic(third)).toBeDisabled();
+  await expect(page.getByText('Picked up where it was left')).toBeVisible();
+  expect(await count(page, 'events')).toBe(before);
+  await shot(page, info.project.name, 'ev-10-matching-board-after-reload');
+  if (info.project.name !== 'desktop-chromium') expect(await phoneProblems(page, 'restored matching board')).toEqual([]);
+
+  // Finished without another slip. The two words that slipped before the reload are saved as slipped.
+  for (const w of [a, b, ...rest.slice(1)]) {
+    await arabic(w).click();
+    await meaning(w).click();
+  }
+  await expect(main.getByText('Matched after a wrong try')).toBeVisible();
+  await main.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect.poll(async () => (await currentCard(page))?.key ?? 'done').not.toBe((board as NonNullable<typeof board>).key);
+  const saved = (await rows<{ format?: string; vocabId: string; outcome: string; restored?: boolean; scored: boolean }>(page, 'events')).filter((e) => e.format === 'match').slice(-(board as NonNullable<typeof board>).group.length);
+  const outcomeOf = (id: string) => saved.find((e) => e.vocabId === id)?.outcome;
+  expect([outcomeOf(a.id), outcomeOf(b.id), outcomeOf(third.id)]).toEqual(['incorrect', 'incorrect', 'correct']);
+  expect(saved.every((e) => e.restored === true && !e.scored)).toBe(true);
+});
+
+test('written Arabic: a word built wrongly from its letters, and a word asked to be shown, come back as they were', async ({ page }, info) => {
+  test.setTimeout(180_000);
+  await setUp(page, SMALL);
+  await page.goto('/settings/');
+  await page.getByText('Choose it, then build it from letters', { exact: true }).click();
+  await expect.poll(async () => (await rows<{ arabicInput: string }>(page, 'settings'))[0]?.arabicInput).toBe('tiles');
+  const main = page.locator('main');
+
+  // Work through the step until two cards ask for the Arabic to be built from letter tiles.
+  await page.goto('/');
+  await page.getByRole('button', { name: /Start today/ }).click();
+  const done: string[] = [];
+  for (let session = 0; session < 4 && done.length < 2; session += 1) {
+    await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
+    for (let i = 0; i < 120; i += 1) {
+      const card = await currentCard(page);
+      if (!card || card.status !== 'active') break;
+      if (card.format === 'typed-arabic' && done.length < 2) {
+        const letters = main.getByRole('button', { name: /^Letter / });
+        await expect(letters.first()).toBeVisible();
+        if (done.length === 0) {
+          // Every tile, in the order they lie: more letters than the word has, so it is not the word and not one letter out.
+          const n = await letters.count();
+          for (let t = 0; t < n; t += 1) await letters.nth(t).click();
+          await main.getByRole('button', { name: 'Check', exact: true }).click();
+          await expect(main.getByText('Not this word')).toBeVisible();
+        } else {
+          await main.getByRole('button', { name: /show me$/ }).click();
+          await expect(main.getByText('Here is the word')).toBeVisible();
+        }
+        await page.reload();
+        await expect(main.getByText(done.length === 0 ? 'Not this word' : 'Here is the word')).toBeVisible();
+        await expect(page.getByText('Picked up where it was left')).toBeVisible();
+        // The letters cannot be laid again.
+        await expect(main.getByRole('button', { name: /^Letter / })).toHaveCount(0);
+        await expect(main.getByRole('button', { name: 'Check', exact: true })).toHaveCount(0);
+        if (info.project.name !== 'desktop-chromium') expect(await phoneProblems(page, `restored written Arabic ${done.length}`)).toEqual([]);
+        await shot(page, info.project.name, `ev-11-written-arabic-after-reload-${done.length}`);
+        await main.getByRole('button', { name: 'Continue', exact: true }).click();
+        done.push(card.key);
+      } else await answerCard(page, card, 'Good');
+      await expect.poll(async () => { const now = await currentCard(page); return !now || now.key !== card.key || now.sessionId !== card.sessionId; }).toBe(true);
+    }
+    if (done.length < 2) {
+      const next = page.getByRole('region', { name: 'Next on your Path' }).getByRole('button').first();
+      await expect(next).toBeVisible();
+      await next.click();
+    }
+  }
+  expect(done).toHaveLength(2);
+  const written = (await saved(page)).filter((e) => e.restored && e.taskType === 'production');
+  expect(written.map((e) => [e.outcome, e.revealed, e.unaided, e.rating])).toEqual([
+    ['incorrect', false, false, 'again'],
+    ['revealed', true, false, 'again'],
+  ]);
+});
+
 test('if the first answer cannot be saved nothing is shown, and trying again checks it once', async ({ page }, info) => {
   await setUp(page, SMALL);
   await typedQuiz(page);
@@ -305,6 +435,7 @@ test('if the first answer cannot be saved nothing is shown, and trying again che
   expect(await count(page, 'events')).toBe(0);
   await shot(page, info.project.name, 'ev-09-first-answer-not-saved');
   if (info.project.name !== 'desktop-chromium') expect(await phoneProblems(page, 'checkpoint not saved')).toEqual([]);
+  expect(await fitsEveryWidth(page, 'checkpoint not saved')).toEqual([]);
 
   await page.evaluate(() => ((window as unknown as { __failSessions: boolean }).__failSessions = false));
   // Two taps in the same instant, faster than any re-render: still one check.

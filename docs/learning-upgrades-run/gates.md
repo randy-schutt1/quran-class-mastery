@@ -10,3 +10,16 @@ These need a named review, a decision or evidence that this run cannot produce. 
 | G04 Learner outcomes | Natural delayed retention and qualified unseen-context scoring over weeks | Open. No results exist and none are claimed. |
 | G05 Live activation | The owner's yes for a merge and publication, for replacing the copy on port 3036, and for any migration, upload or key change | Open. The branch is local. |
 | G06 Optional expansion | A decision and verified data for audio, frequency data, personal scheduler fitting or a different sign-in | Deferred. Not needed for anything built here. |
+
+## What would close each, and who does it
+
+| Gate | The next step | Whose |
+|---|---|---|
+| G01 | Name a qualified reader of Arabic and of the Qur'an, and give them queue A of [content-review-packet.md](content-review-packet.md) | Owner |
+| G02 | Answer the five questions in queue B of the same packet | Owner |
+| G03 | After a merge, sections A and B of [device-verification-packet.md](device-verification-packet.md) on the iPhone | Owner |
+| G04 | Pick a day 0 for [evaluation-protocol.md](evaluation-protocol.md); the unseen-context part waits on G01 | Owner |
+| G05 | Say "merge and publish". The version is then set to 0.11.0 on the branch, it is pushed and merged, Vercel publishes, and `npm run scan:hosted` and `npm run e2e:hosted` are run. Bringing port 3036 up to it is a second yes | Owner, then an agent |
+| G06 | Nothing now | n/a |
+
+No step above was taken in this run.

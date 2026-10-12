@@ -147,3 +147,19 @@ Controls marked "manual" have no dedicated browser assertion. Their handlers cal
 | Settings → Study | "Pass mark for checks" (70%, 80%, 90%) | Saved at once; applies the next time a check is read |
 | Settings → Study | "How you give a meaning", "How you give the Arabic", "Practice in each Path step", "Words waiting for a later-day recall" | Saved at once; apply to the next session built |
 
+## Added on the branch `learning-upgrades` (2026-10-11)
+
+| Where | Control | Outcome | Test |
+|---|---|---|---|
+| Any exercise | "Check", a choice, a tile, a pair, "Give me a hint", "I don't know, show me", turning a flashcard | First saves what is about to be shown, then shows it. While that save is under way nothing else on the card responds | `evidence.spec.ts`, every test |
+| Session, when that save fails | Notice "Not saved, so not checked yet", "Download a backup now" | Nothing is checked or shown; the card is as it was and can be tried again | `evidence.spec.ts` "if the first answer cannot be saved…" |
+| Session, a word to read that could not be recorded as shown | "Try again" | Records it as shown, then draws it | Not pressed by a test: the failure is the same storage failure as above |
+| Session → Leave | "End it now", with a card that has shown its answer or a hint | Saves that card as it stood, then ends the session. The dialog says which of three things that is | `evidence.spec.ts` "an answer seen in one session…", "a choice that was made…" |
+| Today → "End it"; any "End it and start this one" | The same | The same; both dialogs say so | Unit: `evidence.test.ts` "starting another session over an open one…" |
+| Progress | Eight folded sections, each a heading that opens and closes | Shows or hides that section. Tap, Enter or Space | `reports.spec.ts`, `layout.spec.ts` (keyboard, twice the text size, accessibility with all open) |
+| Progress → Where you stand | "Go to today's session" / "Go to Today" | Opens Today | Visible in `reports.spec.ts`; not pressed |
+| Words in ayahs | "Light up": Words started / Recalled after a gap | Changes which words are highlighted and every count on the screen | `reports.spec.ts`, built-in course |
+| Words in ayahs | "How far the course's words reach" | Opens the whole-course count with its denominator | `reports.spec.ts`, built-in course |
+| Words in ayahs, second view with nothing lit | "Show words started" | Returns to the first view | Visible in `reports.spec.ts`; not pressed |
+| Words | Stage filter, new value "Met" | Lists words shown as new and not yet asked from memory | `reports.spec.ts` "four words met…" |
+| Weekly report | Each table | Scrolls sideways inside its own frame when wider than the screen; focusable | `layout.spec.ts` "at twice the text size…" |

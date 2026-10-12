@@ -44,6 +44,9 @@ Other commands:
 
 ## How it treats learning honestly
 
+On the branch `learning-upgrades` (not yet merged): a card saves what it is about to show before it shows it, so a reload cannot turn a seen answer into a first try; "met" is counted apart from "recall started"; and the reading screen speaks of forms linked to words started, never of words known. The definitions are in `docs/learning-methodology.md`.
+
+
 - One scheduler: FSRS-6 through `ts-fsrs` 5.4.2, default parameters, target recall 90% (adjustable).
 - State is kept per word **and per skill**. Multiple choice never moves a schedule. A hint or a revealed answer is saved as assisted or missed, never as unaided recall.
 - "Recall after a gap" counts only unaided answers given at least a day after the word was last seen. Same-session repeats and answers given right after reading a word are excluded; wrong answers stay in.

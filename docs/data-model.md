@@ -138,3 +138,22 @@ In the database (`supabase/migrations/20261011150000_profile.sql`):
 
 Functions the app calls: `set_passphrase`, `push_docs`, `pull_docs`, `profile_state`. `is_owner()` now accepts the sync code or the passphrase's key, which widens every rule that asks it, the private files' included.
 
+## First-response protection (branch `learning-upgrades`, 2026-10-11)
+
+No new table, no new index, no schema version change, no new task type and no new skill.
+
+**On a session item**, while it is the card on screen: `checkpoint` (`ItemCheckpoint` in `src/domain/types.ts`). It holds when the card was first and last touched, the active time so far, hints shown, whether the answer has been on screen, the first answer as it was checked (written once), what to save if the session ends now, and what the screen needs to draw itself again. It is removed when the card is saved. It scores nothing. Like the rest of a session in progress it stays on the device.
+
+**On an answer**, all optional:
+
+| Field | Meaning |
+|---|---|
+| `guard` | 1: this answer's first response, hints and reveals were saved before anything was shown. Absent on answers saved before, about which nothing is assumed |
+| `restored` | The card was drawn again from its checkpoint before it was saved |
+| `closed` | Saved because the session ended with the card's answer or a hint on screen |
+| `lastSeenAt` | When a card about the word was last saved before this one, by the answers this device held then; null when none was |
+| `returned` | The card had come back in its session: `step-down`, `retry` or `confirm` |
+
+An older copy of the app, a backup and the sync database read and keep these without understanding them: an answer is stored whole, and its six task types and `rules` number are unchanged. Replaying the log gives the same schedules on every version, because none of these fields is read when a schedule is rebuilt.
+
+**In `course/ayah-links.json`**, six more counts, stated over the whole text as the app shows it: `textWords`, `textWordsInSkippedAyahs`, `textWordsWholeLinked`, `textWordsAnyLinked`, `ayahsWholeLinked`, `ayahsEveryWordLinked`. The older `words` and `wordsLinked` are kept and now documented: they cover only the ayahs the linker could compare with the grammar file. A unit test holds the new counts to what the app works out from the same files.

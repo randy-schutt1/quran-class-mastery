@@ -8,7 +8,7 @@ import { type AppDb, setDbForTest } from '@/storage/db';
 import { CloudCallError, createFakeCloud, type FakeCloud } from '../shared/fake-cloud';
 import { at, freshDb } from './fixtures';
 
-// A request that is sent and never answered. Until 0.11.0 nothing gave it up,
+// A request that is sent and never answered. Up to 0.10.0 nothing gave it up,
 // and the one-at-a-time guard on sync stayed held for as long as the page was
 // open. These tests use the real HTTP transport with `fetch` replaced: it
 // either passes the call to the stand-in database, or accepts it and never

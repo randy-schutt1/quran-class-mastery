@@ -176,7 +176,7 @@ export function ProgressScreen() {
           ) : null}
           {report.protection.before > 0 ? (
             <li>
-              {report.protection.before} of your {report.protection.before + report.protection.guarded} recall answers were saved before version 0.11.0. Until then, leaving a card after its answer was shown and before it was saved left no record, so a few of those may be cleaner than what happened. They are kept exactly as saved; nothing was removed or marked down.
+              {report.protection.before} of your {report.protection.before + report.protection.guarded} recall answers were saved before the app began saving what a card had shown before showing it. Until then, leaving a card after its answer was shown and before it was saved left no record, so a few of those may be cleaner than what happened. They are kept exactly as saved; nothing was removed or marked down.
             </li>
           ) : null}
         </ul>

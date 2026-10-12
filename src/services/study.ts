@@ -597,6 +597,8 @@ export interface AnswerInput {
   /** The other words answered on the same card: each pair of a matching board, each right answer of a "choose all". */
   also?: AlsoAnswer[];
   spelling?: EventRow['spelling'];
+  /** The screen drew this card from its checkpoint: after a reload, a reopening, or in another tab. */
+  restored?: boolean;
 }
 
 export interface AnswerResult {
@@ -641,7 +643,7 @@ export async function submitAnswer(input: AnswerInput): Promise<AnswerResult> {
       input.commandId,
       session,
       idx,
-      { ...facts, selfRating: input.selfRating ?? null, response: input.response ?? null, confidence: input.confidence ?? null, startedAt: input.startedAt, happenedAt: input.now, activeMs: input.activeMs, also: settleAlso(input.also ?? [], cp), spelling: input.spelling, restored: cp?.restored },
+      { ...facts, selfRating: input.selfRating ?? null, response: input.response ?? null, confidence: input.confidence ?? null, startedAt: input.startedAt, happenedAt: input.now, activeMs: input.activeMs, also: settleAlso(input.also ?? [], cp), spelling: input.spelling, restored: !!cp?.restored || !!input.restored },
       { profile, settings, plans },
     );
 

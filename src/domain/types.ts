@@ -288,7 +288,7 @@ export interface EventRow {
   spelling?: 'exact' | 'letters' | 'near' | 'wrong' | null;
   /** How many questions the check this answer belongs to had. */
   runSize?: number;
-  // Added with first-response protection (0.11.0). All optional: an answer saved
+  // Added with first-response protection (after 0.10.0). All optional: an answer saved
   // before then, or by an older copy, carries none of them and is still whole.
   /**
    * 1: the first response, the hints and any "show me" on this card were saved
