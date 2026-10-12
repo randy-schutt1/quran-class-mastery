@@ -44,7 +44,7 @@ Other commands:
 
 ## How it treats learning honestly
 
-On the branch `learning-upgrades` (not yet merged): a card saves what it is about to show before it shows it, so a reload cannot turn a seen answer into a first try; "met" is counted apart from "recall started"; and the reading screen speaks of forms linked to words started, never of words known. The definitions are in `docs/learning-methodology.md`.
+Since 0.11.0 a card saves what it is about to show before it shows it, so a reload cannot turn a seen answer into a first try; "met" is counted apart from "recall started"; and the reading screen speaks of forms linked to words started, never of words known. The definitions are in `docs/learning-methodology.md`.
 
 
 - One scheduler: FSRS-6 through `ts-fsrs` 5.4.2, default parameters, target recall 90% (adjustable).

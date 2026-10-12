@@ -95,5 +95,7 @@
 | 2026-10-11 | Progress folds eight sections into native disclosures; nothing is removed | Audit A10: a new learner saw many panels reading "Not tested yet" | One more tap to reach detail. Tests that read those sections open them first |
 | 2026-10-11 | No concept card, explanation or reserved passage was written. Only the gate was built, and a test that nothing reads it | The project's content rule: no instructional content about the Qur'an's language that a qualified person has not reviewed. None exists in the repository: every entry's evidence is automated or the build agent's | The comprehension gap the audit names is still open (gate G01) |
 | 2026-10-11 | The version number was not changed on the branch, and on-screen wording names no version | The version is set at the merge the owner asks for | Docs say "branch `learning-upgrades`" until then |
+| 2026-10-12 | The branch was squash-merged to `main` as 0.11.0 and published | The owner, shown the completion report: "Merge and publish" | Pull request 11. That yes covered this merge only |
+| 2026-10-12 | The copy on port 3036 was brought up to 0.11.0 | Asked as a separate question in the report; the owner: "Yes, update the copy on port 3036" | Published `main` built in a scratch folder with the Mac's own settings file, its `out` copied over `./out`. The 0.9.0 build is kept in the session's scratch folder only. That yes covers 0.11.0 and no later version |
 
 Append significant implementation changes with evidence and consequences. Do not overwrite decisions silently.

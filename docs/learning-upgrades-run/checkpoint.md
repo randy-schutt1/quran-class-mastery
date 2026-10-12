@@ -6,11 +6,11 @@ Updated after each milestone. On resuming: read this file, `acceptance.md` and `
 
 - Repository: `apps/quran-class-mastery`, branch `learning-upgrades`, cut from `main` at `a3448b6` (version 0.10.0, clean tree) on 2026-10-11.
 - Last verified commit: see `git log -1` on the branch; each milestone below names its own.
-- Not merged, not pushed, not published. `main` is unchanged.
+- Squash-merged to `main` as `eaaed67` (0.11.0, pull request 11) and published on 2026-10-12, on the owner's "Merge and publish". The branch is on GitHub and holds nothing `main` lacks.
 
 ## What must not be touched
 
-- `./out` in the repository: the owner's copy on port 3036 serves it (0.9.0 when the run began). Nothing in this run builds into it.
+- `./out` in the repository: the owner's copy on port 3036 serves it (0.9.0 when the run began). Nothing in the run built into it. After the run, on the owner's yes, the published 0.11.0 was copied into it.
 - The owner's study history in any browser. Tests use disposable browser profiles and the synthetic course.
 - The live database, private storage, the hosted site, `.env.local`.
 
@@ -41,7 +41,8 @@ In the repository (no build): `npm run typecheck`, `npm run lint`, `npm run test
 | 2026-10-11 21:38 | Baseline inspected, scratch copy made, baseline checks green, audited defects reproduced on the unchanged build | `48aae80` |
 | 2026-10-11 22:27 | Phases 1 to 3: first-response protection, reports, request limits, Today and Progress | `6f152ed` |
 | 2026-10-11 22:54 | Review packets, the content gate, fuller tests, project docs | `931cb62` |
-| 2026-10-11, end of run | Final checks recorded; completion report | see `git log -1` |
+| 2026-10-11, end of run | Final checks recorded; completion report | `feaec99` |
+| 2026-10-12 05:50 | Version 0.11.0; checks again on that commit; merged and published; live checks | `24b31eb` on the branch, `eaaed67` on `main` |
 
 ## Uncommitted work
 
@@ -57,6 +58,4 @@ Every implementation row of `acceptance.md` is PASS and every preparation row is
 
 ## Next
 
-Nothing, until the owner answers. The questions are in `completion-report.md` under "Gates", and in `docs/approval-queue.md` items 12 to 17.
-
-If the owner says to merge: set the version to 0.11.0 in `package.json` (and the changelog heading), run `npm run check` and the browser suite in a scratch copy on that commit, push the branch, open the pull request, merge when asked, then `npm run scan:hosted` and `npm run e2e:hosted`. Updating port 3036 is a separate yes.
+The merge is done. What is left is the owner's: `docs/approval-queue.md` items 14 to 17 and the gates in `gates.md`. The copy on port 3036 is at 0.11.0 (the owner's yes of 2026-10-12, for that version only).

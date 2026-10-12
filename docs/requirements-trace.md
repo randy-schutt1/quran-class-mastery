@@ -70,7 +70,7 @@ Each requirement from [requirements.md](requirements.md), where it lives, and th
 | Plan 5.6 (check under 60%) | Stages 1 to 3 reopen the next day for the missed words | `domain/path` `evaluate` (`reopened`) | unit: path.test "after a check under the hard-step mark, the first three stages open again for the missed words from the next day" | Met |
 | Plan 5.8 (Maintaining) | Context first, bare prompt only after a miss, wherever a link is reviewed | `domain/planner`, `features/session/tasks` `TypedTask` | unit: path.test "a review is asked in the form that suits how well the word is held" (translation link, owner-approved example, and no reviewed link); by hand in the browser (log.md) | Met |
 
-## Audit of 2026-10-11 (branch `learning-upgrades`)
+## Audit of 2026-10-11 (0.11.0)
 
 | Audit item | What it asked for | Where it lives | Test | State |
 |---|---|---|---|---|

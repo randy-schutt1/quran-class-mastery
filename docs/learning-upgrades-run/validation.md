@@ -111,3 +111,20 @@ Not run: `scripts/check-updates.mjs` with a real 0.5.0 build (no change to `src/
 - No request was made to the live database, to private storage or to the hosted site.
 - Working files in the ignored `work/` folder that their own tools rewrote: `ayah-links-report.json` and `example-link-review.json` (by the links script), and `translation-candidates.json` (by a unit test that runs the alignment script on every unit run, as it always has; it now records the links file's new checksum).
 - Test browsers: disposable profiles, the synthetic course or the built-in course, and the local stand-in service. No sync code, passphrase or files code of the owner's was used.
+
+## 9. After the run: the merge and the live site (2026-10-12)
+
+On the owner's "Merge and publish". Everything in sections 1 to 8 was written before this and is unchanged.
+
+| Where | Command or check | Result |
+|---|---|---|
+| Scratch copy, commit `24b31eb` (0.11.0) | `npm run check` | Typecheck and lint clean; 21 files, **389 passed**, 0 failed; build `mv51lyjq`, 142 files, 5.29 MB; scan clean |
+| The same | `npx playwright test` | 140 tests, 23.5 min: **139 passed, 1 skipped, 0 failed**. Skipped: the keyboard focus test in WebKit |
+| Repository | `npm run scan -- --git`; `node scripts/link-ayahs.mjs --check` | Clean, 248 files; matches |
+| GitHub | Pull request 11, the host's preview build of `24b31eb` | Passed. Squash-merged as `eaaed67`; the tree is the branch's |
+| Live site | `/health.json`, `/version.json` | 0.10.0 before the merge; 0.11.0, build `mv52otdi`, under two minutes after |
+| Live site | `npm run scan:hosted` | Clean. Course files identical to the repository's; translation and proposals not on the host |
+| Live site | `npm run e2e:hosted` (core, updates, layout, real-pack, exercises, own-files; three configurations) | 69 tests, 13.7 min: **61 passed, 8 skipped, 0 failed**. Skipped, as for every release: the two-device passphrase test (3), the update-arrival test (3), the offline and backup test in desktop Chromium (1), the keyboard focus test in WebKit (1). The first needs the stand-in database and storage, the second rewrites the served `version.json`, the third was written for the local build; none of the three can run against the live site. The two new tests ran there: each kind of exercise reloaded after its feedback, and twice the text size |
+| Port 3036, on the owner's second yes | Published `main` built in a scratch folder (build `mv530095`), copied over `./out`; clean headless Chromium and WebKit | Answers as 0.11.0 from the same process. No errors, no service worker, nothing cached, no address contacted but its own |
+
+Still not run or seen: a physical iPhone; the live database with a silent request; the owner's own history under 0.11.0; `scripts/check-updates.mjs` with a real 0.5.0 build.

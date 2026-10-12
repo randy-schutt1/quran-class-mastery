@@ -741,3 +741,25 @@ The owner pasted a goal: carry the audit of 2026-10-11 through as one local run,
 - `scripts/check-updates.mjs` with a real 0.5.0 build: nothing in the update path changed.
 
 Next, for the owner: read `docs/learning-upgrades-run/completion-report.md`, look at the running copy it names, and say whether to merge.
+
+## 2026-10-12, about 05:10 to 06:10 America/New_York — 0.11.0 merged and published; live checks pass; the Mac's copy updated
+
+The owner, shown the completion report of the learning upgrades run: "Merge and publish".
+
+- The version was set to 0.11.0 on the branch (`24b31eb`). On that commit, in the scratch copy: `npm run check` passed (typecheck, lint, 389 unit tests, build `mv51lyjq` of 142 files, scan clean), and the whole browser suite was run again: 140 tests, **139 passed, 1 skipped, 0 failed**, 23.5 minutes. The skip is the keyboard focus test in WebKit, as always. In the repository: `npm run scan -- --git` clean, `node scripts/link-ayahs.mjs --check` matches.
+- The branch was pushed for the first time and [pull request 11](https://github.com/randy-schutt1/quran-class-mastery/pull/11) opened. The host's preview build of `24b31eb` passed. It was squash-merged as `eaaed67`; `main` and the branch hold the same tree.
+- Production answered as 0.10.0 before the merge and as 0.11.0 (build `mv52otdi`) under two minutes after it.
+- `npm run scan:hosted`: clean. The live course files are identical to the repository's, the translation and its proposals are not on the host, and the build accepts translation version 1.1.2.
+- `npm run e2e:hosted`, three configurations: **61 passed, 8 skipped, 0 failed**, 13.7 minutes. The 8 are the same as for 0.10.0. The 6 more passed are two new tests in each configuration, against the live site: the real-course test (each kind of exercise reloaded after its feedback and found as it was) and the test at twice the text size. The translation test and the reference-PDF test ran and passed, with the files-only code.
+- No database change, no upload, no key made or changed.
+
+**The copy on this Mac.** The report asked about it as a separate question, and the owner answered: "Yes, update the copy on port 3036". The published `main` (`eaaed67`) was put in a scratch folder with `git archive`, built there with the Mac's own settings file (build `mv530095`, 142 files, scan clean), and its `out` copied over `./out`. The same server process answers as 0.11.0. A clean headless Chromium and WebKit opened it: the set-up screen offers the profile, the health page says 0.11.0, no errors, no service worker, nothing in cache storage, and nothing asked of any address but its own. The 0.9.0 `out` that was there is kept in the session's scratch folder only. One command for this was declined (it began by deleting a scratch folder) and was not run again in that form.
+
+**Not done, not seen**
+
+- A physical iPhone (gate G03; the device packet's sections A and B can now be done, since the phone gets 0.11.0). The live database with a request that is never answered. Any result from real days of study.
+- The owner's own history under 0.11.0: no test holds the passphrase or the sync code, on purpose. The Progress figures for the same history will read differently (known issue L72).
+- `scripts/check-updates.mjs` with a real 0.5.0 build: nothing in the update path changed.
+- No teaching content. Gates G01, G02 and G04 are as they were.
+
+Next, for the owner: on the phone, bring the app to the front and look at Settings for 0.11.0; then `docs/approval-queue.md` items 14 to 17.

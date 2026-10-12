@@ -1,6 +1,6 @@
 # Known issues and verification boundaries
 
-Release 0.10.0 is published (2026-10-11). The section at the end is for the branch `learning-upgrades`, which is not merged. Entries up to L35 date from 0.2.0 to 0.6.1; later sections say which release they came with. "Local-ready" and "phone-ready" are separate; only the first is claimed. Severity is the impact on the owner's study if left as is.
+Release 0.11.0 is published (2026-10-12). The section at the end came with it. Entries up to L35 date from 0.2.0 to 0.6.1; later sections say which release they came with. "Local-ready" and "phone-ready" are separate; only the first is claimed. Severity is the impact on the owner's study if left as is.
 
 ## Not verified
 
@@ -76,7 +76,7 @@ Release 0.10.0 is published (2026-10-11). The section at the end is for the bran
 | L50 | A written Arabic answer that leaves out a small alef the text writes is accepted. In one pair of course entries that makes a word of the text, written that way, read like the other entry | Low | None needed: course entries are compared in the course's spelling, where the two differ | Measured by `tests/unit/arabic-forms.test.ts` |
 | L43 | The copy served on this Mac at port 3036 is an older build than the hosted copy (0.9.0 against 0.10.0 on 2026-10-11; it was 0.5.0 against 0.7.0 when this was written). If both are used on the same history, the older one keeps every answer but shows the older Path, which opens lessons on coverage | Low | `./start.sh` rebuilds the local copy from `main` (see L46); or study only in the hosted copy | Owner's step |
 | L44 | Seventeen groups of entries share a listed meaning (for example two entries glossed the same way) and the course gives no note to tell them apart. The app asks for all of them together rather than guess | Low | A note per entry could be added in Owner tools | Needs someone who knows the Arabic |
-| L45 | ~~The "First study day" milestone can be earned from chosen answers alone, before any recall~~ It still can, and on the branch `learning-upgrades` it now says so: "your first practice", and "your first recall attempt" only when a recall was made. A milestone already awarded keeps the words it was awarded with | Low | None | Fixed on the branch; not merged |
+| L45 | ~~The "First study day" milestone can be earned from chosen answers alone, before any recall~~ It still can, and since 0.11.0 it says so: "your first practice", and "your first recall attempt" only when a recall was made. A milestone already awarded keeps the words it was awarded with | Low | None | Fixed on the branch; not merged |
 | L46 | `./start.sh` rebuilds `./out` when sources are newer. Run on this branch, it replaces the copy served on port 3036 with 0.7.0, against the real study history in that browser | Medium | Download a backup first (Settings → Your data) | Owner's step |
 | L47 | The Path reads every step-tagged answer each time a screen opens. Fine for thousands; not measured for tens of thousands | Low | None needed yet | Revisit after a year of use |
 
@@ -120,7 +120,7 @@ Log new issues here with an id, impact, steps, workaround and status. Do not rep
 | L66 | Two devices that each start Step 1 of the same lesson before syncing both write the same step with the same words; the Path reads them as one step. Not tried with two real devices. | Low | Sync before starting on the second device | Not verified |
 | V10 | Not seen: the owner's own lesson (twelve words, answered under 0.5.0) laid out in steps on the owner's devices. The tests use the synthetic course with old-style answers; the owner's history was not opened. | — | — | Needs the merge and the owner's device |
 
-## Added on the branch `learning-upgrades` (2026-10-11, not merged)
+## Added with 0.11.0 (built 2026-10-11 on the branch `learning-upgrades`, published 2026-10-12)
 
 | # | Limit | Severity | Workaround | State |
 |---|---|---|---|---|

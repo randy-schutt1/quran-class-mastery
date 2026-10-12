@@ -1,10 +1,8 @@
 # Project status
 
-Last updated: 2026-10-11 (America/New_York).
+Last updated: 2026-10-12 (America/New_York).
 
-**In hand, not merged:** the branch `learning-upgrades` (local only, cut from `main` at `a3448b6`) carries the fixes from the audit of 2026-10-11: a card saves what it is about to show before it shows it; reports tell met from recalled, first tries from repeats, and checked answers from marked and corrected ones; database calls have a time limit. Its record, with every check and what remains for the owner, is [learning-upgrades-run/completion-report.md](learning-upgrades-run/completion-report.md). Nothing was merged, published, uploaded or migrated, and the copy on port 3036 was not touched.
-
-**Phase:** 0.10.0 is on `main` and published at https://quran-class-mastery.vercel.app since 2026-10-11: a lesson introduced before lessons were worked in steps can be worked in steps, by "Work this lesson in steps" on the lesson's page. No database change. **Status:** the live site answers as 0.10.0; its files and the browser tests against it were checked (log.md, 2026-10-11). The owner's own lesson laid out in steps has not been seen (known issue V10). The copy on http://localhost:3036 is still 0.9.0; bringing it up needs the owner's yes.
+**Phase:** 0.11.0 is on `main` and published at https://quran-class-mastery.vercel.app since 2026-10-12, on the owner's "Merge and publish" ([pull request 11](https://github.com/randy-schutt1/quran-class-mastery/pull/11)). It carries the fixes from the audit of 2026-10-11: a card saves what it is about to show before it shows it; reports tell met from recalled, first tries from repeats, and checked answers from marked and corrected ones; database calls have a time limit. The record of that run, with every check, is [learning-upgrades-run/completion-report.md](learning-upgrades-run/completion-report.md). No database change, no upload. **Status:** the live site answers as 0.11.0; its files and the browser tests against it were checked (log.md, 2026-10-12). Not seen: a physical iPhone, the live database with a request that is never answered, any result from real days of study (known issues V11 to V13). The copy on http://localhost:3036 was brought up to 0.11.0 the same morning, on the owner's "Yes, update the copy on port 3036" (build `mv530095`).
 
 ## Milestones
 
@@ -22,7 +20,7 @@ Last updated: 2026-10-11 (America/New_York).
 | M9 The owner's files on every device (0.8.0) | Published 2026-10-11 | CHANGELOG 0.8.0, `supabase/README.md`, checks in `log.md` |
 | M10 The owner's profile, opened with a passphrase (0.9.0) | Published 2026-10-11 | CHANGELOG 0.9.0, `supabase/README.md`, checks in `log.md` |
 | M11 A lesson introduced earlier, worked in steps (0.10.0) | Published 2026-10-11 | CHANGELOG 0.10.0, checks in `log.md` |
-| M12 First-response protection and honest reports | On the branch `learning-upgrades`, not merged | [learning-upgrades-run/](learning-upgrades-run/completion-report.md), CHANGELOG "Unreleased" |
+| M12 First-response protection and honest reports (0.11.0) | Published 2026-10-12 | [learning-upgrades-run/](learning-upgrades-run/completion-report.md), CHANGELOG 0.11.0, checks in `log.md` |
 
 ## Completed
 
@@ -39,7 +37,7 @@ All P0 (FR01–FR14) and P1 (FR15–FR21) requirements, traced in [requirements-
 - The Qur'an-wide links and their 32 rules are unreviewed (see [ayah-links.md](ayah-links.md)).
 - Forge Portal: wired and working on this Mac; its two commits are not pushed to GitHub (the portal's branch has another session's unpushed work).
 - Owner review of 1 held-back word, 36 spelling notes, 119 held ayah links (the queue, in risk order: [learning-upgrades-run/content-review-packet.md](learning-upgrades-run/content-review-packet.md)).
-- The branch `learning-upgrades`: the owner's yes for a merge (which publishes), and the gates in [learning-upgrades-run/gates.md](learning-upgrades-run/gates.md).
+- From the audit of 2026-10-11, now that 0.11.0 is published: the gates in [learning-upgrades-run/gates.md](learning-upgrades-run/gates.md) (a qualified reader, rights, the iPhone, the four-week evaluation).
 
 ## Blockers
 
@@ -58,6 +56,6 @@ What stays on each device: answers as typed, a session in progress, corrections 
 
 ## Resume notes for an agent
 
-Read `log.md` (latest entry), this file and `git status`. If the branch `learning-upgrades` exists and is not merged, read `docs/learning-upgrades-run/checkpoint.md` first. The Path is read from the answer log (`src/domain/path.ts`); its numbers are in `src/domain/path-config.ts`. Never build a branch into `./out`: the owner's copy on port 3036 serves it. Build and test in a scratch copy (CLAUDE.md says how). The app's own data is in the browser, not the repository; do not reset or reseed a real profile. Re-run `npm run check` and `npx playwright test` before changing behaviour. After a deploy run `npm run scan:hosted` and `npm run e2e:hosted`. The owner's translation and PDFs are never in Git or a published build: they go to private storage with `npm run files:upload` (the owner's yes each time) and are checked with `npm run files:check`. Browser tests that need them read with the files-only code in `.env.local`, never the sync code. The schema tests in `tests/unit/cloud-schema.test.ts` must pass before any migration is applied; how to apply one is in `supabase/README.md`.
+Read `log.md` (latest entry), this file and `git status`. The Path is read from the answer log (`src/domain/path.ts`); its numbers are in `src/domain/path-config.ts`. Never build a branch into `./out`: the owner's copy on port 3036 serves it. Build and test in a scratch copy (CLAUDE.md says how). The app's own data is in the browser, not the repository; do not reset or reseed a real profile. Re-run `npm run check` and `npx playwright test` before changing behaviour. After a deploy run `npm run scan:hosted` and `npm run e2e:hosted`. The owner's translation and PDFs are never in Git or a published build: they go to private storage with `npm run files:upload` (the owner's yes each time) and are checked with `npm run files:check`. Browser tests that need them read with the files-only code in `.env.local`, never the sync code. The schema tests in `tests/unit/cloud-schema.test.ts` must pass before any migration is applied; how to apply one is in `supabase/README.md`.
 
 GitHub: https://github.com/randy-schutt1/quran-class-mastery (private). `main` is the working app; merging into it publishes the hosted site. Branch off `main` for new work.

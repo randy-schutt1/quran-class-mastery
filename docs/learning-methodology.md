@@ -63,7 +63,7 @@ The plan and its reasoning are in [path-audit-and-spec.md](path-audit-and-spec.m
 - **A translation's wording is not the course's meaning.** Where a person has marked that the published translation words a word differently in some ayah, the learner is shown both side by side and asked nothing. Accepting the translator's wording as an answer there would teach the wrong meaning for the word.
 - **What is measured:** Progress → "First recall on a later day" compares words learned in steps with words introduced earlier, and "By exercise" shows first-try accuracy per exercise. These show whether the change helped; passing software tests does not.
 
-## As built: what each figure means (branch `learning-upgrades`, 2026-10-11)
+## As built: what each figure means (0.11.0, built 2026-10-11)
 
 These are the definitions the reports use. Each is a count over saved answers with its denominator. None is an estimate, and none changes an answer or a schedule.
 

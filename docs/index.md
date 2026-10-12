@@ -40,7 +40,7 @@ Root log.md is operational history; CHANGELOG.md is version history. Root change
 - `../src/domain/path-config.ts`: every number the Path runs on, in one place.
 - `../quran/README.md` (second half): the verse translation, its source, and what is not settled about permission.
 
-## Added on the branch `learning-upgrades` (2026-10-11)
+## Added with 0.11.0 (2026-10-11)
 
 - [learning-upgrades-run/completion-report.md](learning-upgrades-run/completion-report.md): what was built from the audit of 2026-10-11, criterion by criterion, with its evidence and what is left for the owner.
 - [learning-upgrades-run/validation.md](learning-upgrades-run/validation.md): every check, where it ran and what it found.

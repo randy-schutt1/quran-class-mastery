@@ -147,7 +147,7 @@ Controls marked "manual" have no dedicated browser assertion. Their handlers cal
 | Settings → Study | "Pass mark for checks" (70%, 80%, 90%) | Saved at once; applies the next time a check is read |
 | Settings → Study | "How you give a meaning", "How you give the Arabic", "Practice in each Path step", "Words waiting for a later-day recall" | Saved at once; apply to the next session built |
 
-## Added on the branch `learning-upgrades` (2026-10-11)
+## Added with 0.11.0 (2026-10-11)
 
 | Where | Control | Outcome | Test |
 |---|---|---|---|

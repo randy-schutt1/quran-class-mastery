@@ -1,10 +1,10 @@
 # Release notes
 
-## Not released yet — on a branch, waiting for your yes
+## 0.11.0 — 2026-10-12 — a card cannot be answered twice as a first try; reports say what your answers support
 
-Built on 2026-10-11 from the audit you asked for. It is on a branch on this Mac only. Nothing was merged, published, uploaded or changed in your database, and the copy on port 3036 is as it was.
+Published on 2026-10-12, on your "Merge and publish". Built on 2026-10-11 from the audit you asked for. Nothing was uploaded or changed in your database. The copy on port 3036 was brought up to it the same morning, on your yes.
 
-**What would change for you**
+**What changes for you**
 
 - **A card can no longer be answered twice as if for the first time.** Until now, if you typed a wrong answer, read the right one and the page then reloaded (or the phone closed it), the card came back blank; typing the answer you had just read was saved as "unaided, first try". Now the card comes back exactly as you left it, with your first answer, and that is what is saved. The same for a hint, for "show me", for a flashcard you had turned over.
 - **Ending a session with an answer showing saves that card.** The dialog tells you what it will be saved as before you choose. "Leave and resume later" keeps the card as it is for when you come back.

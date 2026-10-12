@@ -4,6 +4,8 @@ Run of 2026-10-11 (America/New_York), from the goal packet of the same day. Bran
 
 **In one paragraph.** Every implementation-ready item of the audit is built and tested on this Mac. A card now saves what it is about to show before it shows it, so the reproduced defect (wrong answer, Check, reload, type the answer just read, saved as an unaided first try) no longer exists, in any exercise. Reports tell met from recalled, first tries from repeats, days before the start from missed days, and answers the app checked from answers the learner marked or corrected. Database calls have a time limit. Today has one next action and Progress folds its detail away. The comprehension pilot and the unseen-context assessment are **specified and gated, not built and not active**: no teaching content was written. Nothing was merged, pushed, published, uploaded or migrated, and the owner's copy on port 3036 was not touched.
 
+**After the run.** On 2026-10-12 the owner said "Merge and publish". The branch was merged to `main` as 0.11.0 ([pull request 11](https://github.com/randy-schutt1/quran-class-mastery/pull/11)) and published; the checks made then are in section 9 of [validation.md](validation.md). The rest of this report is as written at the end of the run, before the merge, and is left that way.
+
 **What this does not show.** That study is more effective. No learner result exists. Nothing ran on a physical iPhone or against the live database.
 
 ## Final checks

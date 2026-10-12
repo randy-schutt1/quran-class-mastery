@@ -138,7 +138,7 @@ In the database (`supabase/migrations/20261011150000_profile.sql`):
 
 Functions the app calls: `set_passphrase`, `push_docs`, `pull_docs`, `profile_state`. `is_owner()` now accepts the sync code or the passphrase's key, which widens every rule that asks it, the private files' included.
 
-## First-response protection (branch `learning-upgrades`, 2026-10-11)
+## First-response protection (0.11.0, built 2026-10-11)
 
 No new table, no new index, no schema version change, no new task type and no new skill.
 
