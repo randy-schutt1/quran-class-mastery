@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased — branch `learning-upgrades`, 2026-10-11
+## 0.11.0 — 2026-10-12
 
-Not merged and not published. From the audit of 2026-10-11 (`docs/learning-upgrades-run/`). No database change, no upload, and no new dependency. The version number is set when the owner asks for the merge.
+From the audit of 2026-10-11 (`docs/learning-upgrades-run/`), built on the branch `learning-upgrades` and merged on the owner's "Merge and publish" of 2026-10-12. No database change, no upload, and no new dependency.
 
 **A card saves what it is about to show before it shows it.**
 
