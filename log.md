@@ -763,3 +763,37 @@ The owner, shown the completion report of the learning upgrades run: "Merge and 
 - No teaching content. Gates G01, G02 and G04 are as they were.
 
 Next, for the owner: on the phone, bring the app to the front and look at Settings for 0.11.0; then `docs/approval-queue.md` items 14 to 17.
+
+## 2026-10-12, about 06:35 to 08:35 America/New_York — the study cards cleaned up, on a branch; not merged
+
+Four messages from the owner, each with changes to the cards. All on the branch `card-cleanup`, cut from `main` at `b368309` (0.11.0). Local only.
+
+**Built**
+
+- The met-word card's heading is "A word you have met. Read it again." "Why this card?" and its panel are gone from every card.
+- Choose the meaning: after the choice, right or wrong, the word is shown marked in one ayah, with that verse of the translation and the ayah's place. The line about what the schedule counts is gone. Which ayah is `ayahToRead` (`src/domain/cards.ts`): a link the owner confirmed first, then the course's own example, then the shortest ayah where the word stands plain; the same one each time.
+- Every ayah box on a card reads ayah, verse, place. The source line ("text: Tanzil Project… not checked by a person") and the credit line under a verse are gone from cards. The place links to the ayah on tanzil.net; Tanzil and the translation stay credited by name on Words in ayahs and in Settings.
+- A card that asks what a word means shows the verse only once it is answered (or, on a confirmed link, with its words left out, as before). Find-the-word and fill-the-gap show it from the start. The owner did not ask for this split; it is there because the verse contains the answer.
+- Fill in the blank: the note "Shown is your course's meaning…" is gone.
+- "I am stuck" is "Stuck?", "I don't know, show me" is "Reveal", on one line on a typed card.
+- The stage "In the Qur'an" is made of ayah cards only: no later-day warm-up recall, no carried word, no typed recall of earlier words. Mixed practice opens with the first two. Earlier words come as find-the-word cards. A step word with no ayah (15 of 466 in the built-in course, counted from the course and links files) keeps one typed card, because the Path counts the stage done only when every word has an answer in it; that rule was not changed.
+
+**Found on the way**
+
+- "Reveal" measured 42px wide in WebKit; the layout tests failed on it in five places. The quiet text buttons on a card now have a minimum width as well as a minimum height.
+- Two new tests had faults of their own before they passed: one expected an ayah for every word of the synthetic course (every other word has one), one opened Practice before the ended session had been saved.
+
+**Checks, on the last commit (`4e4819d`), in the scratch copies**
+
+- Typecheck and lint clean. Unit tests: 22 files, **397 passed**, 0 failed (389 before; 8 new: 7 for the ayah a word is shown in, 1 for the ayah-only stage). The new stage test was run with typed reviews put back, and with the warm-up put back: it failed each time.
+- Build `mv56vch0`, 142 files, 5.29 MB, scan clean. `npm run scan -- --git` clean.
+- Whole browser suite, three configurations: 146 tests, **145 passed, 1 skipped, 0 failed**, 24.1 minutes. The skip is the keyboard focus test in WebKit. 6 are new (two tests in three configurations).
+- The copy that carries the translation (this Mac only, build `mv57qxxx`): `exercises.spec.ts`, **15 of 15**. The verse was seen before the answer on find-the-word and fill-the-gap, and not before it on the card that asks the meaning.
+
+**Not done, not seen**
+
+- Not merged, not pushed, not published. `./out` and the copy on port 3036 were not touched (0.11.0, build `mv530095`). The version number is not changed; it is set at the merge.
+- A physical phone. The owner's own history and device with these cards.
+- `scripts/check-updates.mjs` with a 0.5.0 build: nothing in the update path changed.
+
+Next, for the owner: look at the screenshots in the ignored `evidence/card-cleanup/`, and say whether to merge and publish.

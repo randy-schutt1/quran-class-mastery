@@ -7,16 +7,16 @@ import { AyahSource, AyahText, WordArabic } from '@/components/arabic';
 import { Button, inputClass, Notice } from '@/components/ui';
 import { formatOf } from '@/domain/formats';
 import { acceptedAnswers, gradeTyped, normalizeAnswer } from '@/domain/grading';
-import { STAGE_HELP, STAGE_LABEL, stageOf } from '@/domain/mastery';
+import { stageOf } from '@/domain/mastery';
+import { ayahToRead } from '@/domain/cards';
 import { lookAlikes, sameSpelling } from '@/domain/planner';
-import { predictedRecall } from '@/domain/scheduler';
-import type { CheckpointAnswer, ItemCheckpoint, ItemReason, Outcome, Rating, SessionItem, VocabRow } from '@/domain/types';
-import { formatRelativeDue, studyDateOf } from '@/lib/time';
+import type { CheckpointAnswer, ItemCheckpoint, Outcome, Rating, SessionItem, VocabRow } from '@/domain/types';
+import { studyDateOf } from '@/lib/time';
 import { spanText } from '@/domain/bilingual';
 import { saveAnnotation } from '@/services/plans';
 import { policyOf } from '@/services/study';
 import type { StudyData } from '../data';
-import { VerseText } from './verse';
+import { VerseUnder } from './verse';
 
 export interface AnswerDraft {
   outcome: Outcome;
@@ -93,22 +93,6 @@ export function easyOffered(item: SessionItem, data: StudyData, shownEarlier = f
   return studyDateOf(row.introducedAt, data.profile.timezone) !== studyDateOf(new Date(), data.profile.timezone);
 }
 
-const REASON_TEXT: Record<ItemReason, string> = {
-  overdue: 'This review was due more than a day ago, so it comes first.',
-  due: 'This review is due now according to its schedule.',
-  weak: 'You missed this more than once recently, so it is back early.',
-  class: 'This word is in your class assignment.',
-  new: 'This is the next new word on your course path.',
-  transfer: 'You recalled this word after a gap, so it is being tried in a new way.',
-  relearn: 'You missed this a moment ago. It returns once more in this session; this repeat is practice and does not count as delayed recall.',
-  extra: 'Optional extra practice. This card was not due yet.',
-  quiz: 'Part of the quiz you started.',
-  step: 'One of the words of the step you are working on.',
-  recent: 'Introduced in the last few days and not yet recalled on a later day, so it is mixed in.',
-  older: 'An older word, mixed in so that earlier lessons stay in play.',
-  filler: 'Added so that the card you missed has other cards in front of it before it returns.',
-};
-
 export function Answer({ vocab, data, show = 'meaning' }: { vocab: VocabRow; data: StudyData; show?: 'meaning' | 'arabic' | 'both' }) {
   const twins = sameSpelling(data.vocab, vocab);
   const note = data.annotations.get(vocab.id);
@@ -127,29 +111,27 @@ export function Answer({ vocab, data, show = 'meaning' }: { vocab: VocabRow; dat
   );
 }
 
-export function WhyThis({ item, data, now }: { item: SessionItem; data: StudyData; now: Date }) {
-  const row = data.scheduleByCard.get(item.cardId);
-  const tz = data.profile.timezone;
-  const stage = stageOf(row, now, tz, policyOf(data.settings), item.skill === 'recall' && data.met.has(item.vocabId));
-  const predicted = row ? predictedRecall(row, now) : null;
+/**
+ * The word where it stands in an ayah, shown once a card has been answered,
+ * with the verse of the translation under it when this copy of the app has
+ * one. Something to read: nothing here is asked or scored. The verse is shown
+ * whole and unchanged; words in it are marked only where a person has
+ * confirmed that they stand for the word.
+ */
+export function WordInAyah({ vocab, data }: { vocab: VocabRow; data: StudyData }) {
+  const { lessons, vocab: words, examples, quran, exampleById } = data;
+  const confirmed = data.mappings.get(vocab.id);
+  const differs = data.notices.get(vocab.id);
+  const shown = useMemo(() => ayahToRead({ lessons, vocab: words, examples, quran }, vocab, confirmed, differs), [lessons, words, examples, quran, vocab, confirmed, differs]);
+  const example = shown ? exampleById.get(shown.exampleId) : undefined;
+  if (!shown || !example) return null;
+  const link = shown.mappingId ? confirmed?.find((m) => m.id === shown.mappingId) : undefined;
   return (
-    <details className="mt-5 text-sm">
-      <summary className="inline-flex min-h-11 cursor-pointer items-center text-ink-soft underline underline-offset-2">Why this card?</summary>
-      <div className="rounded-[var(--radius-control)] bg-surface-2 p-3">
-        <p>{REASON_TEXT[item.reason]}</p>
-        <p className="mt-1">
-          Stage: {STAGE_LABEL[stage]}. {STAGE_HELP[stage]}
-        </p>
-        {row ? (
-          <p className="mt-1">
-            {row.stats.attempts} scored {row.stats.attempts === 1 ? 'attempt' : 'attempts'}, {row.stats.delayedCorrect} unaided after a gap. Scheduled: {formatRelativeDue(row.due, now, tz)}.
-            {predicted !== null ? ` The scheduler estimates about ${Math.round(predicted * 100)}% chance of recall right now; that is a prediction, not a measurement.` : ''}
-          </p>
-        ) : (
-          <p className="mt-1">No schedule yet. It starts with your first scored recall; reading a word or choosing among answers does not start one.</p>
-        )}
-      </div>
-    </details>
+    <section aria-label="The word in an ayah" className="settle mt-4 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
+      <AyahText example={example} segmentIndex={shown.segmentIndex} />
+      <VerseUnder data={data} example={example} span={link?.english ?? null} />
+      <AyahSource example={example} />
+    </section>
   );
 }
 
@@ -165,7 +147,7 @@ export type HintSupport = 'near' | 'far' | 'none';
 /**
  * Hints are support, and support fades. A word still being learned has the
  * hint one tap away. Once it has been recalled on a later day the hint is a
- * tap further off, behind "I am stuck". At its retention milestone it is
+ * tap further off, behind "Stuck?". At its retention milestone it is
  * asked without hints.
  */
 export function hintSupport(item: SessionItem, data: StudyData): HintSupport {
@@ -174,23 +156,33 @@ export function hintSupport(item: SessionItem, data: StudyData): HintSupport {
   return stage === 'maintaining' ? 'none' : stage === 'strengthening' ? 'far' : 'near';
 }
 
-export function HintBar({ vocab, support, hints, onHint }: { vocab: VocabRow; support: HintSupport; hints: number; onHint: () => void }) {
+// Finger-sized both ways: a one-word label such as "Reveal" is narrower than 44px by itself.
+export const QUIET_LINK = 'inline-flex min-h-11 min-w-11 items-center gap-1.5 text-sm text-ink-soft underline underline-offset-2';
+
+/**
+ * The hint control and, beside it on the same line, the card's "Reveal".
+ * Hints already given are listed above the line.
+ */
+export function HintBar({ vocab, support, hints, onHint, reveal }: { vocab: VocabRow; support: HintSupport; hints: number; onHint: () => void; reveal?: ReactNode }) {
   const all = useMemo(() => hintsFor(vocab), [vocab]);
   const [asked, setAsked] = useState(false);
-  if (support === 'none') return null;
-  if (support === 'far' && !asked && hints === 0) {
-    return (
-      <div className="mt-4">
-        <button type="button" onClick={() => setAsked(true)} className="inline-flex min-h-11 items-center text-sm text-ink-soft underline underline-offset-2">
-          I am stuck
-        </button>
-      </div>
-    );
-  }
+  const far = support === 'far' && !asked && hints === 0;
+  const hint =
+    support === 'none' ? null : far ? (
+      <button type="button" onClick={() => setAsked(true)} className={QUIET_LINK}>
+        Stuck?
+      </button>
+    ) : hints < all.length ? (
+      <button type="button" onClick={onHint} className={QUIET_LINK}>
+        <Lightbulb aria-hidden className="h-4 w-4" />
+        {hints === 0 ? 'Give me a hint' : 'Another hint'}
+      </button>
+    ) : null;
+  if (!hint && !reveal && hints === 0) return null;
   return (
-    <div className="mt-4">
-      {hints > 0 ? (
-        <ul className="mb-2 space-y-1 text-sm" aria-live="polite">
+    <div className="mt-2">
+      {support !== 'none' && hints > 0 ? (
+        <ul className="mb-1 mt-2 space-y-1 text-sm" aria-live="polite">
           {all.slice(0, hints).map((h) => (
             <li key={h} className="rounded-md bg-gold-wash px-3 py-1.5">
               {h}
@@ -198,13 +190,13 @@ export function HintBar({ vocab, support, hints, onHint }: { vocab: VocabRow; su
           ))}
         </ul>
       ) : null}
-      {hints < all.length ? (
-        <button type="button" onClick={onHint} className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-soft underline underline-offset-2">
-          <Lightbulb aria-hidden className="h-4 w-4" />
-          {hints === 0 ? 'Give me a hint' : 'Another hint'}
-        </button>
+      {hint || reveal ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-6">
+          {hint}
+          {reveal}
+        </div>
       ) : null}
-      {hints > 0 ? <p className="text-xs text-ink-soft">With a hint, this answer is saved as assisted, not as unaided recall.</p> : null}
+      {support !== 'none' && hints > 0 ? <p className="text-xs text-ink-soft">With a hint, this answer is saved as assisted, not as unaided recall.</p> : null}
     </div>
   );
 }
@@ -281,7 +273,7 @@ export function TeachTask({ item, vocab, data, busy, onAnswer, onInteract }: Tas
   };
   return (
     <div>
-      <Prompt label={repair ? 'Look at this one again. You will be asked to recall it shortly.' : data.recallByVocab.has(vocab.id) ? 'A word you have met. Read it again, then you will be asked for its meaning.' : 'New word. Read it, then you will be asked to recall it.'}>
+      <Prompt label={repair ? 'Look at this one again. You will be asked to recall it shortly.' : data.recallByVocab.has(vocab.id) ? 'A word you have met. Read it again.' : 'New word. Read it, then you will be asked to recall it.'}>
         <WordArabic text={vocab.arabic} size="prompt" className="block" />
       </Prompt>
       <p className="mt-4 text-center text-2xl font-semibold">{vocab.meanings.join(' / ')}</p>
@@ -450,6 +442,8 @@ export function ContextTask({ item, vocab, data, busy, onAnswer, onInteract, sho
       <p className="text-center text-sm font-medium text-ink-soft">What does the highlighted word mean in your course list?</p>
       <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
         <AyahText example={example} segmentIndex={item.segmentIndex ?? null} />
+        {/* The card asks what the word means, so the verse waits for the answer. */}
+        {shown ? <VerseUnder data={data} example={example} /> : null}
         <AyahSource example={example} />
       </div>
       {!shown ? (
@@ -537,13 +531,10 @@ export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract, check
         <>
           <div className="rounded-[var(--radius-card)] border border-line bg-surface px-3 py-4">
             <AyahText example={example} segmentIndex={item.segmentIndex ?? null} />
-            <AyahSource example={example} confirmed={!!mapping} />
+            {/* The meaning is what is asked. With a confirmed link its words are left out of the verse until the answer; without one the verse waits for the answer. */}
+            {mapping ? <VerseUnder data={data} example={example} span={mapping.english} hide={result === null} /> : result !== null ? <VerseUnder data={data} example={example} /> : null}
+            <AyahSource example={example} />
           </div>
-          {mapping && data.translation && item.exampleId ? (
-            <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-3">
-              <VerseText translation={data.translation} exampleId={item.exampleId} span={mapping.english} hide={result === null} />
-            </div>
-          ) : null}
         </>
       ) : (
         <Prompt label="Type the meaning">
@@ -573,10 +564,17 @@ export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract, check
 
       {result === null ? (
         <>
-          <HintBar vocab={vocab} support={example ? 'none' : hintSupport(item, data)} hints={hints} onHint={() => { onInteract(); guard({ hints: hints + 1, close: answerFor.hintOnly }, () => setHints(hints + 1)); }} />
-          <button type="button" className="mt-2 inline-flex min-h-11 items-center text-sm text-ink-soft underline underline-offset-2" disabled={saving} onClick={giveUp}>
-            I don&rsquo;t know, show me
-          </button>
+          <HintBar
+            vocab={vocab}
+            support={example ? 'none' : hintSupport(item, data)}
+            hints={hints}
+            onHint={() => { onInteract(); guard({ hints: hints + 1, close: answerFor.hintOnly }, () => setHints(hints + 1)); }}
+            reveal={
+              <button type="button" className={QUIET_LINK} disabled={saving} onClick={giveUp}>
+                Reveal
+              </button>
+            }
+          />
         </>
       ) : null}
 
@@ -678,19 +676,26 @@ export function RecognitionTask({ item, vocab, data, busy, onAnswer, onInteract,
         </div>
       </fieldset>
       {picked !== null ? (
-        <div aria-live="polite">
-          <Notice tone={correct ? 'good' : 'error'} className="mt-4" title={correct ? 'Correct' : 'Not this one'}>
-            {correct ? 'Recognising a word is a first step. Recall without choices comes next and is what the schedule counts.' : `The meaning is: ${vocab.meanings.join(' / ')}`}
-            {!correct && data.vocabById.get(picked) ? (
-              <span className="mt-1 block">
-                &ldquo;{data.vocabById.get(picked)?.meanings.join(' / ')}&rdquo; is a different word in your course: <WordArabic text={data.vocabById.get(picked)?.arabic ?? ''} size="row" />.
-              </span>
-            ) : null}
-          </Notice>
+        <>
+          <div aria-live="polite">
+            {correct ? (
+              <Notice tone="good" className="mt-4" title="Correct" />
+            ) : (
+              <Notice tone="error" className="mt-4" title="Not this one">
+                The meaning is: {vocab.meanings.join(' / ')}
+                {data.vocabById.get(picked) ? (
+                  <span className="mt-1 block">
+                    &ldquo;{data.vocabById.get(picked)?.meanings.join(' / ')}&rdquo; is a different word in your course: <WordArabic text={data.vocabById.get(picked)?.arabic ?? ''} size="row" />.
+                  </span>
+                ) : null}
+              </Notice>
+            )}
+          </div>
+          <WordInAyah vocab={vocab} data={data} />
           <Button className="mt-4 w-full" variant="primary" busy={busy} onClick={() => onAnswer({ outcome: correct ? 'correct' : 'incorrect', hintCount: 0, revealed: false, response: picked })}>
             Continue
           </Button>
-        </div>
+        </>
       ) : null}
     </div>
   );

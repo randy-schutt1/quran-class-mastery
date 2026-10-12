@@ -149,6 +149,23 @@ export function buildStage(input: StageInput): StageSession {
     return draw(pools, order, count, taken).map(({ vocab, from }) => recall(vocab, REASON[from], { stage: 'review' }));
   };
 
+  /**
+   * Earlier words for the ayah stage, asked the way that stage asks: found in an ayah, or the Arabic chosen for the
+   * English of one. A word with no ayah to be asked in is passed over. None of these cards moves a schedule.
+   */
+  const ayahReviews = (count: number, order: PoolName[]): SessionItem[] => {
+    if (count <= 0) return [];
+    pools ??= buildPools({ course, schedules: input.schedules, exclude: inStep, recentWords: new Set(input.recentWords), carried: new Set(input.carried ?? []), now: input.now, tz: input.tz });
+    const out: SessionItem[] = [];
+    // A few more are drawn than are wanted, since some will have no ayah.
+    for (const { vocab, from } of draw(pools, order, count * 3, taken)) {
+      if (out.length >= count) break;
+      const card = inAyah(vocab, { stage: 'review' }, false)[0];
+      if (card?.exampleId) out.push({ ...card, reason: REASON[from] });
+    }
+    return out;
+  };
+
   /** Coming back to a step on a later day: one recall of each word first. It is a real next-day recall and counts as one. */
   const warmUp = (): SessionItem[] => {
     if (!step.lastDate || step.lastDate >= today) return [];
@@ -247,8 +264,12 @@ export function buildStage(input: StageInput): StageSession {
     const seq = [...made.map((m) => m[0]), ...shuffled(made.flatMap((m) => m.slice(1)), `${seed}:s4b`)];
     // Last, and with nothing to answer: a word or two whose rendering in the translation a person marked as differing from the course's meaning.
     const notes = reps(pending('s4')).map((v) => input.bilingual?.(v, `${seed}:note:${v.id}`, 'notice')).filter((n): n is SessionItem => !!n).slice(0, PATH.maxNotices).map((n) => ({ ...n, ...tags }));
-    const warm = [...warmUp(), ...carriedIn()];
-    return { items: [...warm, ...spread(weave(seq, reviews(Math.min(3, Math.floor(seq.length / 3)), ['weak', 'due', 'recent', 'older'])), PATH.siblingGap, warm), ...notes], exam: false, kind: 'stage', stage: 's4' };
+    // This stage asks about ayahs and nothing else (owner, 2026-10-12). It has no warm-up recall, no word carried in
+    // from an earlier stage and no typed recall of earlier words: mixed practice opens with the first two, and earlier
+    // words are mixed in here in an ayah. The one exception is a word of the step that has no ayah to be asked in: it
+    // keeps a single card of another kind, because the stage is done only when every word has been asked in it.
+    const earlier = ayahReviews(Math.min(3, Math.floor(seq.length / 3)), ['weak', 'due', 'recent', 'older']);
+    return { items: [...spread(weave(seq, earlier), PATH.siblingGap), ...notes], exam: false, kind: 'stage', stage: 's4' };
   }
 
   if (stage === 's5') {

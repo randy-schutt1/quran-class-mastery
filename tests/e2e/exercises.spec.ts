@@ -120,7 +120,7 @@ async function showSomething(page: Page, card: CurrentCard): Promise<'continue' 
       return 'continue';
     case 'typed-arabic':
     case 'cloze-en-ar-typed':
-      await main.getByRole('button', { name: /show me$/ }).click();
+      await main.getByRole('button', { name: 'Reveal', exact: true }).click();
       return 'continue';
     case 'flash-meaning':
     case 'say-arabic':
@@ -271,6 +271,101 @@ test('real course: words that share a meaning are asked for together, and the ca
   expect(errors).toEqual([]);
 });
 
+test('real course: once a meaning is chosen the word is shown in an ayah with its verse of the translation; a card that asks the meaning keeps the verse back until it is answered; both fit a phone', async ({ page, context, request, baseURL }, info) => {
+  const built = await manifest(baseURL);
+  let verse: 'the build' | 'private storage' | null = built?.translation ? 'the build' : null;
+  if (!verse && built?.translationPinned) {
+    const files = await ownFiles(context, request);
+    if (files.ok) verse = 'private storage';
+    // Against the live site the owner's files are there to be read: the verse must be seen, not passed over.
+    else if (process.env.E2E_BASE_URL) throw new Error(`This test must see the translation against the live site and cannot: ${files.why}`);
+  }
+  test.setTimeout(240_000);
+  const errors = collectErrors(page);
+  await firstLaunch(page);
+  if (verse === 'private storage') {
+    await expect.poll(async () => (await rows(page, 'privateFiles')).length, { timeout: 90_000 }).toBe(2);
+    expect((await rows<{ key: string }>(page, 'meta')).some((m) => m.key === 'sync.code')).toBe(false);
+  }
+  await page.goto('/');
+  await page.getByRole('button', { name: /Start today/ }).click();
+  await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
+
+  const main = page.locator('main');
+  const inAyah = main.getByRole('region', { name: 'The word in an ayah' });
+  // The verse of the translation, inside the ayah's box. The only English paragraph a card marks as such.
+  const verseIn = (within: typeof main) => within.locator('p[lang="en"]');
+  const problems: string[] = [];
+  let checked = 0;
+  for (let i = 0; i < 60 && checked === 0; i += 1) {
+    const card = await currentCard(page);
+    if (!card || card.status !== 'active') break;
+    if (card.format !== 'mc-meaning') {
+      await answerCard(page, card, 'Good');
+    } else {
+      await expect(inAyah).toHaveCount(0);
+      await main.locator('fieldset button').nth(card.choices.indexOf(card.word.id)).click();
+      await expect(main.getByText('Correct', { exact: true })).toBeVisible();
+      await expect(main.getByText(/what the schedule counts/)).toHaveCount(0);
+      // A word whose spelling the course lists twice has no ayah to show; the first word that has one is looked at.
+      if ((await inAyah.count()) > 0) {
+        checked += 1;
+        await expect(inAyah.locator('.arabic-ayah mark')).toHaveCount(1);
+        const place = (await inAyah.getByText(/Qur\u2019an \d+:\d+/).first().textContent()) ?? '';
+        // No translation has been confirmed against anything in this browser, so no words of the verse are marked.
+        if (verse) {
+          await expect(verseIn(inAyah)).toBeVisible();
+          await expect(verseIn(inAyah).locator('mark')).toHaveCount(0);
+        } else await expect(verseIn(inAyah)).toHaveCount(0);
+        // The box ends with the ayah's place and says nothing more about where the text is from.
+        await expect(inAyah.locator('p').last()).toHaveText(/^Qur\u2019an \d+:\d+$/);
+        await expect(main.getByText(/matched to your course by rule/)).toHaveCount(0);
+        problems.push(...(await phoneProblems(page, 'meaning chosen, word in an ayah')));
+        await shot(page, info.project.name, verse ? 'meaning-chosen-ayah-and-verse' : 'meaning-chosen-ayah');
+        const before = await rows(page, 'events');
+        await page.reload();
+        await expect(page.getByText('Picked up where it was left')).toBeVisible();
+        expect(await rows(page, 'events')).toHaveLength(before.length);
+        await expect(inAyah.getByText(place.match(/Qur\u2019an \d+:\d+/)?.[0] ?? 'no place read')).toBeVisible();
+        if (verse) await expect(verseIn(inAyah)).toBeVisible();
+      }
+      await main.getByRole('button', { name: 'Continue', exact: true }).click();
+    }
+    await expect.poll(async () => { const now = await currentCard(page); return !now || now.key !== card.key; }, { timeout: 10_000 }).toBe(true);
+  }
+  expect(checked).toBe(1);
+
+  // A card that asks what the highlighted word means: the verse would give the answer away, so it waits for the answer.
+  await main.getByRole('button', { name: 'Leave' }).click();
+  await page.getByRole('button', { name: 'End it now' }).click();
+  await expect(page.getByRole('heading', { name: /You stopped early|Session complete/ })).toBeVisible();
+  await page.goto('/practice/');
+  await page.getByRole('group', { name: 'How' }).getByText('Words in ayahs', { exact: true }).click();
+  await page.getByRole('switch', { name: 'Include words I have not started' }).click();
+  await page.getByLabel('How many cards').selectOption('5');
+  await page.getByRole('button', { name: 'Start practice' }).click();
+  await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
+  // A word not met before is shown to be read first; the card in its ayah follows.
+  for (let i = 0; i < 12; i += 1) {
+    const card = await currentCard(page);
+    if (!card || card.format === 'context-meaning') break;
+    await answerCard(page, card, 'Good');
+    await expect.poll(async () => { const now = await currentCard(page); return !now || now.key !== card.key; }, { timeout: 10_000 }).toBe(true);
+  }
+  expect((await currentCard(page))?.format).toBe('context-meaning');
+  await expect(main.locator('.arabic-ayah mark')).toHaveCount(1);
+  await expect(main.getByText(/^Qur\u2019an \d+:\d+$/)).toBeVisible();
+  await expect(verseIn(main)).toHaveCount(0);
+  await main.getByRole('button', { name: 'Show answer' }).click();
+  if (verse) await expect(verseIn(main)).toBeVisible();
+  else await expect(verseIn(main)).toHaveCount(0);
+  problems.push(...(await phoneProblems(page, 'meaning in an ayah, answer shown')));
+  await shot(page, info.project.name, verse ? 'in-ayah-answer-and-verse' : 'in-ayah-answer');
+
+  expect(problems).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test('real course, with the verse translation on the device: a confirmed link is recalled in its ayah, a different wording is shown as a note, and both fit a phone', async ({ page, context, request, baseURL }) => {
   const built = await manifest(baseURL);
   let from: 'the build' | 'private storage' | null = built?.translation ? 'the build' : null;
@@ -318,13 +413,31 @@ test('real course, with the verse translation on the device: a confirmed link is
   expect(noted.length).toBe(1);
 
   // The first step, as far as the ayah stage.
-  const { seen, problems, before } = checker(page, (card) => card.format, ['context-typed', 'notice']);
+  const { seen, problems, before: check } = checker(page, (card) => card.format, ['context-typed', 'notice', 'spot-form', 'cloze-ar']);
+  // Where the verse stands before the answer. Finding a word and filling a gap in the Arabic do not ask its meaning, so the
+  // verse is there from the start. The typed recall asks the meaning: its words are left out of the verse until it is answered.
+  const verseAtOnce = new Set<string>();
+  const before = async (card: CurrentCard) => {
+    const verseLine = page.locator('main p[lang="en"]');
+    if (card.format === 'spot-form' || card.format === 'cloze-ar') {
+      await expect(verseLine).toBeVisible();
+      await expect(verseLine.locator('mark')).toHaveCount(0);
+      verseAtOnce.add(card.format);
+    }
+    if (card.format === 'context-typed') {
+      await expect(verseLine.locator('.verse-gap')).toHaveCount(1);
+      await expect(verseLine.locator('mark')).toHaveCount(0);
+    }
+    if (card.format !== 'teach') await expect(page.locator('main').getByText(/matched to your course by rule|Shown unchanged/)).toHaveCount(0);
+    await check(card);
+  };
   await page.goto('/');
   await page.getByRole('button', { name: /Start today/ }).click();
   await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
   await finishSession(page, () => 'Good', before);
   for (let stage = 0; stage < 3; stage += 1) await nextStage(page, () => 'Good', before);
-  expect([...seen].sort()).toEqual(['context-typed', 'notice']);
+  expect([...seen]).toEqual(expect.arrayContaining(['context-typed', 'notice']));
+  console.log(`MEASURE verse-before-answer: ${[...verseAtOnce].sort().join(', ') || 'none'}`);
   expect(problems).toEqual([]);
 
   type Saved = { vocabId: string; format?: string; taskType: string; skill: string; outcome: string; scored: boolean; rating: string | null; stage?: string | null; mappingId?: string | null };

@@ -125,7 +125,7 @@ test('a hint, "show me" and a turned flashcard each survive a reload and a reope
 
   // "Show me", then the tab is closed and the app opened again in a new one.
   const second = await currentCard(page);
-  await page.getByRole('button', { name: /show me$/ }).click();
+  await page.getByRole('button', { name: 'Reveal', exact: true }).click();
   await expect(page.getByText('Here is the answer')).toBeVisible();
   await page.close();
   const again = await context.newPage();
@@ -196,7 +196,7 @@ test('an answer seen in one session is not a clean first try in the next: ending
   await setUp(page, SMALL);
   await typedQuiz(page);
   const shown = await currentCard(page);
-  await page.getByRole('button', { name: /show me$/ }).click();
+  await page.getByRole('button', { name: 'Reveal', exact: true }).click();
   await expect(page.getByText('Here is the answer')).toBeVisible();
   // Leaving says what ending would do to the card on screen.
   await page.getByRole('button', { name: 'Leave' }).click();
@@ -379,7 +379,7 @@ test('written Arabic: a word built wrongly from its letters, and a word asked to
           await main.getByRole('button', { name: 'Check', exact: true }).click();
           await expect(main.getByText('Not this word')).toBeVisible();
         } else {
-          await main.getByRole('button', { name: /show me$/ }).click();
+          await main.getByRole('button', { name: 'Reveal', exact: true }).click();
           await expect(main.getByText('Here is the word')).toBeVisible();
         }
         await page.reload();

@@ -26,7 +26,7 @@ import { StartFeedback } from '../shared/OpenSessionDialog';
 import { useStart } from '../shared/useStart';
 import { formatOf, isIntroduction, showsAnswerAtOnce } from '@/domain/formats';
 import { PATH } from '@/domain/path-config';
-import { ContextTask, ExamTask, FlashTask, RecognitionTask, TeachTask, TypedTask, WhyThis, type AnswerDraft, type TaskProps } from './tasks';
+import { ContextTask, ExamTask, FlashTask, RecognitionTask, TeachTask, TypedTask, type AnswerDraft, type TaskProps } from './tasks';
 import { ArabicInputTask, ChoiceTask, MatchTask, SelectAllTask, SpotTask, TypedGroupTask, WordTilesTask } from './tasks2';
 import { BilingualTask, NoticeTask } from './tasks3';
 
@@ -387,7 +387,6 @@ function Runner({ session, data }: { session: SessionRow; data: StudyData }) {
               Opening the card
             </p>
           )}
-          {!session.exam && shownSaved ? <WhyThis item={item} data={data} now={new Date()} /> : null}
         </Panel>
       )}
 

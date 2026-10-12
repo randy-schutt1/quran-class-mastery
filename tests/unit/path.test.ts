@@ -906,6 +906,48 @@ describe('the Path, read from the answers', () => {
     expect(s4.items.some((i) => i.stage === 'warmup')).toBe(false);
   });
 
+  it('the ayah stage asks about ayahs only: no warm-up recall, no carried word, earlier words in an ayah; mixed practice still opens with both', async () => {
+    const day1 = at('2026-10-09', '09:00:00');
+    await play((await build(await pathAt(day1), 'syn-l01#1', 's1', day1)).items, day1);
+    let path = await pathAt(day1);
+    const hard = stepsOf(path)[0].words[1];
+    // One word is missed every time in recall, so it is carried out of that stage.
+    await play((await build(path, 'syn-l01#1', 's2', day1)).items, new Date(day1.getTime() + 600_000), (i) => i.vocabId === hard);
+    const day2 = at('2026-10-10', '09:00:00');
+    path = await pathAt(day2);
+    const first = stepsOf(path)[0];
+    expect(first.stageCarried.s2).toEqual([hard]);
+    const c = await course();
+    const hasAyah = (id: string) => c.examples.some((e) => e.segments.some((seg) => seg.vocabularyId === id));
+
+    // The first step's ayah stage, on a later day and with a word carried: neither a warm-up nor the carried recall.
+    const s4 = await build(path, 'syn-l01#1', 's4', day2);
+    expect(s4.items.some((i) => i.stage === 'warmup' || i.stage === 's2')).toBe(false);
+    expect(s4.items.every((i) => i.stage === 's4' || i.stage === 'review')).toBe(true);
+    for (const w of first.words) {
+      const cards = s4.items.filter((i) => i.vocabId === w);
+      // A word with an ayah is asked in it, twice. A word with none keeps one card of another kind, so that the stage can be finished.
+      if (hasAyah(w)) expect(cards.map((i) => [formatOf(i), !!i.exampleId])).toEqual([['spot-form', true], ['cloze-ar', true]]);
+      else expect(cards.filter((i) => !i.exampleId)).toHaveLength(1);
+    }
+    // Mixed practice is where the later-day recall and the carried word are asked.
+    const s5 = await build(path, 'syn-l01#1', 's5', day2);
+    expect(s5.items.filter((i) => i.stage === 'warmup').map((i) => i.vocabId).sort()).toEqual([...first.words].sort());
+    expect(s5.items.some((i) => i.stage === 's2' && i.vocabId === hard)).toBe(true);
+
+    // The second step's ayah stage: the first step's words are mixed in, each in an ayah, never as a typed recall.
+    const second = stepsOf(path)[1];
+    const next = await build(path, second.unitId, 's4', day2);
+    const mixedIn = next.items.filter((i) => i.stage === 'review');
+    expect(mixedIn.length).toBeGreaterThan(0);
+    expect(mixedIn.every((i) => first.words.includes(i.vocabId) && !!i.exampleId && formatOf(i) === 'spot-form' && hasAyah(i.vocabId))).toBe(true);
+    expect(next.items.filter((i) => !i.exampleId).every((i) => second.words.includes(i.vocabId) && !hasAyah(i.vocabId))).toBe(true);
+    // Nothing a find-the-word card does moves a schedule.
+    const before = JSON.stringify(await db.schedules.toArray());
+    await play(mixedIn, day2);
+    expect(JSON.stringify(await db.schedules.toArray())).toBe(before);
+  });
+
   it('measures whether the practice is working: recall a week on, misses at later reviews, time spent per word, and what the checks say', async () => {
     const { learningMeasures } = await import('@/domain/reports');
     const { checkMeasures } = await import('@/domain/path');

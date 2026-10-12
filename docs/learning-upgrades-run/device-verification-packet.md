@@ -17,7 +17,7 @@ Every step uses data that can be thrown away. No step asks for the passphrase to
 | A1 | Private window. Skip the set-up. Practice, Typed recall, include words not started. Type a wrong answer, tap Check, read the answer, then pull down to reload. | The same card, with what you typed, "Not the approved meaning", and the notice "Picked up where it was left". No box to type into. | The defect this run fixed, on the device it matters on |
 | A2 | Same card. Tap Continue, then Leave, End it now. | Summary: Unaided correct 0, Missed or shown 1. | |
 | A3 | New typed quiz. Take a hint. Switch to another app for a minute, come back. | The hint is still there; the note about a hint counting as assisted is still there. | Background and return |
-| A4 | New typed quiz. Tap "I don't know, show me". Close Safari from the app switcher. Open the site again, Resume session. | The card with "Here is the answer", not a blank card. | iOS can end the page at any time |
+| A4 | New typed quiz. Tap "Reveal" (called "I don't know, show me" up to 0.11.0). Close Safari from the app switcher. Open the site again, Resume session. | The card with "Here is the answer", not a blank card. | iOS can end the page at any time |
 | A5 | Flashcards. Turn a card over. Lock the phone for two minutes. Unlock. | The card is still turned over, with its grade buttons. | |
 | A6 | In a typed card, with the keyboard up, tap Check. | The feedback and Continue are reachable by scrolling; nothing is hidden behind the keyboard or the bottom bar. | The soft keyboard cannot be emulated |
 | A7 | Settings, Arabic size to its largest. Open a lesson, a typed card, Words in ayahs. | Marks above and below the letters are whole. Nothing runs off the side. | Real font rendering |

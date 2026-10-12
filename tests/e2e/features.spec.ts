@@ -208,7 +208,6 @@ test('practice: typed quiz gives specific feedback and manual correction; exam d
   await page.getByRole('button', { name: 'Start exam' }).click();
   await expect(page.getByText('Exam: results come at the end.')).toBeVisible();
   await expect(page.getByText('Give me a hint')).toHaveCount(0);
-  await expect(page.getByText('Why this card?')).toHaveCount(0);
   const before = await count(page, 'events');
   for (let i = 0; i < 5; i += 1) {
     await expect(page.getByText(`Card ${i + 1} of 5`)).toBeVisible();

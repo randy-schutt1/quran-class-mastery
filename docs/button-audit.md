@@ -51,7 +51,6 @@ Every interactive control in release 0.1.0, what it does, and whether a browser 
 | Leave → Keep going, End it now or Finish and see results, Leave and resume later | As labelled | features (practice) |
 | Continue in this tab | Takes over the session from another tab | features (two tabs) |
 | Try saving again / Download a backup now | Retries the same command / exports a backup | features (failed save) |
-| Why this card? | Shows the reason, stage and schedule | manual |
 | Summary links | Navigate | core |
 
 ## Words in ayahs
@@ -139,9 +138,9 @@ Controls marked "manual" have no dedicated browser assertion. Their handlers cal
 | Today → Worth doing soon; Path | "Placement check: <lesson>" link; "Placement check offered" mark | The link opens the lesson. The mark is a label, not a control |
 | Session: notice the wording | "Continue"; a footnote number | Saves the card as shown, with nothing scored; the footnote opens under the verse |
 | Session: word bank, an entry listed in parts | Each tile, "Undo", "Clear", "Check", "Continue" | Builds the entry from its parts in order; "Check" marks it right or wrong and shows the entry; "Continue" saves the answer |
-| Session: typed or self-graded card for a word already recalled on a later day | "I am stuck" | Shows the hint button. Absent for a word still being learned (the hint is one tap away) and for a word at its milestone (no hints) |
+| Session: typed or self-graded card for a word already recalled on a later day | "Stuck?" | Shows the hint button. Absent for a word still being learned (the hint is one tap away) and for a word at its milestone (no hints) |
 | Session: self-graded card | "Missed it", "Hard", "Good", and "Easy" from the day after a word is introduced | "Easy" is not drawn on the introduction day or right after the answer was shown |
-| Session: English to Arabic, written | Letter tiles or the text box, "Undo", "Clear", "Check", "Try once more", "I don't know, show me", "Continue" | As "write the Arabic", against the word as it stands in the ayah; the word as listed is accepted too |
+| Session: English to Arabic, written | Letter tiles or the text box, "Undo", "Clear", "Check", "Try once more", "Reveal", "Continue" | As "write the Arabic", against the word as it stands in the ayah; the word as listed is accepted too |
 | Owner tools → Translation, a proposal where the course meaning is not in the verse but a word of the word-by-word gloss is | "Same meaning, other words", "A different wording here", "Mark other words", "Reject"; numbered buttons when the gloss's words stand in more than one place | Saves the decision for the place marked, with that judgement; or opens word marking; or rejects |
 | Lesson → Steps, the day after a check under 60% | "Start" on Meet, Recall and Arabic from meaning, each marked "Open again after the check" | Starts that stage for the missed words only. The re-check is locked until all three are done |
 | Settings → Study | "Pass mark for checks" (70%, 80%, 90%) | Saved at once; applies the next time a check is read |
@@ -151,7 +150,7 @@ Controls marked "manual" have no dedicated browser assertion. Their handlers cal
 
 | Where | Control | Outcome | Test |
 |---|---|---|---|
-| Any exercise | "Check", a choice, a tile, a pair, "Give me a hint", "I don't know, show me", turning a flashcard | First saves what is about to be shown, then shows it. While that save is under way nothing else on the card responds | `evidence.spec.ts`, every test |
+| Any exercise | "Check", a choice, a tile, a pair, "Give me a hint", "Reveal", turning a flashcard | First saves what is about to be shown, then shows it. While that save is under way nothing else on the card responds | `evidence.spec.ts`, every test |
 | Session, when that save fails | Notice "Not saved, so not checked yet", "Download a backup now" | Nothing is checked or shown; the card is as it was and can be tried again | `evidence.spec.ts` "if the first answer cannot be saved…" |
 | Session, a word to read that could not be recorded as shown | "Try again" | Records it as shown, then draws it | Not pressed by a test: the failure is the same storage failure as above |
 | Session → Leave | "End it now", with a card that has shown its answer or a hint | Saves that card as it stood, then ends the session. The dialog says which of three things that is | `evidence.spec.ts` "an answer seen in one session…", "a choice that was made…" |

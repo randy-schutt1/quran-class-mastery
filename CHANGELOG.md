@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.11.1 — 2026-10-12
+
+Asked for by the owner in four messages on 2026-10-12 ("clean up the word cards"), built on the branch `card-cleanup` and merged on the owner's "Merge and publish" the same day. No database change, no upload, no new dependency.
+
+- The card that shows a word already met says "A word you have met. Read it again." It no longer goes on to say what will be asked next.
+- "Why this card?" is gone from under every study card, with the panel it opened (the reason the card was chosen, its stage, its schedule and the scheduler's estimate). The stage and the schedule are still on the word's own page; the reason a card was chosen is no longer shown anywhere.
+- **Choose the meaning: the word in an ayah.** Once a meaning has been chosen, right or wrong, the card shows the word marked where it stands in one ayah, and under it that verse of the translation when the device has the translation. This replaces the line "Recognising a word is a first step. Recall without choices comes next and is what the schedule counts." Nothing of the ayah is shown before the choice.
+  - Which ayah (`ayahToRead` in `src/domain/cards.ts`): one where the owner has confirmed which words of the translation stand for the word, if there is one; otherwise the course's own example; otherwise the shortest ayah of the rest of the text where the word stands in its plain form. It is the same ayah each time for a word. A word whose spelling the course lists twice has none unless a link was confirmed.
+  - The verse is shown whole and unchanged. Words in it are marked only where a link was confirmed; otherwise nothing in the English is marked.
+  - On a device without the translation the ayah is shown alone.
+- **An ayah's box reads: the ayah, its verse of the translation, its place.** The last line is now only the place ("Qur’an 26:137"). The line "text: Tanzil Project, unchanged. The word was matched to your course by rule and not checked by a person" is gone from every card, and so is the credit line under a verse on a card.
+  - For an ayah from Tanzil's text the place is a link to that ayah on tanzil.net. Tanzil and the translation are still credited by name on Words in ayahs and in Settings, and the translation in the owner's review tools.
+  - When the verse is shown: at once on a card that does not ask what the word means (find the word, fill the gap in the Arabic); only after the answer on a card that does ask (the meaning in an ayah, typed or shown), because the verse would give the answer away. Where the owner has confirmed which words stand for the word, the verse is shown from the start with those words left out, as before.
+  - Nothing is shown during an exam.
+- **Fill in the blank:** the line "Shown is your course's meaning for this word. The app gives no translation of the ayah here." is gone.
+- **"Stuck?" and "Reveal" on one line.** "I am stuck" is now "Stuck?" and "I don't know, show me" is "Reveal", on every card that had them. On a typed card the hint control and "Reveal" share a line under the answer box, which takes out the empty space at the bottom of the card.
+- **"In the Qur'an" asks about ayahs only.** The stage no longer opens with a typed recall of each word on a later day, nor with a word carried over from an earlier stage, and earlier words are no longer mixed in as typed recalls. Mixed practice still opens with the first two. Earlier words are mixed in as find-the-word cards in an ayah.
+  - One exception: a word of the step that has no ayah to be asked in keeps a single typed card there, because the stage is finished only when every word has been asked in it. In the built-in course that is 15 of 466 words, 10 of them spellings the course lists twice.
+  - A confirmed link still gives "type the meaning of the highlighted word" in its ayah; that is an ayah question.
+- Apart from which cards the ayah stage is made of, no change to what is asked, saved or scheduled.
+
 ## 0.11.0 — 2026-10-12
 
 From the audit of 2026-10-11 (`docs/learning-upgrades-run/`), built on the branch `learning-upgrades` and merged on the owner's "Merge and publish" of 2026-10-12. No database change, no upload, and no new dependency.

@@ -176,7 +176,7 @@ export async function answerCard(page: Page, card: CurrentCard, grade: Grade = '
     case 'typed-arabic':
     case 'cloze-en-ar-typed':
       // Written Arabic: shown instead of built here, which is saved as shown, never as a miss or a success.
-      await go(/show me$/);
+      await go('Reveal');
       await go('Continue');
       return;
     case 'bank-arabic':
