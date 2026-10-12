@@ -816,3 +816,12 @@ The owner, shown the checks and the choices made along the way: "Merge and publi
 - Four choices made in building this stand as built and are the owner's to change: the verse waits for the answer on a card that asks the meaning; the ayah's place links to tanzil.net in place of the source line, and the translation's credit is off cards; 15 words with no ayah keep one typed card in the ayah stage; a confirmed link still gives "type the meaning of the highlighted word" there.
 
 Next, for the owner: on the phone, bring the app to the front (Settings should say 0.11.1), and work a step as far as "In the Qur'an".
+
+## 2026-10-12, about 09:05 America/New_York — the Mac's copy brought up to 0.11.1
+
+Asked in the release report, the owner: "Yes, update the copy on port 3036".
+
+- The published `main` (`edfcfd5`) was put in a fresh scratch folder with `git archive` and built there with the Mac's own settings file: build `mv5abx43`, 142 files, scan clean, no translation in it.
+- The 0.11.0 `out` (build `mv530095`) was copied to the session's scratch folder, then the new `out` was copied over `./out`. The two are identical file for file.
+- The same server process answers on port 3036 as 0.11.1. A clean headless Chromium and WebKit opened it: the set-up screen, the health page saying 0.11.1, no errors, no service worker, nothing in cache storage, and nothing asked of any address but its own.
+- That yes covers 0.11.1 and no later version.

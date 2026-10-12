@@ -2,7 +2,7 @@
 
 ## 0.11.1 — 2026-10-12 — cleaner cards; "In the Qur'an" asks about ayahs only
 
-Published on 2026-10-12, on your "Merge and publish". Everything in it is something you asked for that morning. Nothing was uploaded or changed in your database. The copy on port 3036 stays at 0.11.0 until you say to update it.
+Published on 2026-10-12, on your "Merge and publish". Everything in it is something you asked for that morning. Nothing was uploaded or changed in your database. The copy on port 3036 was brought up to it the same morning, on your yes.
 
 **What changes for you**
 
