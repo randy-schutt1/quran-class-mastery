@@ -221,8 +221,9 @@ test('real course: each kind of exercise, reloaded after it has shown its feedba
   await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
   await walk();
   for (let stage = 0; stage < 4; stage += 1) {
+    // The summary draws its "next" block a moment after its heading, once the Path has been read from the answers: wait for it.
     const next = page.getByRole('region', { name: 'Next on your Path' }).getByRole('button').first();
-    if (!(await next.isVisible().catch(() => false))) break;
+    await expect(next).toBeVisible();
     await next.click();
     await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
     await walk();

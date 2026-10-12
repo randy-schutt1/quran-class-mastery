@@ -78,3 +78,36 @@ Each rule was removed in turn in the repository's working tree, the relevant uni
 - Browser, scratch copy, `tests/e2e/profile.spec.ts` "when the database stops answering…" (desktop Chromium and phone WebKit; the profile spec has never run in phone Chromium): the stand-in service was made to accept and never answer, then to act and never answer, then to answer. The panel's four lines were read in each state and the database's event count checked: nothing twice.
 - Browser, `tests/e2e/layout.spec.ts` "at twice the text size…": first run in phone WebKit reported `/: 37px wider`, `/: control off the side: Change plan`, `/path/: 67px wider`, `/report/: 60px wider`. Phone Chromium reported none. After the three fixes both pass. Screens checked: Today, Path, a lesson, Progress (folded and open), Words in ayahs, Words, a word, Settings, the weekly report, a typed card with its feedback, and that card restored.
 - Set-up and Settings wording was read in the built pages: "Path steps of up to five new words", "Path steps still hold at most five new words", and the Settings hint that six or seven changes only a lesson's own review session.
+
+## 7. The final tree
+
+Commit `931cb62` plus one later line in a test file (below). Scratch copy, 2026-10-11, 22:55 onward.
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | Clean (exit 0) |
+| `npm run lint` | Clean |
+| `npm run test` | 21 files, **389 passed**, 0 failed, 0 skipped, 42.8 s. 324 existed before; 65 are new. The same in the repository with the machine idle: 389 passed, 41.1 s |
+| `npm run build` | Build `mv4nucum`, 142 files, 5.29 MB (0.10.0 at the baseline: 143 files, 5.27 MB). Scan: 143 files, course text only in the four course files, no forbidden files, no credentials |
+| Wording, read in the built files | Present: the three corrected set-up and Settings lines, "You completed your first practice", "Not saved, so not checked yet", "did not answer in time". Absent: "up to seven new words at a time", "You know ", "Every word known", "first try in this session", "New words introduced" |
+| `npx playwright test` (first whole run on this build) | 140 tests, 23.4 min: **138 passed, 1 skipped, 1 failed**. Skipped: the keyboard focus test in WebKit, as in every earlier run of this project. Failed: the new real-course reload test, in phone WebKit only |
+| That failure | The test looked once for the summary's "next" block and, not finding it yet, stopped two sessions early (3 kinds of card seen where it requires 5). The app was right; the test did not wait. It now waits. It had passed in WebKit in the run before |
+| The same test again, `--repeat-each=3`, three configurations | **9 of 9 passed**, 3.5 min. Five kinds restored each time |
+| `npx playwright test` (second whole run, same build, with that one line) | 140 tests, 23.5 min: **139 passed, 1 skipped, 0 failed**. Skipped: the keyboard focus test in WebKit |
+| A second scratch copy built with `QCM_BUNDLE_TRANSLATION=1` (this Mac only): build `mv4otv1r`, 144 files, 7.19 MB, translation and proposals inside, scan clean for a build of that kind. `npx playwright test exercises` on ports 3066 and 3067 | **12 of 12 passed**, three configurations, 3.4 min, the two-language exercise test among them |
+
+Earlier whole runs, for the record: on the Phase 1 build, 114 tests, 113 passed, 1 skipped, 0 failed, 17.4 min. A second whole run on a later build was stopped at 113 passed with 3 failures, all three one test in three configurations whose expected label had been changed in the app after the run began; it was stopped because the build was about to be replaced.
+
+A unit run made while a browser run was using the machine failed once: an existing test that builds every stage of the real course ran 20.4 s against its 20 s limit. Nothing was changed for it. The same tree passed 389 of 389 with the machine idle, twice.
+
+Not run: `scripts/check-updates.mjs` with a real 0.5.0 build (no change to `src/lib/keep-current.ts`, `scripts/sw-retire.js`, `scripts/build-app.mjs` or `AppShell.tsx`; the two tests in `updates.spec.ts` did run, in phone Chromium and phone WebKit); `npm run scan:hosted`, `npm run e2e:hosted` (nothing was published); `npm run files:check`, `files:prepare`, `files:upload` (nothing in private storage was touched).
+
+## 8. What was not touched, checked at the end
+
+- `main` is at `a3448b6`, as at the start. The branch was never pushed: `git branch -r` shows no `learning-upgrades`.
+- `./out` in the repository: `out/version.json` and `out/build-info.json` unchanged from the start (the owner's 0.9.0 build). Port 3036 answers as 0.9.0, from the same process as at the start.
+- Not in the diff against `main`: `src/lib/passphrase.ts`, `src/lib/keep-current.ts`, `scripts/sw-retire.js`, `scripts/build-app.mjs`, `supabase/`, `vercel.json`, `next.config.ts`, `package.json`, `package-lock.json`, `src/domain/scheduler.ts`, `src/domain/path.ts`, `src/domain/planner.ts`, `src/domain/stages.ts`, `course/pack.json`, `course/link-rules.json`, everything under `quran/`.
+- `.env.local` was not read into any command's output, copied or changed. The scratch copies have an env file of their own that names only the local stand-in.
+- No request was made to the live database, to private storage or to the hosted site.
+- Working files in the ignored `work/` folder that their own tools rewrote: `ayah-links-report.json` and `example-link-review.json` (by the links script), and `translation-candidates.json` (by a unit test that runs the alignment script on every unit run, as it always has; it now records the links file's new checksum).
+- Test browsers: disposable profiles, the synthetic course or the built-in course, and the local stand-in service. No sync code, passphrase or files code of the owner's was used.
