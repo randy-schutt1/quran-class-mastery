@@ -2,7 +2,7 @@
 
 ## Unreleased — branch `card-cleanup`, 2026-10-12
 
-Not merged and not published. Asked for by the owner in three messages on 2026-10-12: "clean up the word cards".
+Not merged and not published. Asked for by the owner in four messages on 2026-10-12: "clean up the word cards".
 
 - The card that shows a word already met says "A word you have met. Read it again." It no longer goes on to say what will be asked next.
 - "Why this card?" is gone from under every study card, with the panel it opened (the reason the card was chosen, its stage, its schedule and the scheduler's estimate). The stage and the schedule are still on the word's own page; the reason a card was chosen is no longer shown anywhere.
@@ -15,7 +15,11 @@ Not merged and not published. Asked for by the owner in three messages on 2026-1
   - When the verse is shown: at once on a card that does not ask what the word means (find the word, fill the gap in the Arabic); only after the answer on a card that does ask (the meaning in an ayah, typed or shown), because the verse would give the answer away. Where the owner has confirmed which words stand for the word, the verse is shown from the start with those words left out, as before.
   - Nothing is shown during an exam.
 - **Fill in the blank:** the line "Shown is your course's meaning for this word. The app gives no translation of the ayah here." is gone.
-- No change to what is asked, saved or scheduled.
+- **"Stuck?" and "Reveal" on one line.** "I am stuck" is now "Stuck?" and "I don't know, show me" is "Reveal", on every card that had them. On a typed card the hint control and "Reveal" share a line under the answer box, which takes out the empty space at the bottom of the card.
+- **"In the Qur'an" asks about ayahs only.** The stage no longer opens with a typed recall of each word on a later day, nor with a word carried over from an earlier stage, and earlier words are no longer mixed in as typed recalls. Mixed practice still opens with the first two. Earlier words are mixed in as find-the-word cards in an ayah.
+  - One exception: a word of the step that has no ayah to be asked in keeps a single typed card there, because the stage is finished only when every word has been asked in it. In the built-in course that is 15 of 466 words, 10 of them spellings the course lists twice.
+  - A confirmed link still gives "type the meaning of the highlighted word" in its ayah; that is an ayah question.
+- Apart from which cards the ayah stage is made of, no change to what is asked, saved or scheduled.
 
 ## 0.11.0 — 2026-10-12
 

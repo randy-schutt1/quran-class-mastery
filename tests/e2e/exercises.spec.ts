@@ -120,7 +120,7 @@ async function showSomething(page: Page, card: CurrentCard): Promise<'continue' 
       return 'continue';
     case 'typed-arabic':
     case 'cloze-en-ar-typed':
-      await main.getByRole('button', { name: /show me$/ }).click();
+      await main.getByRole('button', { name: 'Reveal', exact: true }).click();
       return 'continue';
     case 'flash-meaning':
     case 'say-arabic':

@@ -147,7 +147,7 @@ export type HintSupport = 'near' | 'far' | 'none';
 /**
  * Hints are support, and support fades. A word still being learned has the
  * hint one tap away. Once it has been recalled on a later day the hint is a
- * tap further off, behind "I am stuck". At its retention milestone it is
+ * tap further off, behind "Stuck?". At its retention milestone it is
  * asked without hints.
  */
 export function hintSupport(item: SessionItem, data: StudyData): HintSupport {
@@ -156,23 +156,33 @@ export function hintSupport(item: SessionItem, data: StudyData): HintSupport {
   return stage === 'maintaining' ? 'none' : stage === 'strengthening' ? 'far' : 'near';
 }
 
-export function HintBar({ vocab, support, hints, onHint }: { vocab: VocabRow; support: HintSupport; hints: number; onHint: () => void }) {
+// Finger-sized both ways: a one-word label such as "Reveal" is narrower than 44px by itself.
+export const QUIET_LINK = 'inline-flex min-h-11 min-w-11 items-center gap-1.5 text-sm text-ink-soft underline underline-offset-2';
+
+/**
+ * The hint control and, beside it on the same line, the card's "Reveal".
+ * Hints already given are listed above the line.
+ */
+export function HintBar({ vocab, support, hints, onHint, reveal }: { vocab: VocabRow; support: HintSupport; hints: number; onHint: () => void; reveal?: ReactNode }) {
   const all = useMemo(() => hintsFor(vocab), [vocab]);
   const [asked, setAsked] = useState(false);
-  if (support === 'none') return null;
-  if (support === 'far' && !asked && hints === 0) {
-    return (
-      <div className="mt-4">
-        <button type="button" onClick={() => setAsked(true)} className="inline-flex min-h-11 items-center text-sm text-ink-soft underline underline-offset-2">
-          I am stuck
-        </button>
-      </div>
-    );
-  }
+  const far = support === 'far' && !asked && hints === 0;
+  const hint =
+    support === 'none' ? null : far ? (
+      <button type="button" onClick={() => setAsked(true)} className={QUIET_LINK}>
+        Stuck?
+      </button>
+    ) : hints < all.length ? (
+      <button type="button" onClick={onHint} className={QUIET_LINK}>
+        <Lightbulb aria-hidden className="h-4 w-4" />
+        {hints === 0 ? 'Give me a hint' : 'Another hint'}
+      </button>
+    ) : null;
+  if (!hint && !reveal && hints === 0) return null;
   return (
-    <div className="mt-4">
-      {hints > 0 ? (
-        <ul className="mb-2 space-y-1 text-sm" aria-live="polite">
+    <div className="mt-2">
+      {support !== 'none' && hints > 0 ? (
+        <ul className="mb-1 mt-2 space-y-1 text-sm" aria-live="polite">
           {all.slice(0, hints).map((h) => (
             <li key={h} className="rounded-md bg-gold-wash px-3 py-1.5">
               {h}
@@ -180,13 +190,13 @@ export function HintBar({ vocab, support, hints, onHint }: { vocab: VocabRow; su
           ))}
         </ul>
       ) : null}
-      {hints < all.length ? (
-        <button type="button" onClick={onHint} className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-soft underline underline-offset-2">
-          <Lightbulb aria-hidden className="h-4 w-4" />
-          {hints === 0 ? 'Give me a hint' : 'Another hint'}
-        </button>
+      {hint || reveal ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-6">
+          {hint}
+          {reveal}
+        </div>
       ) : null}
-      {hints > 0 ? <p className="text-xs text-ink-soft">With a hint, this answer is saved as assisted, not as unaided recall.</p> : null}
+      {support !== 'none' && hints > 0 ? <p className="text-xs text-ink-soft">With a hint, this answer is saved as assisted, not as unaided recall.</p> : null}
     </div>
   );
 }
@@ -554,10 +564,17 @@ export function TypedTask({ item, vocab, data, busy, onAnswer, onInteract, check
 
       {result === null ? (
         <>
-          <HintBar vocab={vocab} support={example ? 'none' : hintSupport(item, data)} hints={hints} onHint={() => { onInteract(); guard({ hints: hints + 1, close: answerFor.hintOnly }, () => setHints(hints + 1)); }} />
-          <button type="button" className="mt-2 inline-flex min-h-11 items-center text-sm text-ink-soft underline underline-offset-2" disabled={saving} onClick={giveUp}>
-            I don&rsquo;t know, show me
-          </button>
+          <HintBar
+            vocab={vocab}
+            support={example ? 'none' : hintSupport(item, data)}
+            hints={hints}
+            onHint={() => { onInteract(); guard({ hints: hints + 1, close: answerFor.hintOnly }, () => setHints(hints + 1)); }}
+            reveal={
+              <button type="button" className={QUIET_LINK} disabled={saving} onClick={giveUp}>
+                Reveal
+              </button>
+            }
+          />
         </>
       ) : null}
 

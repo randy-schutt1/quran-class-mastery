@@ -12,7 +12,7 @@ import type { ExampleRow, Outcome, SessionItem, VocabRow } from '@/domain/types'
 import { compareWritten, decoyLetters, lettersOf, sameLetters, type Spelling } from '@/lib/arabic-match';
 import { hashString, shuffled } from '@/lib/random';
 import type { StudyData } from '../data';
-import { Answer, answerFor, Prompt, savedUi, useGuard, type TaskProps } from './tasks';
+import { Answer, answerFor, Prompt, QUIET_LINK, savedUi, useGuard, type TaskProps } from './tasks';
 import { VerseUnder } from './verse';
 
 // The exercises added with the Path stages. Each one says what it is asking
@@ -619,8 +619,8 @@ export function TypedGroupTask({ item, vocab, data, busy, onAnswer, onInteract, 
         ) : null}
       </form>
       {!shown ? (
-        <button type="button" className="mt-2 inline-flex min-h-11 items-center text-sm text-ink-soft underline underline-offset-2" disabled={saving} onClick={giveUp}>
-          I don&rsquo;t know, show me
+        <button type="button" className={`mt-2 ${QUIET_LINK}`} disabled={saving} onClick={giveUp}>
+          Reveal
         </button>
       ) : (
         <div aria-live="polite">
@@ -772,8 +772,8 @@ export function ArabicInputTask({ item, vocab, data, busy, onAnswer, onInteract,
         </Notice>
       ) : null}
       {!shown && verdict === null ? (
-        <button type="button" className="mt-2 inline-flex min-h-11 items-center text-sm text-ink-soft underline underline-offset-2" disabled={saving} onClick={giveUp}>
-          I don&rsquo;t know, show me
+        <button type="button" className={`mt-2 ${QUIET_LINK}`} disabled={saving} onClick={giveUp}>
+          Reveal
         </button>
       ) : null}
       {shown ? (
