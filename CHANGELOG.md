@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.12.0 — 2026-10-12 (on the branch `translate-ayahs`; not merged, not published)
+
+Asked for by the owner on 2026-10-12 ("I want to add a new section ... for translating the Quran"), and built to the answers the owner gave to twelve questions the same day (`docs/decision-log.md`). No database change, no upload, no new dependency.
+
+- **A seventh stage in every step: Translate.** It sits after "In the Qur'an" and before Mixed practice, and the step check waits for it. It is made of whole ayahs that hold the step's words: two read in Arabic, then two filled in from the translation (`PATH.translate` in `src/domain/path-config.ts`).
+  - How many ayahs the stage is made of is written on its answers. The stage is done when that many whole-ayah cards have been answered, in however many sittings; coming back to it gives only what is left, and never an ayah it has already used. Nothing about it is stored outside the answers.
+  - A step whose check was already sat or passed keeps its state. The stage is open there to go back to and holds nothing: the step's row on the lesson page has a "Translate" button until it is done.
+  - A step none of whose words stands in a usable ayah recalls each word once in this stage instead, so that the stage can be finished.
+  - On a device without the translation, all four ayahs are read in Arabic.
+- **A Translate section** (More → Translate ayahs, `/translate/`): the same two exercises at any time, over every word that has been met, 3, 5 or 8 ayahs, both ways in turn or one way only. Ayahs where the largest share of the words are studied come first, and ayahs not yet translated come ahead of ones that were.
+- **Arabic to English.** The ayah is shown plain, every word something to tap. Tap a word you have studied and give its meaning: typed, or marked yourself, as Settings say, with "Choose instead" and "I don't know" beside it. A tap on a word that is not yours says "not one of your words yet" and saves nothing. "I have found them all" then marks every studied word of the ayah: a studied word that was not tapped is shown as "Not found" and saved as a miss. The verse of the translation appears only then.
+- **English to Arabic.** The verse of the translation, whole and unmarked, and under it the ayah with every studied word left out. Each gap is filled on its own: chosen from words of the text, built from letters or typed, as Settings say. The word as the course lists it is accepted where the ayah writes it with an ending or a joined-on particle. "Show me" and "Show the rest" give a word without counting it right or wrong.
+- **What counts as a studied word:** any form of an entry that has been met, as the links from the text to the course have it. A spelling the course lists under two entries is one word that accepts either meaning. The words of a phrase are one word.
+- **What moves a schedule: unchanged.** An answer on one of these cards moves a schedule only if it was produced (typed, self-marked, written) and a person has confirmed that the word carries its course meaning in that ayah. The links were made by rule and reviewed by nobody, so today nearly every answer here is saved as practice, and the finished card says how many of its words that applies to. Anything chosen from a list is practice, as everywhere else.
+- **Saved as:** one answer for each entry on the card, under five new formats (`ayah-typed`, `ayah-self`, `ayah-chosen`, `ayah-fill`, `ayah-fill-chosen`) within the six task types every copy already knows. The stage is tagged `st`, the section `translate`.
+- **Saved before shown, like every card.** Each word's verdict is written to the card's checkpoint before it is drawn; a reload brings the card back with those words answered as they were and no way to answer them again. Ending the session part-way saves the words already answered and nothing for a word that was not reached. A whole-ayah card does not come back in its session.
+- Ayahs used: 3 to 18 words long. Two ayahs with the same text are never both given.
+- Texts that said "six stages" say seven.
+
 ## 0.11.1 — 2026-10-12
 
 Asked for by the owner in four messages on 2026-10-12 ("clean up the word cards"), built on the branch `card-cleanup` and merged on the owner's "Merge and publish" the same day. No database change, no upload, no new dependency.

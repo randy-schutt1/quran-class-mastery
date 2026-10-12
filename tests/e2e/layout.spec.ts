@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { answerCard, collectErrors, currentCard, finishSession, flashLesson, flipCard, meetAndRecall, nextStage, openFlashcards, phoneProblems, rows, setUp, shot, smallTargets, type CurrentCard } from './helpers';
 
-const ROUTES = ['/', '/ayahs/', '/path/', '/lesson/?id=syn-l01', '/practice/', '/words/', '/word/?id=syn-syn-l01-001', '/progress/', '/report/', '/plan/', '/library/', '/settings/', '/admin/'];
+const ROUTES = ['/', '/ayahs/', '/translate/', '/path/', '/lesson/?id=syn-l01', '/practice/', '/words/', '/word/?id=syn-syn-l01-001', '/progress/', '/report/', '/plan/', '/library/', '/settings/', '/admin/'];
 const WIDTHS = [360, 390, 430, 1440];
 
 async function prepare(page: Page): Promise<void> {
@@ -112,7 +112,7 @@ test('at twice the text size nothing is cut off sideways, every control is still
     const off = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('main button, main a[class*="min-h-"], main summary, main input, main select')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !el.closest('details:not([open]) > :not(summary)') && !el.closest('.overflow-x-auto') && (r.left < -1 || r.right > window.innerWidth + 1); }).map((el) => (el.textContent ?? el.getAttribute('aria-label') ?? el.tagName).trim().slice(0, 30)));
     for (const o of off) problems.push(`${label}: control off the side: ${o}`);
   };
-  for (const route of ['/', '/path/', '/lesson/?id=syn-l01', '/progress/', '/ayahs/', '/words/', '/word/?id=syn-syn-l01-001', '/settings/', '/report/']) {
+  for (const route of ['/', '/path/', '/lesson/?id=syn-l01', '/progress/', '/ayahs/', '/translate/', '/words/', '/word/?id=syn-syn-l01-001', '/settings/', '/report/']) {
     await page.goto(route);
     await expect(page.locator('h1')).toHaveCount(1);
     await look(route);
@@ -218,9 +218,9 @@ test('every exercise of a Path step fits a phone, keeps 44px targets and passes 
   };
   await page.getByRole('button', { name: /Start today/ }).click();
   await finishSession(page, () => 'Good', before);
-  for (let stage = 0; stage < 5; stage += 1) await nextStage(page, () => 'Good', before);
+  for (let stage = 0; stage < 6; stage += 1) await nextStage(page, () => 'Good', before);
   await expect(page.getByText('This step is ready')).toBeVisible();
-  expect([...seen].sort()).toEqual(expect.arrayContaining(['teach', 'mc-meaning', 'match', 'typed-meaning', 'mc-arabic', 'bank-arabic', 'spot-form', 'cloze-ar', 'check-typed-meaning']));
+  expect([...seen].sort()).toEqual(expect.arrayContaining(['teach', 'mc-meaning', 'match', 'typed-meaning', 'mc-arabic', 'bank-arabic', 'spot-form', 'cloze-ar', 'ayah-typed', 'check-typed-meaning']));
   expect(problems).toEqual([]);
 });
 
@@ -266,7 +266,7 @@ test('once a meaning is chosen the word is shown in an ayah, right or wrong, and
 });
 
 
-test('a lesson introduced before steps can be worked in steps: the choice, the lesson laid out, and each of the six stages stand on a phone', async ({ page }, info) => {
+test('a lesson introduced before steps can be worked in steps: the choice, the lesson laid out, and each of the seven stages stand on a phone', async ({ page }, info) => {
   test.setTimeout(420_000);
   const errors = collectErrors(page);
   await setUp(page);
@@ -296,13 +296,13 @@ test('a lesson introduced before steps can be worked in steps: the choice, the l
   problems.push(...(await phoneProblems(page, 'the choice')));
   await shot(page, info.project.name, 'in-steps-0-choice');
 
-  // Looking at the lesson in steps: step 1 of 2 with its six stages, and nothing saved by looking.
+  // Looking at the lesson in steps: step 1 of 2 with its seven stages, and nothing saved by looking.
   await steps.getByRole('link', { name: 'Work this lesson in steps' }).click();
   await expect(steps.getByText('Step 1 of 2')).toBeVisible();
   await expect(steps.getByText('Step 2 of 2')).toBeVisible();
   await expect(steps.getByText('Introduced earlier')).toHaveCount(0);
   await expect(page.getByText('This lesson, laid out in steps')).toBeVisible();
-  for (const title of ['Meet', 'Recall', 'Arabic from meaning', 'In the Qur’an', 'Mixed practice', 'Step check']) await expect(steps.getByText(title, { exact: true })).toBeVisible();
+  for (const title of ['Meet', 'Recall', 'Arabic from meaning', 'In the Qur’an', 'Translate', 'Mixed practice', 'Step check']) await expect(steps.getByText(title, { exact: true })).toBeVisible();
   problems.push(...(await phoneProblems(page, 'laid out in steps')));
   await shot(page, info.project.name, 'in-steps-1-laid-out');
   await page.getByRole('link', { name: 'Back to the placement check' }).click();
@@ -322,7 +322,7 @@ test('a lesson introduced before steps can be worked in steps: the choice, the l
   expect(await schedules()).toEqual(was);
 
   // From here the lesson is in steps without being asked, and each later stage is started from it.
-  for (const stage of ['s2', 's3', 's4', 's5', 's6']) {
+  for (const stage of ['s2', 's3', 's4', 'st', 's5', 's6']) {
     await page.goto('/lesson/?id=syn-l01');
     await expect(steps.getByText('Step 1 of 2')).toBeVisible();
     await expect(steps.getByText('Introduced earlier')).toHaveCount(0);
@@ -347,7 +347,7 @@ test('a lesson introduced before steps can be worked in steps: the choice, the l
 
   // Every stage's answers are in the log under the step, and no word was introduced a second time.
   const saved = (await rows<Saved>(page, 'events')).filter((e) => e.unitId === 'syn-l01#1');
-  expect([...new Set(saved.map((e) => e.stage))].sort()).toEqual(expect.arrayContaining(['s1', 's2', 's3', 's4', 's5', 's6']));
+  expect([...new Set(saved.map((e) => e.stage))].sort()).toEqual(expect.arrayContaining(['s1', 's2', 's3', 's4', 'st', 's5', 's6']));
   const introduced = (list: string[]) => list.map((x) => x.split(' ').slice(0, 3).filter((_, i) => i !== 1).join(' '));
   expect(introduced(await schedules()).filter((x) => x.includes('|recall'))).toEqual(introduced(was).filter((x) => x.includes('|recall')));
   expect([...seen].sort()).toEqual(expect.arrayContaining(['s1-teach', 's1-mc-meaning', 's1-match', 's2-typed-meaning', 's3-mc-arabic', 's3-bank-arabic', 's4-spot-form', 's6-typed-meaning']));

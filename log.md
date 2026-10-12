@@ -825,3 +825,27 @@ Asked in the release report, the owner: "Yes, update the copy on port 3036".
 - The 0.11.0 `out` (build `mv530095`) was copied to the session's scratch folder, then the new `out` was copied over `./out`. The two are identical file for file.
 - The same server process answers on port 3036 as 0.11.1. A clean headless Chromium and WebKit opened it: the set-up screen, the health page saying 0.11.1, no errors, no service worker, nothing in cache storage, and nothing asked of any address but its own.
 - That yes covers 0.11.1 and no later version.
+
+## 2026-10-12, afternoon America/New_York — 0.12.0 built on a branch: translating whole ayahs
+
+The owner: "I want to add a new section ... for translating the Quran", then answers to twelve questions (decision log, six rows of 2026-10-12), then "Go ahead and build it".
+
+- Branch `translate-ayahs`, version 0.12.0. A seventh stage in every step (`st`, after "In the Qur'an"), a Translate section at `/translate/`, and one whole-ayah card in two directions. CHANGELOG 0.12.0 has the detail.
+- New: `src/domain/translate.ts`, `src/features/session/tasks4.tsx`, `src/features/translate/TranslateScreen.tsx`, `src/app/translate/page.tsx`, `tests/unit/translate.test.ts`. Changed: the Path rules and stage builder, how a card that covers several words is saved (`recordCard`), five formats, the step row on the lesson page.
+- In a scratch copy, never in `./out`: `npm run check` passed on the final tree (typecheck, lint, 420 unit tests of which 23 are new, build `mv5urrp4` of 148 files, scan clean).
+- The whole browser suite, three configurations, on a scratch build made with the translation in it (`QCM_BUNDLE_TRANSLATION=1`, for this Mac only): **145 passed, 7 skipped, 0 failed**, 24.8 minutes. It ran on the tree before the version number, two lines of wording and the docs were changed; nothing a test reads changed after it.
+  - New there: the whole-ayah card on the synthetic course (a word answered wrongly, reloaded, still wrong and not answerable again; a word not found saved as a miss; a meaning chosen saved as a choice), and on the real course both ways (the verse kept back until the words are given; gaps filled by choosing and from letters). Each at phone size with the fit, finger-size and accessibility checks, in Chromium and WebKit.
+  - The stage is also walked by the existing step tests, which now pass through seven stages.
+- A unit test builds the stage for every step of the built-in course against the real text: more than nine steps in ten get whole ayahs; the rest fall back to recalling each word once.
+- In the repository: `npm run scan -- --git` clean, `node scripts/link-ayahs.mjs --check` passes with `course/ayah-links.json` unchanged.
+- No database change, no upload, no key made or changed. Not merged, not published. `./out` and the copy on port 3036 were not touched.
+
+**Not done, not seen**
+
+- A physical phone. The owner's own history: with real study behind them the ayahs hold many more studied words than the one or two the tests see, and that fuller card has only been reached in unit tests.
+- Safari's own keyboard over the meaning box.
+- With no link confirmed, nearly every answer on these cards is practice. That is the rule the owner chose to keep; it means the stage will not move review dates until links are confirmed in Owner tools.
+- Choices made in building that are the owner's to change: ayahs of 3 to 18 words; a wrong letter in a written gap is a miss with no second try; a whole-ayah card does not come back in its session; a step part-way through its check is not held by the new stage.
+
+Next, for the owner: say whether to merge and publish, and whether to bring the copy on port 3036 up to it.
+

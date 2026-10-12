@@ -1,5 +1,28 @@
 # Release notes
 
+## 0.12.0 — built 2026-10-12, not published — translating whole ayahs
+
+On the branch `translate-ayahs`. It is not on the site or on port 3036: both wait for your word. Nothing was uploaded or changed in your database.
+
+**What changes for you**
+
+- **A new stage in every step, "Translate"**, fifth of seven, after "In the Qur'an". Four whole ayahs that hold the step's words: two you read in Arabic, two you fill in from the English. The step check waits for it.
+- **Arabic to English:** the ayah is shown plain. Tap each word you have studied and give its meaning. Say when you have found them all; any studied word you did not tap is then shown as not found and counted as missed. The translation appears after that.
+- **English to Arabic:** the translation is on top, and the ayah under it with your words left out. Fill each one in.
+- **A "Translate ayahs" page** under More: the same two exercises whenever you like, over every word you have met.
+- **Steps you already finished** stay finished. Each has a "Translate" button on its lesson page if you want to go back and do it.
+
+**Good to know**
+
+- Today almost every answer here is practice and moves no review date. An answer counts only where you have confirmed, in Owner tools, that the word carries its course meaning in that ayah. Each finished card says how many of its words that applies to.
+- Early on, an ayah may hold only one or two of your words. That grows as you meet more.
+- English to Arabic needs the translation on the device, which means one where your profile is open. Without it the stage gives four ayahs in Arabic.
+- A step part-way through its check when this arrives is not held back by the new stage.
+
+**Not seen, and why**
+
+A physical phone, and your own history: no test holds your passphrase.
+
 ## 0.11.1 — 2026-10-12 — cleaner cards; "In the Qur'an" asks about ayahs only
 
 Published on 2026-10-12, on your "Merge and publish". Everything in it is something you asked for that morning. Nothing was uploaded or changed in your database. The copy on port 3036 was brought up to it the same morning, on your yes.

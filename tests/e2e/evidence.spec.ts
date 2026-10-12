@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { answerCard, collectErrors, count, currentCard, flipCard, openFlashcards, phoneProblems, rows, setUp, shot, smallTargets } from './helpers';
+import { answerCard, ayahWord, collectErrors, count, currentCard, flipCard, openFlashcards, phoneProblems, rows, setUp, shot, smallTargets } from './helpers';
 
 // First-response protection, on the screens themselves. What a card has shown
 // (feedback, a hint, the answer) is saved before it is shown, so a reload, a
@@ -459,4 +459,111 @@ test('if the first answer cannot be saved nothing is shown, and trying again che
   expect(events[0]).toMatchObject({ vocabId: card?.word.id, outcome: 'incorrect', guard: 1 });
   expect(await count(page, 'schedules')).toBe(1);
   expect((await rows<{ attempts: number }>(page, 'days'))[0].attempts).toBe(1);
+});
+
+test('a whole ayah to translate: each word is told only once it is saved, a reload brings the card back as it was, and a studied word not found is a miss', async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const errors = collectErrors(page);
+  await setUp(page, SMALL);
+  await page.setViewportSize({ width: 390, height: 800 });
+  // Every word of the course is put on a schedule first: an ayah opens once it holds a word that has been met.
+  await typedQuiz(page);
+  for (let i = 0; i < 5; i += 1) {
+    const card = await currentCard(page);
+    await answerCard(page, card!, 'Good');
+    await expect.poll(async () => (await currentCard(page))?.key ?? null).not.toBe(card!.key);
+  }
+  const problems: string[] = [];
+
+  // The section: what there is to translate, and no English-to-Arabic on a device without the translation.
+  await page.goto('/translate/');
+  await expect(page.getByRole('heading', { name: 'Translate ayahs', level: 1 })).toBeVisible();
+  await expect(page.getByText('Arabic to English only on this device')).toBeVisible();
+  problems.push(...(await phoneProblems(page, 'translate section')), ...(await fitsEveryWidth(page, 'translate section')));
+  await shot(page, info.project.name, 'translate-section');
+  await page.getByRole('button', { name: 'Translate 3 ayahs' }).click();
+  await expect.poll(async () => (await currentCard(page))?.format ?? null).toBe('ayah-typed');
+  type Row = Saved & { format?: string; stage?: string | null; exampleId: string | null; response: string | null };
+  const before = (await rows<Row>(page, 'events')).length;
+  const main = page.locator('main');
+  const done = main.getByRole('button', { name: 'I have found them all' });
+
+  // First ayah. A word that is not one of the learner's says so and saves nothing.
+  let card = (await currentCard(page))!;
+  expect(card.ayah?.from).toBe('ar');
+  expect(card.stage).toBe('translate');
+  const target = card.ayah!.targets[0];
+  await expect(done).toBeVisible();
+  problems.push(...(await phoneProblems(page, 'ayah card')), ...(await fitsEveryWidth(page, 'ayah card')));
+  await shot(page, info.project.name, 'ayah-card-plain');
+  await main.locator('.ayah-token:not([data-at="' + target.at + '"])').first().click();
+  await expect(main.getByText('is not one of your words yet.')).toBeVisible();
+  await expect(page.locator('#ayah-meaning')).toHaveCount(0);
+  // Its word, answered wrongly: the miss is told, in the list and on the word.
+  await ayahWord(page, target.at).click();
+  await expect(page.locator('#ayah-meaning')).toBeFocused();
+  problems.push(...(await phoneProblems(page, 'ayah card, a word open')), ...(await fitsEveryWidth(page, 'ayah card, a word open')));
+  await shot(page, info.project.name, 'ayah-card-word-open');
+  await page.locator('#ayah-meaning').fill('zzz');
+  await main.getByRole('button', { name: 'Check', exact: true }).click();
+  await expect(main.getByRole('region', { name: 'Answered so far' })).toContainText('Not right');
+  await expect(main.getByRole('region', { name: 'Answered so far' })).toContainText(target.meaning);
+  await expect(ayahWord(page, target.at)).toHaveAttribute('data-state', 'wrong');
+  expect(await rows(page, 'events')).toHaveLength(before);
+
+  // Reloaded: the same card, the word still marked as missed, and no way to answer it again.
+  await page.reload();
+  await expect(page.getByText('Picked up where it was left')).toBeVisible();
+  expect((await currentCard(page))?.key).toBe(card.key);
+  await expect(ayahWord(page, target.at)).toHaveAttribute('data-state', 'wrong');
+  await expect(ayahWord(page, target.at)).toBeDisabled();
+  await expect(main.getByRole('region', { name: 'Answered so far' })).toContainText('Not right');
+  await expect(page.locator('#ayah-meaning')).toHaveCount(0);
+  expect(await rows(page, 'events')).toHaveLength(before);
+  await done.click();
+  await expect(main.getByRole('region', { name: 'Your words in this ayah' })).toContainText('Not right');
+  await expect(main.getByText(/every answer here is practice and moves no schedule/)).toBeVisible();
+  problems.push(...(await phoneProblems(page, 'ayah card finished')), ...(await fitsEveryWidth(page, 'ayah card finished')));
+  await shot(page, info.project.name, 'ayah-card-finished');
+  // Finished, and reloaded once more: still finished, with the same verdict.
+  await page.reload();
+  await expect(main.getByRole('region', { name: 'Your words in this ayah' })).toContainText('Not right');
+  await expect(done).toHaveCount(0);
+  await main.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect.poll(async () => (await currentCard(page))?.key ?? null).not.toBe(card.key);
+  let events = await rows<Row>(page, 'events');
+  expect(events).toHaveLength(before + 1);
+  let last = events.sort((a, b) => a.happenedAt.localeCompare(b.happenedAt))[events.length - 1];
+  expect([last.format, last.taskType, last.outcome, last.scored, last.rating, last.restored, last.guard, last.stage, last.response]).toEqual(['ayah-typed', 'context', 'incorrect', false, null, true, 1, 'translate', 'zzz']);
+
+  // Second ayah: nothing tapped. Its studied word is shown as not found, and saved as a miss.
+  card = (await currentCard(page))!;
+  await done.click();
+  await expect(main.getByRole('region', { name: 'Your words in this ayah' })).toContainText('Not found');
+  await expect(ayahWord(page, card.ayah!.targets[0].at)).toHaveAttribute('data-state', 'missed');
+  await main.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect.poll(async () => (await currentCard(page))?.key ?? null).not.toBe(card.key);
+  events = await rows<Row>(page, 'events');
+  last = events.sort((a, b) => a.happenedAt.localeCompare(b.happenedAt))[events.length - 1];
+  expect([last.format, last.outcome, last.scored, last.response]).toEqual(['ayah-typed', 'incorrect', false, null]);
+
+  // Third ayah: the meaning chosen from the list. Right, and saved as a choice, which is never recall.
+  card = (await currentCard(page))!;
+  await ayahWord(page, card.ayah!.targets[0].at).click();
+  await main.getByRole('button', { name: 'Choose instead' }).click();
+  problems.push(...(await phoneProblems(page, 'ayah card, choosing')));
+  await main.locator('fieldset').getByRole('button', { name: card.ayah!.targets[0].meaning, exact: true }).click();
+  await expect(ayahWord(page, card.ayah!.targets[0].at)).toHaveAttribute('data-state', 'right');
+  await done.click();
+  await main.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Session complete' })).toBeVisible();
+  events = await rows<Row>(page, 'events');
+  last = events.sort((a, b) => a.happenedAt.localeCompare(b.happenedAt))[events.length - 1];
+  expect([last.format, last.taskType, last.outcome, last.scored]).toEqual(['ayah-chosen', 'recognition', 'correct', false]);
+  // Three ayahs, three answers, each saved once; and none of them touched a schedule.
+  expect(events).toHaveLength(before + 3);
+  expect(new Set(events.map((e) => e.commandId)).size).toBe(events.length);
+  expect((await rows<{ cardId: string }>(page, 'schedules')).every((r) => r.cardId.endsWith('|recall'))).toBe(true);
+  expect(problems).toEqual([]);
+  expect(errors).toEqual([]);
 });

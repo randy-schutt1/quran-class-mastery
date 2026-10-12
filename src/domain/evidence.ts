@@ -65,6 +65,10 @@ export interface AlsoAnswer {
   outcome: Outcome;
   /** The learner corrected the check for this word by hand. */
   manualOverride?: boolean;
+  /** On a whole-ayah card: how this word was answered (typed, chosen, written), when that differs from the card's own format. */
+  format?: Format;
+  /** What was typed, written or chosen for this word. */
+  response?: string | null;
 }
 
 /** The same rule for the other words answered on one card: a checked answer stands unless the learner corrected it. */
@@ -75,7 +79,10 @@ export function settleAlso(also: AlsoAnswer[], cp: ItemCheckpoint | undefined): 
     const first = checked.find((x) => x.vocabId === a.vocabId);
     if (!first) return a;
     if (a.manualOverride && first.outcome === 'incorrect' && a.outcome === 'correct') return a;
-    return { vocabId: a.vocabId, outcome: first.outcome };
+    // How the word was answered stands as it was checked, too.
+    const format = first.format ?? a.format;
+    const response = first.response ?? a.response;
+    return { vocabId: a.vocabId, outcome: first.outcome, ...(format ? { format } : {}), ...(response !== undefined ? { response } : {}) };
   });
 }
 

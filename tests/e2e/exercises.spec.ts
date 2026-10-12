@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { mkdirSync } from 'node:fs';
-import { answerCard, collectErrors, currentCard, finishSession, flipCard, nextStage, ownFiles, phoneProblems, rows, shot, smallTargets, type CurrentCard } from './helpers';
+import { answerCard, ayahWord, collectErrors, currentCard, finishSession, flipCard, nextStage, ownFiles, phoneProblems, rows, shot, smallTargets, type CurrentCard } from './helpers';
 
 // The exercise screens that only the real course brings up: an entry listed
 // in parts, words that share a meaning, and, once the verse translation is on
@@ -450,5 +450,149 @@ test('real course, with the verse translation on the device: a confirmed link is
   const inAyah = events.filter((e) => e.format === 'context-typed');
   expect(inAyah.length).toBeGreaterThan(0);
   expect(inAyah.every((e) => e.outcome === 'correct' && e.skill === 'context' && !!e.mappingId && e.mappingId !== notes[0].mappingId)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('real course: a whole ayah is translated both ways; each word is told only once saved, the verse waits for the answers, and every state fits a phone', async ({ page, context, request, baseURL }) => {
+  const built = await manifest(baseURL);
+  let from: 'the build' | 'private storage' | null = built?.translation ? 'the build' : null;
+  if (!from && built?.translationPinned) {
+    const files = await ownFiles(context, request);
+    if (files.ok) from = 'private storage';
+  }
+  test.setTimeout(300_000);
+  const errors = collectErrors(page);
+  await firstLaunch(page);
+  if (from === 'private storage') await expect.poll(async () => (await rows(page, 'privateFiles')).length, { timeout: 90_000 }).toBe(2);
+  const problems: string[] = [];
+  const main = page.locator('main');
+  const verse = main.locator('p[lang="en"]');
+  const go = (name: string) => main.getByRole('button', { name, exact: true }).click();
+  type Saved = { vocabId: string; format?: string; taskType: string; skill: string; outcome: string; scored: boolean; stage?: string | null; exampleId: string | null; commandId: string; restored?: boolean };
+  const movedOn = (card: CurrentCard) => expect.poll(async () => { const now = await currentCard(page); return !now || now.sessionId !== card.sessionId || now.key !== card.key; }, { timeout: 10_000 }).toBe(true);
+
+  // Meet the first step's words: an ayah opens once it holds a word that has been met.
+  await page.goto('/');
+  await page.getByRole('button', { name: /Start today/ }).click();
+  await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
+  await finishSession(page);
+
+  // ---- Arabic to English ----
+  await page.goto('/translate/');
+  await expect(main.getByText('ayahs with a word of yours')).toBeVisible();
+  problems.push(...(await phoneProblems(page, 'translate section')));
+  await shot(page, 'real', 'translate-section');
+  if (from) await main.getByText('Arabic to English', { exact: true }).click();
+  else await expect(main.getByText('Arabic to English only on this device')).toBeVisible();
+  await main.getByRole('button', { name: 'Translate 3 ayahs' }).click();
+  await expect.poll(async () => (await currentCard(page))?.ayah?.from ?? null).toBe('ar');
+  let card = (await currentCard(page))!;
+  expect(card.format).toBe('ayah-typed');
+  expect(card.ayah!.targets.length).toBeGreaterThan(0);
+  // The ayah stands alone: no verse beside it before the words are given, since the verse holds their meanings.
+  await expect(main.locator('.ayah-token').first()).toBeVisible();
+  await expect(verse).toHaveCount(0);
+  problems.push(...(await phoneProblems(page, 'ayah to English')));
+  await shot(page, 'real', 'ayah-to-english');
+  const first = card.ayah!.targets[0];
+  await ayahWord(page, first.at).click();
+  problems.push(...(await phoneProblems(page, 'ayah to English, a word open')));
+  await page.locator('#ayah-meaning').fill(first.meaning);
+  await go('Check');
+  await expect(ayahWord(page, first.at)).toHaveAttribute('data-state', 'right');
+  await expect(verse).toHaveCount(0);
+  const before = (await rows(page, 'events')).length;
+  await page.reload();
+  await expect(page.getByText('Picked up where it was left')).toBeVisible();
+  await expect(ayahWord(page, first.at)).toHaveAttribute('data-state', 'right');
+  expect(await rows(page, 'events')).toHaveLength(before);
+  await go('I have found them all');
+  await expect(main.getByRole('region', { name: 'Your words in this ayah' })).toBeVisible();
+  // Only now, and only in a copy that holds the translation, the verse stands under the ayah, whole.
+  await expect(verse).toHaveCount(from ? 1 : 0);
+  await expect(verse.locator('mark')).toHaveCount(0);
+  problems.push(...(await phoneProblems(page, 'ayah to English, finished')));
+  await shot(page, 'real', 'ayah-to-english-finished');
+  await go('Continue');
+  await movedOn(card);
+  let events = await rows<Saved>(page, 'events');
+  const mine = events.filter((e) => e.commandId.startsWith(`${card.sessionId}:${card.key}`));
+  // One answer for each entry on the card, each practice: nobody has confirmed these links.
+  expect(mine.length).toBeGreaterThanOrEqual(1);
+  expect(mine.every((e) => e.format === 'ayah-typed' && e.skill === 'context' && e.stage === 'translate' && !e.scored && e.exampleId?.startsWith('quran:'))).toBe(true);
+  expect(mine.filter((e) => e.outcome === 'correct').length).toBe(1);
+  await page.getByRole('button', { name: 'Leave' }).click();
+  await page.getByRole('button', { name: 'End it now' }).click();
+  await expect(page.getByRole('heading', { name: /You stopped early|Session complete/ })).toBeVisible();
+
+  if (!from) {
+    console.log('MEASURE ayah-fill: skipped, this copy holds no verse translation');
+    expect(problems).toEqual([]);
+    expect(errors).toEqual([]);
+    return;
+  }
+
+  // ---- English to Arabic, chosen ----
+  await page.goto('/translate/');
+  await main.getByText('English to Arabic', { exact: true }).click();
+  await main.getByRole('button', { name: 'Translate 3 ayahs' }).click();
+  await expect.poll(async () => (await currentCard(page))?.ayah?.from ?? null).toBe('en');
+  card = (await currentCard(page))!;
+  expect(card.format).toBe('ayah-fill-chosen');
+  // The verse is there from the start, whole and unmarked; the studied words of the ayah are gaps.
+  await expect(verse).toHaveCount(1);
+  await expect(verse.locator('mark')).toHaveCount(0);
+  await expect(main.locator('.ayah-blank')).toHaveCount(card.ayah!.targets.length);
+  problems.push(...(await phoneProblems(page, 'ayah from English, chosen')));
+  await shot(page, 'real', 'ayah-from-english-chosen');
+  await main.locator('fieldset button').first().click();
+  await expect(main.locator('.ayah-blank')).toHaveCount(card.ayah!.targets.length - 1);
+  await expect(main.getByRole('region', { name: /Filled in so far|The words that were left out/ })).toBeVisible();
+  const mid = (await rows(page, 'events')).length;
+  await page.reload();
+  await expect(page.getByText('Picked up where it was left')).toBeVisible();
+  await expect(main.locator('.ayah-blank')).toHaveCount(card.ayah!.targets.length - 1);
+  expect(await rows(page, 'events')).toHaveLength(mid);
+  if (card.ayah!.targets.length > 1) await go('Show the rest');
+  await expect(main.locator('.ayah-blank')).toHaveCount(0);
+  await expect(main.getByRole('region', { name: 'The words that were left out' })).toBeVisible();
+  problems.push(...(await phoneProblems(page, 'ayah from English, finished')));
+  await shot(page, 'real', 'ayah-from-english-finished');
+  await go('Continue');
+  await movedOn(card);
+  events = await rows<Saved>(page, 'events');
+  const filled = events.filter((e) => e.commandId.startsWith(`${card.sessionId}:${card.key}`));
+  expect(filled.length).toBeGreaterThanOrEqual(1);
+  expect(filled.every((e) => e.format === 'ayah-fill-chosen' && e.skill === 'produce' && e.taskType === 'recognition' && !e.scored)).toBe(true);
+  await page.getByRole('button', { name: 'Leave' }).click();
+  await page.getByRole('button', { name: 'End it now' }).click();
+  await expect(page.getByRole('heading', { name: /You stopped early|Session complete/ })).toBeVisible();
+
+  // ---- English to Arabic, built from letters ----
+  await page.goto('/settings/');
+  await page.getByText('Choose it, then build it from letters', { exact: true }).click();
+  await expect.poll(async () => (await rows<{ arabicInput: string }>(page, 'settings'))[0]?.arabicInput).toBe('tiles');
+  await page.goto('/translate/');
+  await main.getByText('English to Arabic', { exact: true }).click();
+  await main.getByRole('button', { name: 'Translate 3 ayahs' }).click();
+  await expect.poll(async () => (await currentCard(page))?.format ?? null).toBe('ayah-fill');
+  card = (await currentCard(page))!;
+  // A gap of one word is built from letters; a phrase is chosen. Either way the card must stand on a phone.
+  const tiles = main.getByRole('button', { name: /^Letter / });
+  problems.push(...(await phoneProblems(page, 'ayah from English, letters')));
+  await shot(page, 'real', 'ayah-from-english-letters');
+  if ((await tiles.count()) > 0) {
+    await tiles.first().click();
+    await go('Check');
+  } else await main.locator('fieldset button').first().click();
+  await expect(main.locator('.ayah-blank')).toHaveCount(card.ayah!.targets.length - 1);
+  if (card.ayah!.targets.length > 1) await go('Show the rest');
+  await go('Continue');
+  await movedOn(card);
+  events = await rows<Saved>(page, 'events');
+  const written = events.filter((e) => e.commandId.startsWith(`${card.sessionId}:${card.key}`));
+  expect(written.every((e) => (e.format === 'ayah-fill' || e.format === 'ayah-fill-chosen') && e.skill === 'produce' && !e.scored)).toBe(true);
+  expect(new Set(events.map((e) => e.commandId)).size).toBe(events.length);
+  expect(problems).toEqual([]);
   expect(errors).toEqual([]);
 });

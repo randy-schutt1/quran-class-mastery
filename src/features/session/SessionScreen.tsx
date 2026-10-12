@@ -29,6 +29,7 @@ import { PATH } from '@/domain/path-config';
 import { ContextTask, ExamTask, FlashTask, RecognitionTask, TeachTask, TypedTask, type AnswerDraft, type TaskProps } from './tasks';
 import { ArabicInputTask, ChoiceTask, MatchTask, SelectAllTask, SpotTask, TypedGroupTask, WordTilesTask } from './tasks2';
 import { BilingualTask, NoticeTask } from './tasks3';
+import { AyahFillTask, AyahMeaningsTask } from './tasks4';
 
 const HEARTBEAT_MS = 5_000;
 
@@ -465,6 +466,13 @@ function Exercise(props: TaskProps) {
       return <BilingualTask {...props} />;
     case 'notice':
       return <NoticeTask {...props} />;
+    case 'ayah-typed':
+    case 'ayah-self':
+    case 'ayah-chosen':
+      return <AyahMeaningsTask {...props} />;
+    case 'ayah-fill':
+    case 'ayah-fill-chosen':
+      return <AyahFillTask {...props} />;
     default:
       return <FlashTask {...props} />;
   }

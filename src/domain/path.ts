@@ -6,9 +6,10 @@ import { meaningsOverlap } from './grading';
 import { needsAnotherApproach, stageOf } from './mastery';
 import { PATH } from './path-config';
 import { isDue } from './scheduler';
+import { translateProgress } from './translate';
 import type { EventRow, LessonRow, PlanRow, ProfileRow, ScheduleRow, SettingsRow, StageId, VocabRow } from './types';
 
-// The Path: each lesson is worked through in small steps, and each step in six
+// The Path: each lesson is worked through in small steps, and each step in seven
 // short stages. Everything here is read off the answer log. Nothing about the
 // Path is stored anywhere else, so it follows the learner to another device
 // with the answers themselves, and survives a rebuild.
@@ -27,13 +28,14 @@ import type { EventRow, LessonRow, PlanRow, ProfileRow, ScheduleRow, SettingsRow
 // words already on a schedule. From then on the lesson has no "earlier" row;
 // every word of it stands in a step. Those steps lock nothing either.
 
-export const STAGES: StageId[] = ['s1', 's2', 's3', 's4', 's5', 's6'];
+export const STAGES: StageId[] = ['s1', 's2', 's3', 's4', 'st', 's5', 's6'];
 
 export const STAGE_INFO: Record<StageId, { title: string; about: string }> = {
   s1: { title: 'Meet', about: 'Read each new word, then pick its meaning.' },
   s2: { title: 'Recall', about: 'Give each meaning from memory, with nothing to choose from.' },
   s3: { title: 'Arabic from meaning', about: 'See the meaning and find the Arabic.' },
   s4: { title: 'In the Qur’an', about: 'Find these words inside ayahs.' },
+  st: { title: 'Translate', about: 'Whole ayahs: find the words you have studied and give their meanings, then fill ayahs in from the translation.' },
   s5: { title: 'Mixed practice', about: 'These words together with earlier ones.' },
   s6: { title: 'Step check', about: 'No hints, and results at the end. Passing opens the next step.' },
 };
@@ -253,10 +255,10 @@ export function stepSizeFor(settings: Pick<SettingsRow, 'batchSize'>, afterHardS
   return afterHardStep ? Math.max(PATH.minStepSize, base - 1) : base;
 }
 
-const blankStages = (status: StageStatus): Record<StageId, StageStatus> => ({ s1: status, s2: status, s3: status, s4: status, s5: status, s6: status });
-const blankUnmet = (words: string[]): Record<StageId, string[]> => ({ s1: [...words], s2: [...words], s3: [...words], s4: [...words], s5: [...words], s6: [...words] });
+const blankStages = (status: StageStatus): Record<StageId, StageStatus> => ({ s1: status, s2: status, s3: status, s4: status, st: status, s5: status, s6: status });
+const blankUnmet = (words: string[]): Record<StageId, string[]> => ({ s1: [...words], s2: [...words], s3: [...words], s4: [...words], st: [...words], s5: [...words], s6: [...words] });
 const noStageCarry = (): StepState['stageCarried'] => ({ s1: [], s2: [], s3: [] });
-const noDates = (): Record<StageId, string | null> => ({ s1: null, s2: null, s3: null, s4: null, s5: null, s6: null });
+const noDates = (): Record<StageId, string | null> => ({ s1: null, s2: null, s3: null, s4: null, st: null, s5: null, s6: null });
 /** The share of a step's words that must have been recalled after a gap for the step to be called holding. */
 const HOLDING_SHARE = 0.8;
 
@@ -293,7 +295,7 @@ function evaluatePlacement(step: StepState, vocabById: Map<string, VocabRow>, ev
   const repaired = new Set(events.filter((e) => e.stage === 'repair' && recallAnswer(e) && e.outcome === 'correct' && lastRunAt !== null && e.happenedAt > lastRunAt).map((e) => e.vocabId));
   const settled = complete.length > 0 && (left.length === 0 || left.every((w) => stuck.has(w)) || complete.length >= PATH.maxCheckRuns);
   const missed = complete.length ? left : [];
-  step.unmet = { s1: [], s2: [], s3: [], s4: [], s5: [], s6: left };
+  step.unmet = { s1: [], s2: [], s3: [], s4: [], st: [], s5: [], s6: left };
   step.stages = { ...blankStages('done'), s6: settled ? 'done' : 'open' };
   step.placement = settled ? 'confirmed' : complete.length > 0 ? 'open' : 'unknown';
   step.carried = settled ? [...left] : [];
@@ -313,6 +315,9 @@ function evaluate(step: StepState, vocabById: Map<string, VocabRow>, events: Eve
   // A note about the translation's wording is shown in this stage but asks nothing, so it earns nothing.
   const inAyah = which((e) => e.stage === 's4' && e.format !== 'notice');
   const mixed = which((e) => e.stage === 's5');
+  // Translating is counted in ayahs, not words: it is done when as many whole-ayah cards have been answered as the
+  // stage was built with. Until then every word of the step is still owed in it.
+  const translated = translateProgress(events.filter((e) => e.stage === 'st')).complete;
   // An answer the learner corrected by hand on the results page is kept as correct in the log, but it does not pass a
   // check: the check is the one place where the app's own judgment has to stand. A wording that really is right can be
   // added to the word's accepted answers, after which it passes by itself.
@@ -340,6 +345,7 @@ function evaluate(step: StepState, vocabById: Map<string, VocabRow>, events: Eve
     s2: words.filter((w) => !recalled.has(w)),
     s3: words.filter((w) => !produced.has(w)),
     s4: words.filter((w) => !inAyah.has(w)),
+    st: translated ? [] : [...words],
     s5: words.filter((w) => !mixed.has(w)),
     s6: words.filter((w) => needTyped.includes(w) || needArabic.includes(w)),
   };
@@ -395,10 +401,14 @@ function evaluate(step: StepState, vocabById: Map<string, VocabRow>, events: Eve
   // In the Qur'an and mixed practice can be done in either order.
   st.s4 = done('s4') ? 'done' : st.s3 === 'done' ? 'open' : 'locked';
   st.s5 = done('s5') ? 'done' : st.s3 === 'done' ? 'open' : 'locked';
+  // Translating follows "In the Qur'an". The check waits for it, unless the check had already been sat before this
+  // stage existed or the step is ready: then it is open to go back to, and holds nothing.
+  const owed = !step.ready && complete.length === 0;
+  st.st = done('st') ? 'done' : st.s4 === 'done' || !owed ? 'open' : 'locked';
   // The check, or its re-check, waits for every stage before it, including any that were opened again.
-  st.s6 = step.ready ? 'done' : st.s1 === 'done' && st.s2 === 'done' && st.s3 === 'done' && st.s4 === 'done' && st.s5 === 'done' ? 'open' : 'locked';
+  st.s6 = step.ready ? 'done' : st.s1 === 'done' && st.s2 === 'done' && st.s3 === 'done' && st.s4 === 'done' && st.s5 === 'done' && (st.st === 'done' || !owed) ? 'open' : 'locked';
   step.stages = st;
-  step.nextStage = step.ready ? null : (STAGES.find((s) => st[s] === 'open') ?? null);
+  step.nextStage = step.ready ? null : (STAGES.find((s) => st[s] === 'open' && (s !== 'st' || owed)) ?? null);
   step.lastDate = events.length ? studyDateOf(events[events.length - 1].happenedAt, tz) : null;
   // Events are in time order, so the last one seen for a stage is its latest. A re-check counts as the check.
   for (const e of events) {
@@ -468,7 +478,7 @@ export function buildPath(input: PathInput): PathState {
     const earlier = eligible.filter((v) => !inStep.has(v.id) && recall.has(v.id)).map((v) => v.id);
     if (earlier.length > 0 && !worked) {
       const unitId = `${l.id}#${EARLIER}`;
-      const step: StepState = { unitId, lessonId: l.id, index: 0, kind: 'earlier', words: earlier, started: true, again: false, stages: blankStages('done'), unmet: { s1: [], s2: [], s3: [], s4: [], s5: [], s6: [] }, stageCarried: noStageCarry(), nextStage: null, ready: true, carried: [], check: noCheck(), placement: 'unknown', lastDate: null, stageDate: noDates(), reopened: false, holding: false, needRefresh: [] };
+      const step: StepState = { unitId, lessonId: l.id, index: 0, kind: 'earlier', words: earlier, started: true, again: false, stages: blankStages('done'), unmet: { s1: [], s2: [], s3: [], s4: [], st: [], s5: [], s6: [] }, stageCarried: noStageCarry(), nextStage: null, ready: true, carried: [], check: noCheck(), placement: 'unknown', lastDate: null, stageDate: noDates(), reopened: false, holding: false, needRefresh: [] };
       evaluatePlacement(step, vocabById, byUnit.get(unitId) ?? [], tz, stuck);
       steps.unshift(step);
     }
@@ -616,6 +626,8 @@ export function checkMeasures(path: PathState, schedules: ScheduleRow[]): CheckM
 
 /** Roughly how long a stage takes, for the button that starts it. */
 export function stageMinutes(stage: StageId, words: number, depth: 'standard' | 'thorough'): number {
-  const perWord: Record<StageId, number> = { s1: 28, s2: depth === 'thorough' ? 34 : 20, s3: 24, s4: 24, s5: depth === 'thorough' ? 30 : 20, s6: 24 };
+  // Translating is a fixed number of ayahs, however many words the step has.
+  if (stage === 'st') return Math.max(1, Math.round((PATH.translate.eachWay * 2 * 75) / 60));
+  const perWord: Record<Exclude<StageId, 'st'>, number> = { s1: 28, s2: depth === 'thorough' ? 34 : 20, s3: 24, s4: 24, s5: depth === 'thorough' ? 30 : 20, s6: 24 };
   return Math.max(1, Math.round((perWord[stage] * Math.max(1, words)) / 60));
 }

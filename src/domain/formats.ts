@@ -39,7 +39,20 @@ export const FORMATS: Record<Format, FormatInfo> = {
   // Shown, with nothing asked: where the published translation words an ayah's word differently from the course.
   // Kept as a "shown" card, so it is never counted as an answer, right or wrong, by any copy of the app.
   notice: { taskType: 'teach', skill: 'context', scoring: false, label: 'Notice the wording' },
+  // A whole ayah. Each word of it that is asked is saved as its own answer, under the way it was answered:
+  // a meaning typed or self-marked and an Arabic word written are produced, so they can move a schedule where a
+  // person has confirmed the link; a meaning or a word chosen from options never does.
+  'ayah-typed': { taskType: 'context', skill: 'context', scoring: true, label: 'Translate an ayah: meaning typed' },
+  'ayah-self': { taskType: 'context', skill: 'context', scoring: true, label: 'Translate an ayah: meaning, self-marked' },
+  'ayah-chosen': { taskType: 'recognition', skill: 'context', scoring: false, label: 'Translate an ayah: meaning chosen' },
+  'ayah-fill': { taskType: 'production', skill: 'produce', scoring: true, label: 'Fill in an ayah: Arabic written' },
+  'ayah-fill-chosen': { taskType: 'recognition', skill: 'produce', scoring: false, label: 'Fill in an ayah: Arabic chosen' },
 };
+
+/** A card that asks about a whole ayah, several words at once. */
+export function isAyahCard(x: { format?: Format; taskType: TaskType }): boolean {
+  return formatOf(x).startsWith('ayah-');
+}
 
 /** A card that shows a word as new. A notice is shown too, but introduces nothing. */
 export function isIntroduction(x: { format?: Format; taskType: TaskType }): boolean {
@@ -70,7 +83,7 @@ export function isRecallFormat(x: { format?: Format; taskType: TaskType }): bool
   return FORMATS[formatOf(x)].scoring;
 }
 
-const SELF_GRADED: ReadonlySet<Format> = new Set<Format>(['flash-meaning', 'say-arabic', 'context-meaning']);
+const SELF_GRADED: ReadonlySet<Format> = new Set<Format>(['flash-meaning', 'say-arabic', 'context-meaning', 'ayah-self']);
 
 /**
  * An exercise the learner marks themselves: the answer is shown and they say

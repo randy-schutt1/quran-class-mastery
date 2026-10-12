@@ -11,15 +11,15 @@ import type { StudyData } from '../data';
 import { checkAction, placementAction, startStage, STAGE_LABEL } from '../session-start';
 import type { useStart } from '../shared/useStart';
 
-// The pieces that show a step and its six stages, shared by Today, the Path,
+// The pieces that show a step and its seven stages, shared by Today, the Path,
 // a lesson and the end of a session.
 
-/** Six small marks, one per stage: done, open, or not yet. */
+/** Seven small marks, one per stage: done, open, or not yet. */
 export function StageDots({ step }: { step: StepState }) {
   const done = STAGES.filter((s) => step.stages[s] === 'done').length;
   return (
-    // Sized in pixels on purpose: these are marks, not text, and six of them must fit beside a label at any text size.
-    <ol className="flex max-w-full items-center gap-[4px]" aria-label={`${done} of 6 stages done`}>
+    // Sized in pixels on purpose: these are marks, not text, and seven of them must fit beside a label at any text size.
+    <ol className="flex max-w-full items-center gap-[4px]" aria-label={`${done} of ${STAGES.length} stages done`}>
       {STAGES.map((s) => {
         const st = step.stages[s];
         return (
@@ -175,7 +175,7 @@ export function StepRow({ data, path, events, step, total, current, s, asSteps =
           {asSteps > 0 ? (
             <div className="mt-3 border-t border-line pt-3">
               <p className="text-sm text-ink-soft">
-                Or go through these words the way a new lesson is worked: {asSteps} {asSteps === 1 ? 'step' : 'steps'} of a few words, each with its six stages and a check at the end. Your review dates and what you have recalled so far are kept, and later lessons stay open.
+                Or go through these words the way a new lesson is worked: {asSteps} {asSteps === 1 ? 'step' : 'steps'} of a few words, each with its seven stages, the last of them a check. Your review dates and what you have recalled so far are kept, and later lessons stay open.
               </p>
               <LinkButton className="mt-2" href={`/lesson/?id=${encodeURIComponent(step.lessonId)}&steps=1`}>
                 Work this lesson in steps
@@ -188,6 +188,18 @@ export function StepRow({ data, path, events, step, total, current, s, asSteps =
           <StageDots step={step} />
         </div>
       )}
+      {/* A step finished before translating was a stage, or passed without it: the stage is there to go back to, and holds nothing. */}
+      {step.kind === 'step' && step.ready && step.stages.st === 'open' ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-line px-3 py-2">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold">{STAGE_INFO.st.title}</p>
+            <p className="text-sm text-ink-soft">Not done for this step. {STAGE_INFO.st.about} The step stays ready either way.</p>
+          </div>
+          <Button busy={s.busy} onClick={() => s.start((replace) => startStage(data, path, events, step.unitId, 'st', replace))}>
+            Translate · {stageMinutes('st', step.words.length, data.settings.pathDepth)} min
+          </Button>
+        </div>
+      ) : null}
       {step.kind === 'step' && step.again && !step.ready && current ? <p className="mt-1.5 text-sm text-ink-soft">Words you had met before this lesson was worked in steps. Nothing waits on this step, and their review dates carry on as they were.</p> : null}
       {step.kind === 'step' && step.carried.length > 0 ? <p className="mt-1.5 text-sm text-ink-soft">Carried forward: {step.carried.map((id) => data.vocabById.get(id)?.meanings.join(' / ')).filter(Boolean).join('; ')}. They open your next sessions until recalled on two separate days.</p> : null}
       {held ? (

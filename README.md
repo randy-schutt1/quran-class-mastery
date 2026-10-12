@@ -35,7 +35,7 @@ Other commands:
 ## What is in the app
 
 - **Today**: one session sized to your minutes. Due reviews first, then weak words, then the next stage of your Path step. Goal ring, week strip, streak.
-- **Path**: the course's parts and lessons, each lesson worked in steps of up to five words. A step has six short stages (meet, recall, Arabic from meaning, in the Qur'an, mixed practice, step check); passing the check opens the next step. Lesson checks, a part checkpoint and a weekly mix look across steps. The one course section that has no word list is shown as reference reading.
+- **Path**: the course's parts and lessons, each lesson worked in steps of up to five words. A step has seven short stages (meet, recall, Arabic from meaning, in the Qur'an, translate, mixed practice, step check); passing the check opens the next step. Lesson checks, a part checkpoint and a weekly mix look across steps. The one course section that has no word list is shown as reference reading.
 - **Practice**: two-sided flashcards you turn over and back, typed recall, multiple choice, words in ayahs, meaning to Arabic, mixed quiz, exam mode, weak-word repair, class preparation.
 - **Words in ayahs**: ayahs open as you learn. Each appears once you know the first of its course words, and more of its words light up as you learn them.
 - **Words**: Arabic or English search (with or without vowel marks), seven filters, six sort orders, notes, favourites.

@@ -57,6 +57,12 @@ export const PATH = {
   /** Lessons that may be ready without a passed lesson check before the next lesson waits. */
   maxOpenLessonChecks: 2,
 
+  /**
+   * Translating whole ayahs. `eachWay` ayahs are read in Arabic and as many are filled in from the translation.
+   * An ayah is used when it has between `minWords` and `maxWords` words.
+   */
+  translate: { eachWay: 2, minWords: 3, maxWords: 18, sectionChoices: [3, 5, 8] },
+
   /** Planned days missed after which the first session back is reviews only. */
   comebackAfterDays: 3,
 

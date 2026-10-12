@@ -8,6 +8,9 @@ import { buildPath, STAGE_INFO, type PathState, type StepState } from '@/domain/
 import { PATH } from '@/domain/path-config';
 import { buildLessonCheck, buildPartCheck, buildStage, buildWeekly, type StageKind, type StageSession } from '@/domain/stages';
 import { bilingualCard, type BilingualKind } from '@/domain/bilingual';
+import { isAyahCard } from '@/domain/formats';
+import { QURAN_EXAMPLE_PREFIX } from '@/domain/quran';
+import { buildTranslateSession, translator, type Translator } from '@/domain/translate';
 import type { EventRow, LessonRow, VocabRow } from '@/domain/types';
 import { tabId } from '@/lib/use-live';
 import { studyDateOf } from '@/lib/time';
@@ -36,7 +39,26 @@ export function pathOf(data: StudyData, events: EventRow[], now: Date, workInSte
   return buildPath({ lessons: data.lessons, vocab: data.vocab, events, schedules: data.schedules, profile: data.profile, settings: data.settings, plan: data.plan, now, workInSteps });
 }
 
-export const STAGE_LABEL: Record<StageKind, string> = { s1: STAGE_INFO.s1.title, s2: STAGE_INFO.s2.title, s3: STAGE_INFO.s3.title, s4: STAGE_INFO.s4.title, s5: STAGE_INFO.s5.title, s6: STAGE_INFO.s6.title, repair: 'Another look', s6r: 'Re-check', placement: 'Placement check' };
+/** Whole ayahs to translate, from the words the learner has met. `events` add the words shown in a step that is still under way. */
+export function translatorOf(data: StudyData, seed: string, events: EventRow[] = []): Translator {
+  const known = new Set<string>([...data.met, ...events.filter((e) => e.taskType === 'teach').map((e) => e.vocabId)]);
+  const verses = data.translation?.byAyah;
+  return translator({ course: courseOf(data), knows: (id) => known.has(id), hasVerse: (exampleId) => !!verses?.has(exampleId.slice(QURAN_EXAMPLE_PREFIX.length)), settings: data.settings, seed });
+}
+
+/** Ayahs translated before, in the Translate section or in a step. */
+export function translatedAyahs(events: EventRow[]): Set<string> {
+  return new Set(events.filter((e) => isAyahCard(e) && e.exampleId).map((e) => e.exampleId as string));
+}
+
+/** A session of the Translate section: whole ayahs, the ones with the largest share of studied words first. */
+export async function startTranslate(data: StudyData, events: EventRow[], ways: 'both' | 'ar' | 'en', count: number, replaceOpen = false): Promise<SessionRow> {
+  const items = buildTranslateSession({ translate: translatorOf(data, `translate:${Date.now()}`), ways, count, done: translatedAyahs(events), tags: { stage: 'translate' } });
+  if (items.length === 0) throw new Error('No ayah holds a word you have studied yet.');
+  return begin({ kind: 'extra', title: 'Translate ayahs', exam: false, items, budgetMinutes: null, scope: { label: 'Translate ayahs', stage: 'translate' } }, replaceOpen);
+}
+
+export const STAGE_LABEL: Record<StageKind, string> = { s1: STAGE_INFO.s1.title, s2: STAGE_INFO.s2.title, s3: STAGE_INFO.s3.title, s4: STAGE_INFO.s4.title, st: STAGE_INFO.st.title, s5: STAGE_INFO.s5.title, s6: STAGE_INFO.s6.title, repair: 'Another look', s6r: 'Re-check', placement: 'Placement check' };
 
 export function findStep(data: StudyData, path: PathState, unitId: string): { step: StepState; lesson: LessonRow } | null {
   for (const lesson of data.lessons) {
@@ -68,7 +90,7 @@ export function stageOf(data: StudyData, path: PathState, events: EventRow[], un
   const at = steps.findIndex((s) => s.unitId === unitId);
   const recentWords = at < 0 ? [] : steps.slice(Math.max(0, at - PATH.recentSteps), at).flatMap((s) => s.words);
   const known = new Set<string>([...data.recallByVocab.keys(), ...events.filter((e) => e.taskType === 'teach').map((e) => e.vocabId)]);
-  return buildStage({ course: courseOf(data), step: found.step, stage, schedules: data.schedules, unitEvents: events.filter((e) => e.unitId === unitId), recentWords, known, carried: path.carried, settings: data.settings, now, tz: data.profile.timezone, seed, bilingual: bilingualOf(data) });
+  return buildStage({ course: courseOf(data), step: found.step, stage, schedules: data.schedules, unitEvents: events.filter((e) => e.unitId === unitId), recentWords, known, carried: path.carried, settings: data.settings, now, tz: data.profile.timezone, seed, bilingual: bilingualOf(data), translate: stage === 'st' ? translatorOf(data, seed, events) : undefined });
 }
 
 /** The check across a lesson, once every step of it is ready and a day has passed. */

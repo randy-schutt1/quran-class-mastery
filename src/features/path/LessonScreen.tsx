@@ -161,7 +161,7 @@ function Lesson() {
       {access?.unlocked && steps.length > 0 ? (
         <Panel className="mt-3" aria-label="Steps">
           <h2 className="font-semibold">Steps</h2>
-          <p className="text-sm text-ink-soft">A few words at a time. Each step has six short stages, and the last is a check.</p>
+          <p className="text-sm text-ink-soft">A few words at a time. Each step has seven short stages, and the last is a check.</p>
           <ol className="mt-1 divide-y divide-line">
             {steps.map((step) => (
               <StepRow key={step.unitId} data={data} path={path} events={pathEvents} step={step} total={realSteps.length} current={access.current?.unitId === step.unitId} s={s} asSteps={looking ? 0 : offered} />

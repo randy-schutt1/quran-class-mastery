@@ -43,7 +43,8 @@ Add a safe /health route/page exposing version and local-mode capability only; d
 
 ## As built — the Path in steps (0.7.0, 2026-10-10)
 
-- **`domain/path.ts`** reads the Path from the answer log: steps, the state of each of their six stages, which lesson is open, and why a new step is held. It stores nothing. Because sync carries answers, the Path arrives on another device with them.
+- **`domain/translate.ts`** is translating whole ayahs: which words of an ayah are forms of entries the learner has met, which ayahs are picked (the largest share of studied words first), the whole-ayah card in both directions, and how far a step's translating stage has got, read from its answers. The two screens are in `features/session/tasks4.tsx`.
+- **`domain/path.ts`** reads the Path from the answer log: steps, the state of each of their seven stages, which lesson is open, and why a new step is held. It stores nothing. Because sync carries answers, the Path arrives on another device with them.
 - **`domain/stages.ts`** builds the cards of a stage, a repair, a check, a lesson check, the part checkpoint and the weekly mix. Whether a stage is done is decided in `path.ts` from the answers, never from a session having ended.
 - **`domain/cards.ts`** holds every rule about what a question may offer (one right answer, one prompt per spelling) and one factory, `cardMaker`, used by the stages and by daily reviews.
 - **`domain/selection.ts`** sorts earlier words into four pools (weak, due, recent, older) that stages draw from.

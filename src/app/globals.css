@@ -234,9 +234,30 @@ dialog::backdrop {
   cursor: pointer;
 }
 .ayah-token:hover:not(:disabled) { background: var(--surface-2); }
+/* The word being answered on a whole-ayah card. */
+.ayah-token[aria-pressed="true"] { background: var(--gold-wash); box-shadow: inset 0 0 0 2px var(--gold); }
 .ayah-token[data-state="right"] { background: var(--emerald-wash); box-shadow: inset 0 0 0 2px var(--emerald); }
 .ayah-token[data-state="wrong"] { background: var(--danger-wash); box-shadow: inset 0 0 0 2px var(--danger); }
+/* A studied word that was not found, or one that was shown on request. */
+.ayah-token[data-state="missed"] { background: var(--gold-wash); box-shadow: inset 0 0 0 2px var(--gold); }
 .ayah-token:disabled { cursor: default; }
+
+/* A word left out of an ayah that can be tapped to fill it in. Finger-sized both ways. */
+.ayah-blank {
+  display: inline-block;
+  width: 3.4em;
+  min-width: 2.75rem;
+  height: 1.3em;
+  min-height: 2.75rem;
+  margin: 0 0.15em;
+  border-bottom: 3px solid var(--gold);
+  border-radius: 0.5rem;
+  background: var(--gold-wash);
+  vertical-align: middle;
+  cursor: pointer;
+}
+.ayah-blank[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--gold); }
+.ayah-blank:disabled { cursor: default; }
 
 /* The place of a hidden word in an ayah. Only what is shown changes; the
    stored text is whole and is shown whole once the card is answered. */
