@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { collectErrors, currentCard, finishSession, flashLesson, flipCard, meetAndRecall, nextStage, openFlashcards, phoneProblems, rows, setUp, shot, smallTargets, type CurrentCard } from './helpers';
+import { answerCard, collectErrors, currentCard, finishSession, flashLesson, flipCard, meetAndRecall, nextStage, openFlashcards, phoneProblems, rows, setUp, shot, smallTargets, type CurrentCard } from './helpers';
 
 const ROUTES = ['/', '/ayahs/', '/path/', '/lesson/?id=syn-l01', '/practice/', '/words/', '/word/?id=syn-syn-l01-001', '/progress/', '/report/', '/plan/', '/library/', '/settings/', '/admin/'];
 const WIDTHS = [360, 390, 430, 1440];
@@ -224,6 +224,47 @@ test('every exercise of a Path step fits a phone, keeps 44px targets and passes 
   expect(problems).toEqual([]);
 });
 
+test('once a meaning is chosen the word is shown in an ayah, right or wrong, and the card still fits a phone', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  await setUp(page);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.getByRole('button', { name: /Start today/ }).click();
+  const main = page.locator('main');
+  const inAyah = main.getByRole('region', { name: 'The word in an ayah' });
+  const problems: string[] = [];
+  const shown: string[] = [];
+  for (let i = 0; i < 40 && shown.length < 2; i += 1) {
+    const card = await currentCard(page);
+    if (!card || card.status !== 'active') break;
+    if (card.format !== 'mc-meaning') {
+      await answerCard(page, card, 'Good');
+    } else {
+      // Nothing of the ayah before the choice: it would give the answer's place away.
+      await expect(inAyah).toHaveCount(0);
+      const right = shown.length === 0;
+      const at = right ? card.choices.indexOf(card.word.id) : card.choices.findIndex((id) => id !== card.word.id);
+      await main.locator('fieldset button').nth(at).click();
+      await expect(main.getByText(right ? 'Correct' : 'Not this one', { exact: true })).toBeVisible();
+      // The old line about what the schedule counts is gone, and so is "Why this card?".
+      await expect(main.getByText(/what the schedule counts/)).toHaveCount(0);
+      await expect(main.getByText('Why this card?')).toHaveCount(0);
+      // Every other word of the synthetic course has an example; a word without one shows nothing more.
+      if ((await inAyah.count()) > 0) {
+        // The word is marked where it stands, and the line under the ayah says where it is from.
+        await expect(inAyah.locator('.arabic-ayah mark')).toHaveCount(1);
+        await expect(inAyah.getByText(/Qur\u2019an \d+:\d+/)).toBeVisible();
+        problems.push(...(await phoneProblems(page, right ? 'meaning chosen' : 'wrong meaning chosen')));
+        await shot(page, info.project.name, right ? 'meaning-chosen-ayah' : 'meaning-missed-ayah');
+        shown.push(card.key);
+      }
+      await main.getByRole('button', { name: 'Continue', exact: true }).click();
+    }
+    await expect.poll(async () => { const now = await currentCard(page); return !now || now.key !== card.key; }).toBe(true);
+  }
+  expect(shown).toHaveLength(2);
+  expect(problems).toEqual([]);
+});
+
 
 test('a lesson introduced before steps can be worked in steps: the choice, the lesson laid out, and each of the six stages stand on a phone', async ({ page }, info) => {
   test.setTimeout(420_000);
@@ -275,7 +316,8 @@ test('a lesson introduced before steps can be worked in steps: the choice, the l
   expect(was.length).toBeGreaterThanOrEqual(6);
   await steps.getByRole('button', { name: /^Start · / }).click();
   await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
-  await expect(page.getByText('A word you have met. Read it again')).toBeVisible();
+  await expect(page.getByText('A word you have met. Read it again.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Why this card?')).toHaveCount(0);
   await finishSession(page, () => 'Good', before);
   expect(await schedules()).toEqual(was);
 

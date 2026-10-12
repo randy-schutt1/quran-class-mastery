@@ -271,6 +271,69 @@ test('real course: words that share a meaning are asked for together, and the ca
   expect(errors).toEqual([]);
 });
 
+test('real course: once a meaning is chosen the word is shown in an ayah, with its verse of the translation when the device has one; it fits a phone and comes back the same after a reload', async ({ page, context, request, baseURL }, info) => {
+  const built = await manifest(baseURL);
+  let verse: 'the build' | 'private storage' | null = built?.translation ? 'the build' : null;
+  if (!verse && built?.translationPinned) {
+    const files = await ownFiles(context, request);
+    if (files.ok) verse = 'private storage';
+    // Against the live site the owner's files are there to be read: the verse must be seen, not passed over.
+    else if (process.env.E2E_BASE_URL) throw new Error(`This test must see the translation against the live site and cannot: ${files.why}`);
+  }
+  test.setTimeout(240_000);
+  const errors = collectErrors(page);
+  await firstLaunch(page);
+  if (verse === 'private storage') {
+    await expect.poll(async () => (await rows(page, 'privateFiles')).length, { timeout: 90_000 }).toBe(2);
+    expect((await rows<{ key: string }>(page, 'meta')).some((m) => m.key === 'sync.code')).toBe(false);
+  }
+  await page.goto('/');
+  await page.getByRole('button', { name: /Start today/ }).click();
+  await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
+
+  const main = page.locator('main');
+  const inAyah = main.getByRole('region', { name: 'The word in an ayah' });
+  const credit = inAyah.getByText('Shown unchanged; words in square brackets were added by the translators.');
+  const problems: string[] = [];
+  let checked = 0;
+  for (let i = 0; i < 60 && checked === 0; i += 1) {
+    const card = await currentCard(page);
+    if (!card || card.status !== 'active') break;
+    if (card.format !== 'mc-meaning') {
+      await answerCard(page, card, 'Good');
+    } else {
+      await expect(inAyah).toHaveCount(0);
+      await main.locator('fieldset button').nth(card.choices.indexOf(card.word.id)).click();
+      await expect(main.getByText('Correct', { exact: true })).toBeVisible();
+      await expect(main.getByText(/what the schedule counts/)).toHaveCount(0);
+      // A word whose spelling the course lists twice has no ayah to show; the first word that has one is looked at.
+      if ((await inAyah.count()) > 0) {
+        checked += 1;
+        await expect(inAyah.locator('.arabic-ayah mark')).toHaveCount(1);
+        const place = (await inAyah.getByText(/Qur\u2019an \d+:\d+/).first().textContent()) ?? '';
+        // No translation has been confirmed against anything in this browser, so no words of the verse are marked.
+        if (verse) {
+          await expect(credit).toBeVisible();
+          await expect(inAyah.locator('p[lang="en"] mark')).toHaveCount(0);
+        } else await expect(credit).toHaveCount(0);
+        problems.push(...(await phoneProblems(page, 'meaning chosen, word in an ayah')));
+        await shot(page, info.project.name, verse ? 'meaning-chosen-ayah-and-verse' : 'meaning-chosen-ayah');
+        const before = await rows(page, 'events');
+        await page.reload();
+        await expect(page.getByText('Picked up where it was left')).toBeVisible();
+        expect(await rows(page, 'events')).toHaveLength(before.length);
+        await expect(inAyah.getByText(place.match(/Qur\u2019an \d+:\d+/)?.[0] ?? 'no place read')).toBeVisible();
+        if (verse) await expect(credit).toBeVisible();
+      }
+      await main.getByRole('button', { name: 'Continue', exact: true }).click();
+    }
+    await expect.poll(async () => { const now = await currentCard(page); return !now || now.key !== card.key; }, { timeout: 10_000 }).toBe(true);
+  }
+  expect(checked).toBe(1);
+  expect(problems).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test('real course, with the verse translation on the device: a confirmed link is recalled in its ayah, a different wording is shown as a note, and both fit a phone', async ({ page, context, request, baseURL }) => {
   const built = await manifest(baseURL);
   let from: 'the build' | 'private storage' | null = built?.translation ? 'the build' : null;

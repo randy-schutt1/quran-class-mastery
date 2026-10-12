@@ -146,6 +146,41 @@ export function exampleOf(course: CourseData, exampleId: string): ExampleRow | u
   return ayah ? exampleFromAyah(ayah) : undefined;
 }
 
+/** An ayah to read a word in, and the confirmed link to the translation's words when that ayah has one. */
+export interface AyahToRead extends ContextOption {
+  mappingId: string | null;
+}
+
+/**
+ * One ayah to show a word in once a card has been answered. It is read, never
+ * asked, and it is the same one each time, so that the word keeps one place to
+ * be remembered in. An ayah where a person has confirmed which words of the
+ * translation stand for the word comes first. Then the course's own examples,
+ * then the shortest ayahs of the rest of the text; among those, an ayah where
+ * the word stands in its plain form, and one where the translators are known
+ * to word it differently only if there is no other. Without a confirmed link
+ * there is none for a spelling the course lists twice: a link made by rule
+ * cannot say which of the two entries is meant.
+ */
+export function ayahToRead(course: CourseData, vocab: VocabRow, confirmed: { id: string; exampleId: string; segmentIndex: number }[] = [], differs: { exampleId: string }[] = []): AyahToRead | null {
+  for (const m of confirmed) {
+    if (exampleOf(course, m.exampleId)?.segments[m.segmentIndex]) return { exampleId: m.exampleId, segmentIndex: m.segmentIndex, mappingId: m.id };
+  }
+  if (sameSpelling(course.vocab, vocab).length > 0) return null;
+  // A course example and the same ayah of the wider text carry different ids; the place in the Qur'an is what is compared.
+  const placeOf = (exampleId: string): string => {
+    const e = exampleOf(course, exampleId);
+    return e ? quranExampleId(e) : exampleId;
+  };
+  const worded = new Set(differs.map((d) => placeOf(d.exampleId)));
+  const rank = (o: ContextOption): number => (worded.has(placeOf(o.exampleId)) ? 2 : 0) + (sameLetters(exampleOf(course, o.exampleId)?.segments[o.segmentIndex]?.text ?? '', vocab.arabic) ? 0 : 1);
+  // A stable sort: among equals the course's own examples stay first, then the shorter ayahs.
+  const best = contextOptionsFor(course, vocab.id)
+    .map((o) => ({ o, r: rank(o) }))
+    .sort((a, b) => a.r - b.r)[0];
+  return best ? { ...best.o, mappingId: null } : null;
+}
+
 
 // ---------- Building cards ----------
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — branch `card-cleanup`, 2026-10-12
+
+Not merged and not published. Asked for by the owner: "clean up the word cards".
+
+- The card that shows a word already met says "A word you have met. Read it again." It no longer goes on to say what will be asked next.
+- "Why this card?" is gone from under every study card, with the panel it opened (the reason the card was chosen, its stage, its schedule and the scheduler's estimate). The stage and the schedule are still on the word's own page; the reason a card was chosen is no longer shown anywhere.
+- **Choose the meaning: the word in an ayah.** Once a meaning has been chosen, right or wrong, the card shows the word marked where it stands in one ayah, and under it that verse of the translation when the device has the translation. This replaces the line "Recognising a word is a first step. Recall without choices comes next and is what the schedule counts." Nothing of the ayah is shown before the choice.
+  - Which ayah (`ayahToRead` in `src/domain/cards.ts`): one where the owner has confirmed which words of the translation stand for the word, if there is one; otherwise the course's own example; otherwise the shortest ayah of the rest of the text where the word stands in its plain form. It is the same ayah each time for a word. A word whose spelling the course lists twice has none unless a link was confirmed.
+  - The verse is shown whole, unchanged and credited. Words in it are marked only where a link was confirmed; otherwise nothing in the English is marked, and the line under the ayah still says the word was matched by rule.
+  - On a device without the translation the ayah is shown alone.
+- No change to what is asked, saved or scheduled.
+
 ## 0.11.0 — 2026-10-12
 
 From the audit of 2026-10-11 (`docs/learning-upgrades-run/`), built on the branch `learning-upgrades` and merged on the owner's "Merge and publish" of 2026-10-12. No database change, no upload, and no new dependency.

@@ -51,7 +51,6 @@ Every interactive control in release 0.1.0, what it does, and whether a browser 
 | Leave → Keep going, End it now or Finish and see results, Leave and resume later | As labelled | features (practice) |
 | Continue in this tab | Takes over the session from another tab | features (two tabs) |
 | Try saving again / Download a backup now | Retries the same command / exports a backup | features (failed save) |
-| Why this card? | Shows the reason, stage and schedule | manual |
 | Summary links | Navigate | core |
 
 ## Words in ayahs
