@@ -152,10 +152,10 @@ test('path and lesson: coverage is separate from retention, and a class jump gra
   await expect(page.getByText('Opened for class')).toBeVisible();
   // Lesson 1 is untouched: nothing was marked as ready or learned for it.
   const l1 = page.getByRole('link', { name: /^Synthetic lesson 1/ });
-  await expect(l1).toContainText('0 of 2 steps ready. 0 of 6 introduced, 0 recalled after a gap, 0 at the retention milestone');
+  await expect(l1).toContainText('0 of 2 steps ready. 0 of 6 met, 0 with recall started, 0 recalled after a gap, 0 at the retention milestone');
   const l3 = page.getByRole('link', { name: /^Synthetic lesson 3/ });
-  await expect(l3).toContainText('0 of 2 steps ready. 3 of 6 introduced, 0 recalled after a gap, 0 at the retention milestone');
-  await expect(page.getByText('Available after 10 words of this part are introduced')).toHaveCount(2);
+  await expect(l3).toContainText('0 of 2 steps ready. 3 of 6 met, 3 with recall started, 0 recalled after a gap, 0 at the retention milestone');
+  await expect(page.getByText('Available after 10 words of this part have a recall answer')).toHaveCount(2);
 });
 
 test('practice: typed quiz gives specific feedback and manual correction; exam delays feedback', async ({ page }, info) => {
@@ -474,8 +474,9 @@ test('weekly report prints real counts and exports safe CSV', async ({ page }, i
   await meetAndRecall(page);
   await page.goto('/report/');
   await expect(page.getByRole('heading', { name: /week of/ })).toBeVisible();
-  await expect(page.getByText(/3 new words introduced\./)).toBeVisible();
-  await expect(page.getByRole('row', { name: /Arabic to meaning No attempts Not tested yet/ })).toBeVisible();
+  await expect(page.getByText(/3 new words met \(shown as new\); 3 started recall/)).toBeVisible();
+  // Two columns: checked by the app, and marked by the learner. Neither has a later-day answer yet.
+  await expect(page.getByRole('row', { name: /Arabic to meaning No attempts No attempts/ })).toBeVisible();
   await shot(page, info.project.name, '22-weekly-report');
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Word status (CSV)' }).click()]);
   const csvPath = join(info.outputDir, 'words.csv');
@@ -610,6 +611,8 @@ test('multiple choice is recorded apart from recall; pause hides the card; weak 
   expect(await count(page, 'schedules')).toBe(0);
   expect((await rows<{ scored: boolean; taskType: string }>(page, 'events')).every((e) => e.taskType === 'recognition' && !e.scored)).toBe(true);
   await page.goto('/progress/');
+  // Detail is folded away until asked for.
+  await page.getByRole('heading', { name: 'By kind of practice' }).click();
   await expect(page.getByText('4 of 5').first()).toBeVisible();
   await expect(page.getByText('0', { exact: true }).first()).toBeVisible();
 
@@ -632,7 +635,7 @@ test('multiple choice is recorded apart from recall; pause hides the card; weak 
   await repair.click();
   await expect(page.getByText('Look at this one again.')).toBeVisible();
   await finishSession(page);
-  await expect(page.getByText('New words introduced').locator('xpath=following-sibling::dd[1]')).toHaveText('0');
+  await expect(page.getByText('New words met').locator('xpath=following-sibling::dd[1]')).toHaveText('0');
   expect((await rows<{ dailyMinutes: number }>(page, 'plans')).map((p) => p.dailyMinutes)).toEqual([10]);
 });
 
@@ -657,7 +660,7 @@ test('words in ayahs grow with what has been learned', async ({ page }, info) =>
   await expect(stat('Words you can spot')).toHaveText('4');
   await expect(page.getByText('6 more ayahs open as you learn their words.')).toBeVisible();
   const shared = page.getByRole('listitem').filter({ hasText: 'Qur\u2019an 2:2' });
-  await expect(shared).toContainText('You know 1 of 2 course words here');
+  await expect(shared).toContainText('1 of 2 course words here is one you have started');
   await expect(shared.getByRole('button')).toHaveCount(1);
   await expect(shared).toContainText('1 more course word in this ayah will light up as you learn it.');
   // The text is exactly what is stored, highlight or not.
@@ -675,7 +678,7 @@ test('words in ayahs grow with what has been learned', async ({ page }, info) =>
   await expect(stat('Ayahs open')).toHaveText('6');
   await expect(stat('Words you can spot')).toHaveText('7');
   const grown = page.getByRole('listitem').filter({ hasText: 'Qur\u2019an 2:2' });
-  await expect(grown).toContainText('You know 2 of 2 course words here');
+  await expect(grown).toContainText('2 of 2 course words here are ones you have started');
   await expect(grown.getByRole('button')).toHaveCount(2);
   expect(await grown.locator('p.arabic-ayah').textContent()).toBe(stored.find((e) => e.id === 'syn-ex-shared')!.arabicText);
   await shot(page, info.project.name, '24-ayahs-grown');

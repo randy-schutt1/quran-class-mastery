@@ -190,6 +190,57 @@ test('with the database out of reach, what is done stays on the device and is se
   await mac.context.close();
 });
 
+test('when the database stops answering, the wait ends by itself, nothing is called confirmed, and a later sync sends everything once', async ({ browser, baseURL }, info) => {
+  test.setTimeout(120_000);
+  const mac = await device(browser, baseURL);
+  // A short limit for the test; the app's own is twenty seconds.
+  await mac.context.addInitScript(() => {
+    (window as unknown as { __qcmCloudTimeoutMs: number }).__qcmCloudTimeoutMs = 1500;
+  });
+  await startProfile(mac.page);
+  const before = await count(mac.page, 'events');
+  expect(await cloudEvents(mac.page)).toBe(before);
+
+  // The database accepts every request and answers none of them.
+  expect((await mac.page.request.post(`${CLOUD}/__test/stall?on=1`)).ok()).toBe(true);
+  await studyToday(mac.page);
+  const studied = (await count(mac.page, 'events')) - before;
+  expect(studied).toBeGreaterThan(0);
+  await openPanel(mac.page);
+  await mac.page.getByRole('button', { name: 'Sync now' }).click();
+  // The wait ends by itself, and the panel says plainly what is and is not known.
+  await expect(mac.page.getByText(/^The database did not answer in time\. Nothing from that attempt is counted as saved to your profile\./)).toBeVisible({ timeout: 10_000 });
+  await expect(mac.page.getByText(new RegExp(`^${studied} answers?(, .+)?, saved on this device$`))).toBeVisible();
+  await expect(mac.page.getByText(new RegExp(`^${before + studied} answers?\\. Each is saved here the moment it is given`))).toBeVisible();
+  await expect(mac.page.getByText(new RegExp(`^${before} answers?, counted only once your database has answered for them\\.`))).toBeVisible();
+  await expect(mac.page.getByText('Nothing. Everything on this device is in your profile.')).toHaveCount(0);
+  await expect(mac.page.getByText(/^The words you typed in an answer, a session that is still open/)).toBeVisible();
+  await shot(mac.page, info.project.name, 'pf-01-database-not-answering');
+  if (info.project.name !== 'desktop-chromium') expect(await phoneProblems(mac.page, 'profile panel, database not answering')).toEqual([]);
+  expect(await cloudEvents(mac.page)).toBe(before);
+  // Study still works with the database silent: the button is free again and a second try ends the same way.
+  await mac.page.getByRole('button', { name: 'Sync now' }).click();
+  await expect(mac.page.getByRole('button', { name: 'Sync now' })).toBeEnabled({ timeout: 10_000 });
+
+  // Now it acts on what it is sent and still never answers: stored, and not confirmed.
+  expect((await mac.page.request.post(`${CLOUD}/__test/stall?on=after`)).ok()).toBe(true);
+  await mac.page.getByRole('button', { name: 'Sync now' }).click();
+  await expect(mac.page.getByRole('button', { name: 'Sync now' })).toBeEnabled({ timeout: 10_000 });
+  await expect.poll(() => cloudEvents(mac.page)).toBe(before + studied);
+  await expect(mac.page.getByText(new RegExp(`^${studied} answers?(, .+)?, saved on this device$`))).toBeVisible();
+
+  // It answers again. Everything is confirmed, and nothing is stored twice.
+  expect((await mac.page.request.post(`${CLOUD}/__test/stall?on=0`)).ok()).toBe(true);
+  await mac.page.getByRole('button', { name: 'Sync now' }).click();
+  await expect(mac.page.getByText('Nothing. Everything on this device is in your profile.')).toBeVisible({ timeout: 15_000 });
+  await expect(mac.page.getByText(new RegExp(`^${before + studied} answers?, counted only once your database has answered for them\\.`))).toBeVisible();
+  expect(await cloudEvents(mac.page)).toBe(before + studied);
+  expect(await count(mac.page, 'events')).toBe(before + studied);
+  await shot(mac.page, info.project.name, 'pf-02-database-answering-again');
+  expect(mac.errors.filter((e) => !/Failed to load resource|net::ERR|aborted|AbortError/i.test(e))).toEqual([]);
+  await mac.context.close();
+});
+
 test('a profile that began with a sync code gets a passphrase; a device in use joins with what it has; a stranger gets nowhere; closing deletes nothing', async ({ browser, baseURL, request }, info) => {
   test.setTimeout(240_000);
   // How the owner's profile stood before passphrases: one device, one long code, nothing else.

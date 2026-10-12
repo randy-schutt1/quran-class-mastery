@@ -38,7 +38,7 @@ export function PathScreen() {
   const pathEvents = (events ?? []).filter((e) => !!e.unitId);
   const path = pathOf(data, pathEvents, now);
   const access = path.lessons;
-  const progress = new Map(data.lessons.map((l) => [l.id, lessonProgress(l, data.vocab, data.recallByVocab, now, tz, policy)]));
+  const progress = new Map(data.lessons.map((l) => [l.id, lessonProgress(l, data.vocab, data.recallByVocab, now, tz, policy, data.met)]));
   const firstOpen = path.current?.lesson.id;
 
   const slotRow = (slot: OutlineSlot, partLessons: string[]) => {
@@ -86,13 +86,13 @@ export function PathScreen() {
             <span className="block text-sm text-ink-soft">
               {state === 'locked'
                 ? `Opens when “${prereq}” is ready. ${p.eligible} words.`
-                : `${stepsHere.length > 0 ? `${stepsHere.filter((x) => x.ready).length} of ${stepsHere.length} ${stepsHere.length === 1 ? 'step' : 'steps'} ready. ` : ''}${p.introduced} of ${p.eligible} introduced, ${p.delayedTested} recalled after a gap, ${p.maintaining} at the retention milestone.`}
+                : `${stepsHere.length > 0 ? `${stepsHere.filter((x) => x.ready).length} of ${stepsHere.length} ${stepsHere.length === 1 ? 'step' : 'steps'} ready. ` : ''}${p.met} of ${p.eligible} met, ${p.recallStarted} with recall started, ${p.delayedTested} recalled after a gap, ${p.maintaining} at the retention milestone.`}
               {p.quarantined > 0 ? ` ${p.quarantined} held back for review.` : ''}
               {p.refresh > 0 ? ` ${p.refresh} need a refresh.` : ''}
             </span>
             {state !== 'locked' && p.eligible > 0 ? (
               <span className="mt-1.5 block max-w-xs">
-                <Bar value={p.introduced} max={p.eligible} label={`${p.introduced} of ${p.eligible} words introduced`} />
+                <Bar value={p.met} max={p.eligible} label={`${p.met} of ${p.eligible} words met`} />
               </span>
             ) : null}
             {a.current && lesson.id === firstOpen ? (
@@ -124,7 +124,8 @@ export function PathScreen() {
           const lessonIds = part.slots.map((x) => x.lessonId).filter((x): x is string => !!x);
           const rows = lessonIds.map((id) => progress.get(id)).filter((x): x is NonNullable<typeof x> => !!x);
           const eligible = rows.reduce((n, r) => n + r.eligible, 0);
-          const introduced = rows.reduce((n, r) => n + r.introduced, 0);
+          const met = rows.reduce((n, r) => n + r.met, 0);
+          const introduced = rows.reduce((n, r) => n + r.recallStarted, 0);
           const delayed = rows.reduce((n, r) => n + r.delayedTested, 0);
           const maintaining = rows.reduce((n, r) => n + r.maintaining, 0);
           const held = rows.reduce((n, r) => n + r.quarantined, 0);
@@ -141,33 +142,41 @@ export function PathScreen() {
                 {part.range ? `${part.range} in the workbook’s own description. ` : ''}
                 {lessonIds.length} lessons, {eligible} words{held > 0 ? `, ${held} held back` : ''}.
               </p>
-              <dl className="mt-3 grid grid-cols-3 gap-3 text-sm">
-                <div>
-                  <dt className="text-ink-soft">Introduced</dt>
-                  <dd className="font-semibold">{introduced} of {eligible}</dd>
-                </div>
-                <div>
-                  <dt className="text-ink-soft">Recalled after a gap</dt>
-                  <dd className="font-semibold">{delayed}</dd>
-                </div>
-                <div>
-                  <dt className="text-ink-soft">Retention milestone</dt>
-                  <dd className="font-semibold">{maintaining}</dd>
-                </div>
-              </dl>
+              {met > 0 ? (
+                <dl className="mt-3 grid grid-cols-3 gap-3 text-sm">
+                  <div>
+                    <dt className="text-ink-soft">Met</dt>
+                    <dd className="font-semibold">{met} of {eligible}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink-soft">Recalled after a gap</dt>
+                    <dd className="font-semibold">{delayed}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink-soft">Retention milestone</dt>
+                    <dd className="font-semibold">{maintaining}</dd>
+                  </div>
+                </dl>
+              ) : (
+                // Three zeros say nothing. A part that has not been begun says so once.
+                <p className="mt-2 text-sm text-ink-soft">Not begun: none of its words has been met yet.</p>
+              )}
               <ol className="thread mt-3">{part.slots.map((slot) => slotRow(slot, lessonIds))}</ol>
               <div className="mt-3 border-t border-line pt-3">
                 <h3 className="font-semibold">{part.title} checkpoint</h3>
-                <p className="text-sm text-ink-soft">
-                  A mixed exam on words you have started in this part: some from every lesson, the weak ones and the ones not yet recalled on a later day first. No hints, and results only at the end.
-                  {lastCheck ? ` Last taken ${formatDateShort(studyDateOf(lastCheck.endedAt ?? lastCheck.updatedAt, tz))}: ${checkRight} of ${checkEvents.length} correct${checkPassed ? ', passed' : `, below the ${data.settings.checkPassPct}% mark`}.` : ' Not taken yet.'}
-                </p>
                 {introduced >= CHECKPOINT_MIN_WORDS ? (
-                  <Button className="mt-2" busy={s.busy} onClick={() => s.start((replace) => startPartCheck(data, part.id, lessonIds, `${part.title} checkpoint`, replace))}>
-                    Take the checkpoint
-                  </Button>
+                  <>
+                    <p className="text-sm text-ink-soft">
+                      A mixed exam on words you have started in this part: some from every lesson, the weak ones and the ones not yet recalled on a later day first. No hints, and results only at the end.
+                      {lastCheck ? ` Last taken ${formatDateShort(studyDateOf(lastCheck.endedAt ?? lastCheck.updatedAt, tz))}: ${checkRight} of ${checkEvents.length} correct${checkPassed ? ', passed' : `, below the ${data.settings.checkPassPct}% mark`}.` : ' Not taken yet.'}
+                    </p>
+                    <Button className="mt-2" busy={s.busy} onClick={() => s.start((replace) => startPartCheck(data, part.id, lessonIds, `${part.title} checkpoint`, replace))}>
+                      Take the checkpoint
+                    </Button>
+                  </>
                 ) : (
-                  <p className="mt-1 text-sm">Available after {CHECKPOINT_MIN_WORDS} words of this part are introduced ({introduced} so far).</p>
+                  // Until it can be taken, one line is enough; the full description comes with the button.
+                  <p className="text-sm text-ink-soft">A mixed exam across this part. Available after {CHECKPOINT_MIN_WORDS} words of this part have a recall answer ({introduced} so far).</p>
                 )}
               </div>
             </Panel>

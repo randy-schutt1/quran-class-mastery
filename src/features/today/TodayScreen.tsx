@@ -116,6 +116,10 @@ export function TodayScreen() {
 
   const openDone = open ? open.items.filter((i) => i.state === 'done').length : 0;
   const info = plan?.info;
+  // One thing to do next, and one button that looks like it. When a session is open that is resuming it; when
+  // reviews or a stage are waiting it is today's session; when nothing is due it is the next stage of the Path.
+  const sessionIsNext = !!open || (!!info && info.empty !== 'nothing-due');
+  const pathIsNext = !sessionIsNext && !!path?.current && !(path.hold && !path.current.step.started);
 
   return (
     <div>
@@ -132,7 +136,7 @@ export function TodayScreen() {
       ) : null}
 
       {error ? (
-        <Notice tone="error" className="mb-4" title="The session could not be started">
+        <Notice tone="error" className="mb-4" title={error.endsWith('is still open.') ? 'The session could not be ended' : 'The session could not be started'}>
           {error}
         </Notice>
       ) : null}
@@ -202,7 +206,7 @@ export function TodayScreen() {
                 Practise early anyway
               </Button>
             ) : null}
-            <LinkButton href="/path/" variant="primary">
+            <LinkButton href="/path/" variant={pathIsNext ? 'secondary' : 'primary'}>
               Open the Path
             </LinkButton>
           </div>
@@ -210,7 +214,8 @@ export function TodayScreen() {
 
         {!open ? (
           <fieldset className="mt-4 border-t border-line pt-3">
-            <legend className="float-left mr-3 pt-2.5 text-sm font-medium">Length today</legend>
+            {/* Beside the choices where there is room; above them on a phone, where a floated label left the row too narrow for its last item at large text sizes. */}
+            <legend className="mb-1.5 text-sm font-medium sm:float-left sm:mb-0 sm:mr-3 sm:pt-2.5">Length today</legend>
             <div className="flex flex-wrap gap-1.5">
               {SESSION_MINUTES.map((m) => {
                 const active = (minutes ?? data.plan.dailyMinutes) === m;
@@ -230,42 +235,11 @@ export function TodayScreen() {
         ) : null}
       </Panel>
 
-      <Panel className="mt-3" aria-label="This week">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 className="font-semibold">This week</h2>
-          <p className="text-sm text-ink-soft">
-            {week.studiedDays} {week.studiedDays === 1 ? 'day' : 'days'} studied, {week.goalDays} with the goal met
-          </p>
-        </div>
-        <ol className="mt-3 grid grid-cols-7 gap-1 text-center">
-          {week.days.map((d, i) => {
-            const label = d.future ? (d.planned ? 'planned' : 'rest day') : d.goalMet ? 'goal met' : d.studied ? 'studied' : d.planned ? (d.date === today ? 'not yet' : 'missed') : 'rest day';
-            return (
-              <li key={d.date} aria-label={`${WEEKDAY[i]}: ${label}`}>
-                <span aria-hidden className="block text-xs text-ink-soft">{WEEKDAY[i]}</span>
-                <span aria-hidden className={`mx-auto mt-1 flex h-9 w-9 items-center justify-center rounded-full border-2 text-xs font-bold ${d.goalMet ? 'border-gold bg-gold-wash' : d.studied ? 'border-emerald bg-emerald-wash' : d.date === today ? 'border-ink-soft' : d.planned ? 'border-line' : 'border-dashed border-line'}`}>
-                  {d.goalMet ? '✓' : d.studied ? '•' : !d.planned ? '–' : ''}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
-        <p className="mt-3 text-sm">
-          Streak: <strong>{streak.current}</strong> planned {streak.current === 1 ? 'day' : 'days'} in a row (best {streak.best}).{' '}
-          <span className="text-ink-soft">Rest days in your plan do not break it.</span>
-        </p>
-        {streak.missedSinceLast > 0 && !streak.todayDone ? (
-          <p className="mt-1 text-sm text-ink-soft">
-            {streak.missedSinceLast} planned {streak.missedSinceLast === 1 ? 'day' : 'days'} went by since your last session. Your words kept their schedules; a short session today picks the count back up.
-          </p>
-        ) : null}
-      </Panel>
-
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {path && pathEvents && currentLesson && !open ? (
           <Panel aria-label="Current lesson">
-            <h2 className="mb-2 font-semibold">Where you are</h2>
-            <ContinuePath data={data} path={path} events={pathEvents} s={s} compact={(info?.counts.step ?? 0) > 0} />
+            <h2 className="mb-2 font-semibold">{pathIsNext ? 'Next on your Path' : 'Where you are'}</h2>
+            <ContinuePath data={data} path={path} events={pathEvents} s={s} compact={sessionIsNext} />
             <LinkButton href={`/lesson/?id=${encodeURIComponent(currentLesson.id)}`} variant="quiet" className="mt-2 px-0">
               Open this lesson
             </LinkButton>
@@ -305,16 +279,48 @@ export function TodayScreen() {
           <Panel aria-label="Class preparation">
             <h2 className="font-semibold">Class assignment</h2>
             <p className="mt-1 text-sm">
-              {readiness.introduced} of {readiness.eligible} words introduced, {readiness.delayedTested} recalled after a gap, {readiness.untested} not yet tested after a gap.
+              {readiness.introduced} of {readiness.eligible} words with recall started, {readiness.delayedTested} recalled after a gap, {readiness.untested} not yet tested after a gap.
               {readiness.daysLeft !== null ? ` ${readiness.daysLeft} planned study ${readiness.daysLeft === 1 ? 'day' : 'days'} before class.` : ''}
             </p>
-            {readiness.feasible === false ? <p className="mt-1 text-sm text-danger">At {data.plan.newPerDay} new words a day this will not all be introduced in time ({readiness.neededPerDay} a day needed).</p> : null}
+            {readiness.feasible === false ? <p className="mt-1 text-sm text-danger">At {data.plan.newPerDay} new words a day not every word will have been started in time ({readiness.neededPerDay} a day needed).</p> : null}
             <LinkButton href="/plan/" className="mt-3">
               Review the plan
             </LinkButton>
           </Panel>
         ) : null}
       </div>
+
+      <Panel className="mt-3" aria-label="This week">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="font-semibold">This week</h2>
+          <p className="text-sm text-ink-soft">
+            {week.studiedDays} {week.studiedDays === 1 ? 'day' : 'days'} studied, {week.goalDays} with the goal met
+          </p>
+        </div>
+        <ol className="mt-3 grid grid-cols-7 gap-1 text-center">
+          {week.days.map((d, i) => {
+            const label = d.future ? (d.planned ? 'planned' : 'rest day') : d.goalMet ? 'goal met' : d.studied ? 'studied' : d.beforeStart ? 'before you started' : d.planned ? (d.date === today ? 'not yet' : 'planned, not studied') : 'rest day';
+            return (
+              <li key={d.date} aria-label={`${WEEKDAY[i]}: ${label}`}>
+                <span aria-hidden className="block text-xs text-ink-soft">{WEEKDAY[i]}</span>
+                <span aria-hidden className={`mx-auto mt-1 flex h-9 w-9 items-center justify-center rounded-full border-2 text-xs font-bold ${d.goalMet ? 'border-gold bg-gold-wash' : d.studied ? 'border-emerald bg-emerald-wash' : d.date === today ? 'border-ink-soft' : d.beforeStart ? 'border-transparent text-ink-soft' : d.planned ? 'border-line' : 'border-dashed border-line'}`}>
+                  {d.goalMet ? '✓' : d.studied ? '•' : d.beforeStart ? '' : !d.planned ? '–' : ''}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+        <p className="mt-3 text-sm">
+          Streak: <strong>{streak.current}</strong> planned {streak.current === 1 ? 'day' : 'days'} in a row (best {streak.best}).{' '}
+          <span className="text-ink-soft">Rest days in your plan do not break it.</span>
+        </p>
+        {streak.missedSinceLast > 0 && !streak.todayDone ? (
+          <p className="mt-1 text-sm text-ink-soft">
+            {streak.missedSinceLast} planned {streak.missedSinceLast === 1 ? 'day' : 'days'} went by since your last session. Your words kept their schedules; a short session today picks the count back up.
+          </p>
+        ) : null}
+      </Panel>
+
 
       {profile?.available ? (
         // A device with the profile open needs no reminder: what is done here is kept in the owner's database.
@@ -336,13 +342,29 @@ export function TodayScreen() {
         footer={
           <>
             <Button onClick={() => setConfirmEnd(false)}>Keep it</Button>
-            <Button variant="primary" onClick={() => { if (open) void endSession(open.id); setConfirmEnd(false); }}>
+            <Button
+              variant="primary"
+              onClick={() => {
+                // Ending can save the card the session is on. If that cannot be saved the session stays open, and this says why.
+                if (open) endSession(open.id).catch((err) => { void logError('today.end', err); setError(`${describeStorageError(err)} The session was not ended and is still open.`); });
+                setConfirmEnd(false);
+              }}
+            >
               End session
             </Button>
           </>
         }
       >
         <p>The {openDone} answers already given stay saved. The cards you did not reach keep their normal schedule and will come up again.</p>
+        {open?.items[open.position]?.checkpoint?.close ? (
+          <p className="mt-2 text-sm">
+            {open.items[open.position].checkpoint?.first
+              ? 'The card the session is on has been checked. Ending saves that answer as it was checked.'
+              : open.items[open.position].checkpoint?.close?.outcome === 'viewed'
+                ? 'The word the session is on has been shown to you, and ending saves it as shown.'
+                : 'The card the session is on has already shown its answer or a hint. Ending saves it as not recalled. To say how it went instead, resume the session and finish the card.'}
+          </p>
+        ) : null}
       </Dialog>
     </div>
   );

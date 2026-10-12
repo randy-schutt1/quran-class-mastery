@@ -14,7 +14,8 @@ Since 0.5.0 the app links the course's words to the whole Qur'an, not only to th
 | Ayahs in which every word is a course entry | 218 |
 | Words in the text | 77,433 |
 | Words that are themselves a form of a course entry | 50,608 (65.4%) |
-| Words with any link, counting particles written onto them ("and", "in", "for") | 57,799 (74.7%) |
+| Words with any link, counting particles written onto them ("and", "in", "for") | 57,799 (74.6%) |
+| The same two, for usable entries only (one entry is held back) | 50,527 (65.3%) and 57,737 (74.6%) |
 | Course entries linked to at least one ayah | 465 of 467 |
 | Ayahs per linked entry, median | 39 |
 
@@ -64,8 +65,16 @@ The fifteen include "to promise" marked on a word meaning "its lentils", "to be 
 
 ## In the app
 
-- **Words in ayahs** lists every ayah with a word you have started, the ones you can read most of first, with counts for "every word", "half or more" and "at least one".
+- **Words in ayahs** lists every ayah with a form of a word you have started, the ones with the largest share of such words first, with counts for "every word linked", "half or more" and "at least one". It does not say a word is known. A second view lights only words recalled after a gap and not since lapsed.
 - **A word's page** shows where it occurs across the Qur'an, shortest ayahs first.
 - **Words-in-ayahs practice** draws on the course's own examples and on the ten shortest ayahs (22 words at most) that contain the word. Far more words can be asked in context than the 291 the course's examples covered.
 - The text is credited to Tanzil Project with a link, as its licence requires, wherever ayahs from it are shown.
 - A course imported by hand does not get these links; they were made for the built-in course.
+
+## One denominator (2026-10-11)
+
+The numbers above are stated over **every word of the text as the app shows it**: all 6,236 ayahs, pause and prostration signs not counted as words, the basmala printed before a surah's first ayah not counted. The four ayahs the linker leaves out are in the total (50 words) and can never be linked. A word is counted once however many entries it is linked to.
+
+The links file used to carry only the linker's own working total, 77,383 words, which leaves those four ayahs out, while the app's screen counted 77,433. Both were right about different things and they were easy to mix. The file now carries the whole-text counts as well (`textWords` and the fields beside it), made by the same script, and a unit test holds them to what the app computes. The app shows them, for usable entries, under "How far the course's words reach".
+
+None of these is a share of the Qur'an that is understood, and none is the workbook's own figure of 80 to 85 percent, which states no method. They do not show that figure to be wrong. They show that these links, under these rules, do not reach it.

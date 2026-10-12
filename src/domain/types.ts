@@ -288,6 +288,75 @@ export interface EventRow {
   spelling?: 'exact' | 'letters' | 'near' | 'wrong' | null;
   /** How many questions the check this answer belongs to had. */
   runSize?: number;
+  // Added with first-response protection (after 0.10.0). All optional: an answer saved
+  // before then, or by an older copy, carries none of them and is still whole.
+  /**
+   * 1: the first response, the hints and any "show me" on this card were saved
+   * before the screen showed anything in return, so an interruption could not
+   * turn a seen answer into a clean first try. Absent: saved before that
+   * protection existed, where an interruption between checking and saving left
+   * no record. Nothing is assumed about such an answer either way.
+   */
+  guard?: number;
+  /** The card was drawn again from its saved checkpoint before it was saved: after a reload, a reopening, or in another tab. */
+  restored?: boolean;
+  /** Saved because the session was ended with this card's answer or a hint already on screen, not by the learner going on. */
+  closed?: boolean;
+  /**
+   * When a card about this word was last saved before this one, by the answers
+   * this device held at the time. Nearly every saved card shows the answer, so
+   * this is the last recorded sight of it; it knows nothing of a card that was
+   * shown and never answered, or of another device that has not synced.
+   * null: no earlier card was on record.
+   */
+  lastSeenAt?: string | null;
+  /**
+   * The card was one that came back in its session: a missed card returning
+   * (in an easier form first, where it has one), or its confirmation. Such an
+   * answer is a repeat, never a first try. Absent on a card's first showing,
+   * and on answers saved before this was recorded.
+   */
+  returned?: 'step-down' | 'retry' | 'confirm';
+}
+
+/** What a card's first answer was, as it was checked, or what stands for it if the session is ended. */
+export interface CheckpointAnswer {
+  outcome: Outcome;
+  revealed: boolean;
+  response: string | null;
+  /** The other words answered on the same card. */
+  also?: { vocabId: string; outcome: Outcome }[];
+  spelling?: EventRow['spelling'];
+}
+
+/**
+ * What a card had already shown or been told, saved on the session before the
+ * screen shows it. It is not an answer: nothing is scored from it until the
+ * card is saved. It is what lets a reload, a reopening or another tab draw the
+ * card exactly as it was, so that an answer seen once cannot be given back as
+ * a first try.
+ */
+export interface ItemCheckpoint {
+  v: 1;
+  /** When the first of these was saved. */
+  at: string;
+  /** When the latest was saved: the last moment the learner did something on the card. */
+  last: string;
+  /** When the card's clock started, and the active time on it at the latest save. */
+  startedAt: string;
+  activeMs: number;
+  /** Hints shown. Only ever goes up. */
+  hints: number;
+  /** The answer itself has been on screen: feedback after a check, "show me", a card turned over, a word shown to be read. */
+  exposed: boolean;
+  /** The first answer, as it was checked, before any feedback. Written once and never replaced. */
+  first?: CheckpointAnswer;
+  /** What is saved for the card if the session is ended with it still on screen. Absent: nothing is. */
+  close?: CheckpointAnswer;
+  /** What the screen needs to draw itself again as it was. Never read for scoring. */
+  ui?: Record<string, unknown>;
+  /** The card was drawn again from this record. */
+  restored?: boolean;
 }
 
 export type SessionKind = 'daily' | 'lesson' | 'quiz' | 'exam' | 'repair' | 'classprep' | 'extra' | 'stage' | 'check';
@@ -341,6 +410,8 @@ export interface SessionItem {
   runSize?: number;
   /** A gap-fill in an ayah the learner has not just read names the missing word by its course meaning. */
   cue?: 'meaning';
+  /** What the card has shown so far, saved before it was shown. Removed when the card is saved. */
+  checkpoint?: ItemCheckpoint;
 }
 
 export interface SessionRow {

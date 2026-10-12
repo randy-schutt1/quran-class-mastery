@@ -106,9 +106,9 @@ export function WelcomeScreen() {
             onChange={setComfort}
             columns={1}
             options={[
-              { value: 'new', label: 'New to it', hint: 'Larger Arabic, three new words at a time, and a recognition step before recall.' },
-              { value: 'slow', label: 'I can read slowly', hint: 'Slightly larger Arabic, five new words at a time.' },
-              { value: 'comfortable', label: 'I read comfortably', hint: 'Standard size, up to seven new words at a time.' },
+              { value: 'new', label: 'New to it', hint: 'Larger Arabic, and Path steps of three new words. Every step begins by choosing among answers before anything is recalled.' },
+              { value: 'slow', label: 'I can read slowly', hint: 'Slightly larger Arabic, and Path steps of up to five new words.' },
+              { value: 'comfortable', label: 'I read comfortably', hint: 'Standard size. Path steps still hold at most five new words, the Path’s own limit; a lesson’s review session may read up to seven.' },
             ]}
           />
         </Panel>
@@ -118,7 +118,7 @@ export function WelcomeScreen() {
           <p className="mt-1 text-sm text-ink-soft">Recalling the meaning of an Arabic word is always on. It is the core of every session.</p>
           <div className="mt-2 divide-y divide-line">
             <Toggle label="Recognise words inside ayahs" hint="After you can recall a word on its own, meet it in an ayah whose text has been checked." checked={context} onChange={setContext} />
-            <Toggle label="Produce the Arabic from the meaning" hint="Optional and harder. You say or write the Arabic, then grade yourself." checked={produce} onChange={setProduce} />
+            <Toggle label="Produce the Arabic from the meaning" hint="Optional and harder: you say or write the Arabic yourself. Every Path step also has a stage where you choose the Arabic from options, whatever you pick here; choosing is recognition, not production." checked={produce} onChange={setProduce} />
           </div>
         </Panel>
 

@@ -7,6 +7,7 @@ import { describeStorageError } from '@/storage/db';
 
 export const PROFILE_PROBLEM: Record<string, string> = {
   offline: 'The database could not be reached. What you do is saved on this device and will be sent when there is a connection.',
+  timeout: 'The database did not answer in time. Nothing from that attempt is counted as saved to your profile. What you do is saved on this device and will be sent again; sending twice stores nothing twice.',
   'not-registered': 'Your profile no longer opens for this device. Everything is still saved on this device.',
   unavailable: 'The database is busy or not responding. What you do is saved on this device; it will try again.',
   rejected: 'The database refused the request. What you do is saved on this device.',

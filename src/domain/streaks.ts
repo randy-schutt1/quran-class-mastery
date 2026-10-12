@@ -28,6 +28,19 @@ export function isPlannedDay(plans: PlanRow[], date: string): boolean {
   return plan ? plan.weekdays.includes(weekdayOf(date)) : true;
 }
 
+/**
+ * The first date the learner can be held to a plan: the day their first plan
+ * began, or their first recorded study day if that is earlier (history brought
+ * in from a backup or another device). Days before it were never planned and
+ * never missed. null when there is neither a plan nor a study day.
+ */
+export function studyStart(plans: Pick<PlanRow, 'effectiveDate'>[], days: Iterable<Pick<DayRow, 'studyDate'>>): string | null {
+  let start: string | null = null;
+  for (const p of plans) if (start === null || p.effectiveDate < start) start = p.effectiveDate;
+  for (const d of days) if (start === null || d.studyDate < start) start = d.studyDate;
+  return start;
+}
+
 export interface StreakSummary {
   current: number;
   best: number;
@@ -73,7 +86,8 @@ export function computeStreaks(studyDates: Iterable<string>, plans: PlanRow[], t
 
 export interface WeekSummary {
   weekStart: string;
-  days: { date: string; planned: boolean; studied: boolean; goalMet: boolean; activeMs: number; future: boolean }[];
+  /** `beforeStart`: the day is earlier than the learner's start, so it is neither planned nor missed. */
+  days: { date: string; planned: boolean; studied: boolean; goalMet: boolean; activeMs: number; future: boolean; beforeStart: boolean }[];
   studiedDays: number;
   plannedDays: number;
   plannedDaysStudied: number;
@@ -85,13 +99,17 @@ export interface WeekSummary {
 
 export function summarizeWeek(days: Map<string, DayRow>, plans: PlanRow[], anyDateInWeek: string, today: string): WeekSummary {
   const weekStart = weekStartOf(anyDateInWeek);
+  const start = studyStart(plans, days.values());
   const out: WeekSummary['days'] = [];
   for (let i = 0; i < 7; i += 1) {
     const date = addDays(weekStart, i);
     const row = days.get(date);
+    const beforeStart = start === null || date < start;
     out.push({
       date,
-      planned: row ? row.plannedDay : isPlannedDay(plans, date),
+      beforeStart,
+      // A day before the learner started was not a planned day, whatever the plan says about that weekday.
+      planned: beforeStart ? false : row ? row.plannedDay : isPlannedDay(plans, date),
       studied: (row?.attempts ?? 0) > 0,
       goalMet: !!row?.goalMetAt,
       activeMs: row?.activeMs ?? 0,

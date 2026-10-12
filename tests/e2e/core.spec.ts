@@ -40,7 +40,7 @@ test.describe('first launch and study', () => {
     const taught = await readNewWords(page);
     expect(taught).toBeGreaterThanOrEqual(2);
     await finishSession(page);
-    await expect(page.getByText('New words count as introduced, not as retained')).toBeVisible();
+    await expect(page.getByText('New words count as met, not as recalled or retained')).toBeVisible();
     expect(await count(page, 'schedules')).toBe(0);
     const met = await rows<{ taskType: string; scored: boolean; unitId: string | null; stage: string | null }>(page, 'events');
     expect(met.every((e) => !e.scored && e.unitId === 'syn-l01#1' && e.stage === 's1')).toBe(true);

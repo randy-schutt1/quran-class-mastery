@@ -147,7 +147,7 @@ export function SettingsScreen() {
           <div className="mt-2 grid gap-4 sm:grid-cols-2">
             <Segmented legend="Reading comfort" value={data.profile.readingComfort} onChange={(readingComfort) => setProfile({ readingComfort })} columns={1} options={[{ value: 'new', label: 'New to the script', hint: 'Adds a multiple-choice step before first recall.' }, { value: 'slow', label: 'Read slowly' }, { value: 'comfortable', label: 'Read comfortably' }]} />
             <div className="space-y-4">
-              <Field label="New words per Path step" hint="How many words a step introduces. Steps never hold more than five, and fewer when the words are easily confused.">
+              <Field label="New words per Path step" hint="How many words a Path step introduces: three, four or five. A step never holds more than five, and fewer when its words are easily confused. Six or seven changes only a lesson’s own review session, where new words are still read as a batch.">
                 {({ id, describedBy }) => (
                   <select id={id} aria-describedby={describedBy} className={inputClass} value={st.batchSize} onChange={(e) => set({ batchSize: Number(e.target.value) })}>
                     {[3, 4, 5, 6, 7].map((n) => (

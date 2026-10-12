@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AyahSource, AyahText, WordArabic } from '@/components/arabic';
 import { Bar, Button, Dialog, EmptyState, LinkButton, Loading, Notice, Panel } from '@/components/ui';
 import { ActiveTimer } from '@/domain/active-timer';
+import { FRESH_HOURS, isTouched, seenEarlierSameDay, type CheckpointPatch } from '@/domain/evidence';
 import { isScoringTask } from '@/domain/grading';
 import { XP, xpForEvents } from '@/domain/xp';
 import type { EventRow, MilestoneRow, SessionItem, SessionRow, VocabRow } from '@/domain/types';
@@ -14,15 +15,16 @@ import { useLive, tabId } from '@/lib/use-live';
 import { formatMinutes, formatRelativeDue, studyDateOf } from '@/lib/time';
 import { downloadText, exportBackup } from '@/services/backup';
 import { logError } from '@/services/logs';
+import { tryCounts } from '@/domain/reports';
 import { markMilestonesSeen } from '@/services/plans';
-import { claimSession, closeExamForGrading, endSession, eventsForSession, finalizeExam, gradeExamItem, heartbeat, saveExamAnswer, SessionConflictError, SessionOwnershipError, setExamOverride, submitAnswer } from '@/services/study';
+import { claimSession, closeExamForGrading, endSession, eventsForSession, finalizeExam, gradeExamItem, heartbeat, saveCheckpoint, saveExamAnswer, SessionClosedError, SessionConflictError, SessionOwnershipError, setExamOverride, submitAnswer } from '@/services/study';
 import { describeStorageError, getDb } from '@/storage/db';
 import { usePathEvents, useStudyData, type StudyData } from '../data';
 import { ContinuePath, Placement, StageDots } from '../path/StepParts';
 import { findStep, pathOf, syncMilestones } from '../session-start';
 import { StartFeedback } from '../shared/OpenSessionDialog';
 import { useStart } from '../shared/useStart';
-import { formatOf, isIntroduction } from '@/domain/formats';
+import { formatOf, isIntroduction, showsAnswerAtOnce } from '@/domain/formats';
 import { PATH } from '@/domain/path-config';
 import { ContextTask, ExamTask, FlashTask, RecognitionTask, TeachTask, TypedTask, WhyThis, type AnswerDraft, type TaskProps } from './tasks';
 import { ArabicInputTask, ChoiceTask, MatchTask, SelectAllTask, SpotTask, TypedGroupTask, WordTilesTask } from './tasks2';
@@ -89,10 +91,13 @@ function Runner({ session, data }: { session: SessionRow; data: StudyData }) {
   const [claim, setClaim] = useState<{ owned: boolean; revision: number } | null>(null);
   const [itemKey, setItemKey] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ text: string; retry: (() => void) | null } | null>(null);
+  // `before`: the failure came before anything was checked or shown, so no answer is waiting to be saved.
+  const [error, setError] = useState<{ text: string; retry: (() => void) | null; before?: boolean } | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [paused, setPaused] = useState(false);
   const [idle, setIdle] = useState(false);
+  // The card was already under way when this screen drew it: after a reload, a reopening, or in another tab.
+  const [resumed, setResumed] = useState(false);
   const timerRef = useRef<ActiveTimer | null>(null);
   const idleMs = data.settings.idleSeconds * 1000;
 
@@ -125,6 +130,7 @@ function Runner({ session, data }: { session: SessionRow; data: StudyData }) {
     setItemKey(item?.key);
     setIdle(false);
     setPaused(false);
+    setResumed(isTouched(item?.checkpoint));
   }
   useEffect(() => {
     timerRef.current = new ActiveTimer(Date.now(), idleMs, document.visibilityState === 'visible');
@@ -177,6 +183,61 @@ function Runner({ session, data }: { session: SessionRow; data: StudyData }) {
     }
   };
 
+  // Time already spent on a card that was under way before this screen drew it.
+  const carried = resumed ? (item?.checkpoint?.activeMs ?? 0) : 0;
+  const startedOf = (nowMs: number) => new Date(resumed && item?.checkpoint ? item.checkpoint.startedAt : (timerRef.current?.startedAt ?? nowMs));
+
+  const writeCheckpoint = (patch: CheckpointPatch): Promise<unknown> => {
+    if (!item) return Promise.reject(new Error('No card is open.'));
+    const now = new Date();
+    return saveCheckpoint({ sessionId: session.id, itemKey: item.key, tabId: tab, now, patch: { ...patch, startedAt: startedOf(now.getTime()).toISOString(), activeMs: carried + (timerRef.current?.elapsed(now.getTime()) ?? 0) } });
+  };
+  const checkpointFailed = (err: unknown) => {
+    void logError('session.checkpoint', err);
+    if (err instanceof SessionOwnershipError) {
+      setOwned(false);
+      setError(null);
+    } else if (err instanceof SessionConflictError || err instanceof SessionClosedError) {
+      setError({ text: 'This session changed in another tab or window. The latest saved state is shown below; answer the current card again if needed.', retry: null });
+    } else {
+      setError({ text: `${describeStorageError(err)} Nothing was checked and nothing has been shown, so this card is exactly as it was. Try again.`, retry: null, before: true });
+    }
+  };
+  /**
+   * Save what the card is about to show before it shows it. False means it was
+   * not saved, and the card must show nothing new: the notice above it says so.
+   */
+  const checkpoint = (patch: CheckpointPatch): Promise<boolean> =>
+    writeCheckpoint(patch).then(
+      () => {
+        setError((e) => (e?.before ? null : e));
+        return true;
+      },
+      (err) => {
+        checkpointFailed(err);
+        return false;
+      },
+    );
+
+  // A card that shows its word and meaning the moment it is drawn is recorded as shown before it is drawn.
+  const atOnce = !!item && !session.exam && showsAnswerAtOnce(item);
+  const shownSaved = !atOnce || !!item?.checkpoint?.exposed;
+  const [showFailed, setShowFailed] = useState(false);
+  const recordShown = () =>
+    void checkpoint({ exposed: true, close: { outcome: 'viewed', revealed: false, response: null } }).then((ok) => setShowFailed(!ok));
+  useEffect(() => {
+    if (owned && atOnce && !shownSaved) recordShown();
+    // Once per card that needs it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [owned, atOnce, shownSaved, item?.key]);
+  // A card drawn again from its checkpoint is marked as such on the row, so that ending the session says so too. The
+  // answer itself is told directly (below), so nothing depends on this write landing before a quick tap on Continue;
+  // if it loses that race the card is already saved, and there is nothing to report.
+  useEffect(() => {
+    if (owned && resumed && item?.checkpoint && !item.checkpoint.restored) writeCheckpoint({ restored: true }).catch((err) => (err instanceof SessionOwnershipError ? setOwned(false) : undefined));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [owned, resumed, item?.key]);
+
   const answer = (draft: AnswerDraft) => {
     if (!item || busy) return;
     const now = new Date();
@@ -189,8 +250,9 @@ function Runner({ session, data }: { session: SessionRow; data: StudyData }) {
       expectedRevision: session.revision,
       tabId: tab,
       now,
-      startedAt: new Date(t?.startedAt ?? now.getTime()),
-      activeMs: t?.elapsed(now.getTime()) ?? 0,
+      startedAt: startedOf(now.getTime()),
+      activeMs: carried + (t?.elapsed(now.getTime()) ?? 0),
+      restored: resumed,
       ...draft,
     };
     const run = () => {
@@ -245,7 +307,7 @@ function Runner({ session, data }: { session: SessionRow; data: StudyData }) {
     return (
       <Notice tone="warn" title="A card in this session can no longer be shown">
         Its word was removed from the course after the session was built. Your saved answers are safe.
-        <Button className="mt-2" onClick={() => void endSession(session.id)}>
+        <Button className="mt-2" onClick={() => void endSession(session.id).catch((err) => logError('session.end', err))}>
           End this session
         </Button>
       </Notice>
@@ -254,7 +316,10 @@ function Runner({ session, data }: { session: SessionRow; data: StudyData }) {
 
   // As the scheduler sees it: the word's answer was already on screen in this session, on a card other than a recall of this same card.
   const shownEarlier = session.items.slice(0, session.position).some((i) => i.state === 'done' && (i.vocabId === item.vocabId || !!i.group?.includes(item.vocabId)) && !(i.cardId === item.cardId && isScoringTask(i.taskType)));
-  const props = { item, vocab, data, busy, onAnswer: answer, onInteract: interact, shownEarlier };
+  const props = { item, vocab, data, busy, onAnswer: answer, onInteract: interact, shownEarlier, checkpoint: item.checkpoint, onCheckpoint: checkpoint };
+  const open = item.checkpoint;
+  // What ending the session now would save for the card on screen.
+  const closing = !session.exam && open?.close ? (open.close.outcome === 'viewed' ? 'shown' : open.first ? 'checked' : 'unanswered') : null;
 
   return (
     <div>
@@ -280,8 +345,17 @@ function Runner({ session, data }: { session: SessionRow; data: StudyData }) {
       </div>
 
       {error ? (
-        <Notice tone="error" className="mb-4" title="Not saved" action={<>{error.retry ? <Button variant="primary" onClick={error.retry}>Try saving again</Button> : null}<Button onClick={() => void backupNow()}>Download a backup now</Button></>}>
+        <Notice tone="error" className="mb-4" title={error.before ? 'Not saved, so not checked yet' : 'Not saved'} action={<>{error.retry ? <Button variant="primary" onClick={error.retry}>Try saving again</Button> : null}<Button onClick={() => void backupNow()}>Download a backup now</Button></>}>
           {error.text}
+        </Notice>
+      ) : null}
+      {resumed && !atOnce && !paused ? (
+        <Notice tone="info" className="mb-4" title="Picked up where it was left">
+          {open?.first || open?.exposed
+            ? 'This card had already been answered or shown when the page was left. It is back exactly as it was, and what it is saved as has not changed.'
+            : open && open.hints > 0
+              ? 'A hint had already been shown on this card when the page was left. It still counts as assisted.'
+              : 'This card was under way when the page was left. What had been done on it is back as it was.'}
         </Notice>
       ) : null}
 
@@ -300,8 +374,20 @@ function Runner({ session, data }: { session: SessionRow; data: StudyData }) {
               Study time is paused after {data.settings.idleSeconds} seconds without activity. It resumes when you tap or type.
             </Notice>
           ) : null}
-          {session.exam ? <ExamTask item={item} vocab={vocab} data={data} busy={busy} onSave={saveExam} onInteract={interact} /> : <Exercise {...props} />}
-          {!session.exam ? <WhyThis item={item} data={data} now={new Date()} /> : null}
+          {session.exam ? (
+            <ExamTask item={item} vocab={vocab} data={data} busy={busy} onSave={saveExam} onInteract={interact} />
+          ) : shownSaved ? (
+            <Exercise {...props} />
+          ) : showFailed ? (
+            <Button variant="primary" onClick={recordShown}>
+              Try again
+            </Button>
+          ) : (
+            <p className="py-8 text-center text-sm text-ink-soft" role="status">
+              Opening the card
+            </p>
+          )}
+          {!session.exam && shownSaved ? <WhyThis item={item} data={data} now={new Date()} /> : null}
         </Panel>
       )}
 
@@ -315,7 +401,8 @@ function Runner({ session, data }: { session: SessionRow; data: StudyData }) {
             <Button
               onClick={() => {
                 setLeaveOpen(false);
-                void (session.exam ? closeExamForGrading(session.id) : endSession(session.id));
+                // Ending can now save the card on screen, so it can fail as any save can: then the session stays open and says so.
+                (session.exam ? closeExamForGrading(session.id) : endSession(session.id)).catch((err) => fail(err, null));
               }}
             >
               {session.exam ? 'Finish and see results' : 'End it now'}
@@ -330,6 +417,15 @@ function Runner({ session, data }: { session: SessionRow; data: StudyData }) {
           {done} of {session.items.length} cards are done and already saved. If you leave, Today will offer to resume from card {Math.min(done + 1, session.items.length)}.
         </p>
         {session.exam ? <p className="mt-2 text-sm text-ink-soft">Finishing now grades only the questions you answered. Unanswered questions are not recorded as attempts.</p> : <p className="mt-2 text-sm text-ink-soft">Ending now closes the session and shows the summary. Cards you did not reach stay on their schedule.</p>}
+        {closing ? (
+          <p className="mt-2 text-sm">
+            {closing === 'shown'
+              ? 'The word on screen has been shown to you, and ending now saves it as shown.'
+              : closing === 'checked'
+                ? 'The card on screen has been checked. Ending now saves that answer as it was checked.'
+                : 'The card on screen has already shown its answer or a hint. Ending now saves it as not recalled. To say how it went instead, choose Keep going and finish the card.'}
+          </p>
+        ) : null}
       </Dialog>
     </div>
   );
@@ -512,13 +608,20 @@ function Summary({ session, data }: { session: SessionRow; data: StudyData }) {
   // Recall exercises, whether or not a given answer moved its schedule.
   const scored = attempts.filter((e) => isScoringTask(e.taskType));
   // An answer given straight after the word was shown is reported apart: it is not recall yet.
-  const unaided = scored.filter((e) => e.unaided && !e.repeatInSession && !e.afterTeach);
+  // So is one given after the word's answer was on screen earlier the same day, in whatever session that was.
+  const firstTries = scored.filter((e) => e.unaided && !e.repeatInSession && !e.afterTeach);
+  const unaided = firstTries.filter((e) => seenEarlierSameDay(e) !== true);
+  const afterSeen = firstTries.filter((e) => seenEarlierSameDay(e) === true);
   const afterReading = scored.filter((e) => e.unaided && e.afterTeach && !e.repeatInSession);
+  const closed = events.filter((e) => e.closed && e.taskType !== 'teach');
   const assisted = scored.filter((e) => e.outcome === 'correct' && !e.unaided);
   const missed = scored.filter((e) => e.outcome !== 'correct');
   const repeats = scored.filter((e) => e.repeatInSession);
-  const taught = events.filter((e) => isIntroduction(e) && session.kind !== 'repair');
+  // Words shown as new in this session, each once however many times it was shown.
+  const metNow = new Set(events.filter((e) => isIntroduction(e) && session.kind !== 'repair').map((e) => e.vocabId)).size;
   const recognition = attempts.filter((e) => e.taskType === 'recognition');
+  // A chosen answer that came back after a miss is a repeat: it is not counted with the first tries.
+  const chosen = tryCounts(recognition);
   const activeMs = attempts.reduce((n, e) => n + e.activeMs, 0);
   const teachMs = events.filter((e) => e.taskType === 'teach').reduce((n, e) => n + e.activeMs, 0);
   const notReached = session.items.filter((i) => i.state === 'pending').length;
@@ -572,8 +675,15 @@ function Summary({ session, data }: { session: SessionRow; data: StudyData }) {
           <div>
             <dt className="text-ink-soft">Unaided correct</dt>
             <dd className="text-xl font-bold">{unaided.length}</dd>
-            <dd className="text-xs text-ink-soft">first try in this session, no hint</dd>
+            <dd className="text-xs text-ink-soft">first try, no hint, answer not seen recently</dd>
           </div>
+          {afterSeen.length > 0 ? (
+            <div>
+              <dt className="text-ink-soft">Correct, seen recently</dt>
+              <dd className="text-xl font-bold">{afterSeen.length}</dd>
+              <dd className="text-xs text-ink-soft">the answer was on screen earlier today or within {FRESH_HOURS} hours; not counted as recall</dd>
+            </div>
+          ) : null}
           {afterReading.length > 0 ? (
             <div>
               <dt className="text-ink-soft">Right after reading</dt>
@@ -590,16 +700,22 @@ function Summary({ session, data }: { session: SessionRow; data: StudyData }) {
             <dd className="text-xl font-bold">{missed.length}</dd>
           </div>
           <div>
-            <dt className="text-ink-soft">New words introduced</dt>
-            <dd className="text-xl font-bold">{taught.length}</dd>
+            <dt className="text-ink-soft">New words met</dt>
+            <dd className="text-xl font-bold">{metNow}</dd>
+            {metNow > 0 ? <dd className="text-xs text-ink-soft">shown to you; not yet recalled</dd> : null}
           </div>
           {recognition.length > 0 ? (
             <div>
               <dt className="text-ink-soft">Chosen answers</dt>
               <dd className="text-xl font-bold">
-                {recognition.filter((e) => e.outcome === 'correct').length} of {recognition.length}
+                {chosen.first.correct} of {chosen.first.attempts}
               </dd>
-              <dd className="text-xs text-ink-soft">chosen from options; not counted as recall</dd>
+              <dd className="text-xs text-ink-soft">first tries, chosen from options; not counted as recall</dd>
+              {chosen.repeat.attempts > 0 ? (
+                <dd className="text-xs text-ink-soft">
+                  {chosen.repeat.correct} of {chosen.repeat.attempts} on cards that came back
+                </dd>
+              ) : null}
             </div>
           ) : null}
           {data.settings.showXp ? (
@@ -615,10 +731,15 @@ function Summary({ session, data }: { session: SessionRow; data: StudyData }) {
       <Panel className="mt-3">
         <h2 className="font-semibold">Today</h2>
         <p className="mt-1 text-sm">
-          {day ? `${formatMinutes(day.activeMs + day.teachMs)} of your ${day.goalMinutes}-minute goal. ${day.goalMetAt ? 'Goal met.' : 'Goal not met yet; that is fine, the day still counts as a study day.'}` : 'No recall attempt was recorded today, so today is not yet a study day.'}
+          {day ? `${formatMinutes(day.activeMs + day.teachMs)} of your ${day.goalMinutes}-minute goal. ${day.goalMetAt ? 'Goal met.' : 'Goal not met yet; that is fine, the day still counts as a study day.'}` : 'Nothing but reading was recorded today, so today is not yet a study day.'}
         </p>
         {nextDue ? <p className="mt-1 text-sm text-ink-soft">Next review from this session: {formatRelativeDue(nextDue, now, tz)}.</p> : null}
-        {taught.length > 0 ? <p className="mt-1 text-sm text-ink-soft">New words count as introduced, not as retained. Retention starts to show after you recall them on later days.</p> : null}
+        {metNow > 0 ? <p className="mt-1 text-sm text-ink-soft">New words count as met, not as recalled or retained. {scored.length === 0 ? 'No recall has been asked for yet: that is the next stage. ' : ''}Retention starts to show after you recall them on later days.</p> : null}
+        {closed.length > 0 ? (
+          <p className="mt-1 text-sm text-ink-soft">
+            {closed.length === 1 ? 'One card had' : `${closed.length} cards had`} already shown {closed.length === 1 ? 'its' : 'their'} answer or a hint when the session ended, and {closed.length === 1 ? 'was' : 'were'} saved as {closed.length === 1 ? 'it' : 'they'} stood: a checked answer as checked, anything else as not recalled.
+          </p>
+        ) : null}
       </Panel>
 
       {missedWords.length > 0 ? (

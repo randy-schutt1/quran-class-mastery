@@ -695,3 +695,49 @@ The owner, shown the pull request: "Merge and publish".
 - The owner's own lesson laid out in steps, on the owner's devices (known issue V10). A physical phone.
 
 Next, for the owner: open the first lesson on the Path and choose "Work this lesson in steps" under the placement check.
+
+## 2026-10-11 21:30 to 23:55 America/New_York — the audit's fixes, on a branch; not merged
+
+The owner pasted a goal: carry the audit of 2026-10-11 through as one local run, from a packet of six files (their checksums matched its manifest). The record of the run, criterion by criterion, is `docs/learning-upgrades-run/`.
+
+**Before any change**
+
+- `main` at `a3448b6`, 0.10.0, clean. Port 3036 answering as 0.9.0. New branch `learning-upgrades`.
+- Scratch copy: typecheck and lint clean, 324 unit tests, build of 143 files, scan clean.
+- The audit's defects reproduced on that build with a throwaway browser script: a wrong typed answer, Check, reload, the answer typed in, saved `correct, unaided` with "Unaided correct 1" on the summary; a hint lost by a reload; "show me" then ending the session leaving no answer; a Meet stage giving "first recall attempt" with no recall and "5 of 6" under "First tries only".
+
+**Built**
+
+- A card saves what it is about to show before it shows it, in every exercise, and is drawn from that record (`src/domain/evidence.ts`, `saveCheckpoint` in `src/services/study.ts`, `useGuard` in the tasks). Ending a session with an answer or a hint on screen saves that card as it stood.
+- Reports: met apart from recall started; first tries apart from repeats; no day before the start missed or planned; recall after a gap split into checked, marked by the learner and corrected by hand, leaving out answers given with the word seen the same day or within twelve hours; Words in ayahs without "You know", with one stated count over the whole text.
+- A 20-second limit on a database call and a 30-second limit on a silent download, with "did not answer in time" as its own state. The profile panel shows saved here, confirmed, waiting and device-only apart.
+- Today with one next action; Progress with eight sections folded.
+- `course/ayah-links.json` remade by its script for six added counts. Compared before and after: links, entries and sources identical.
+- The gate for reviewed teaching content, unused, and five packets for review.
+
+**Found on the way, and fixed**
+
+- A written-Arabic card in an ayah with no way on, when the word as listed stood one letter from its form there.
+- First tries and repeats told apart by time alone. A browser test with a fixed clock gave every answer the same instant, and a missed card was counted as a repeat. Now read from the card.
+- Three screens off the side of a phone at twice the text size, in WebKit only: Today's "Change plan", the Path's stage dots, the weekly report's tables.
+- Marking a restored card on its row could lose a race with a quick Continue and then report a conflict that was not one. The answer is now told directly.
+- Ending a session could fail to save and say nothing. Both "end" buttons now report it.
+
+**Checks, with their actual results**
+
+- All in a scratch copy with an env file that names only the local stand-in service; disposable browser profiles; the synthetic course, and the built-in course where a test needs it.
+- Final tree: typecheck and lint clean. Unit tests: **389 passed** (324 before), 0 failed. Build `mv4nucum`, 142 files, 5.29 MB, scan clean. `npm run scan -- --git` clean. `node scripts/link-ayahs.mjs --check` passes.
+- Browser suite, three configurations, 140 tests. First whole run on the final build: 138 passed, 1 skipped (the keyboard test in WebKit, as before), **1 failed**: the new real-course reload test in phone WebKit, which looked once for the summary's "next" block and stopped early. The test now waits; it then passed 9 of 9 (three times in each configuration). The whole suite again on the same build: **139 passed, 1 skipped, 0 failed**, 23.5 minutes.
+- A second scratch copy built with `QCM_BUNDLE_TRANSLATION=1`: `exercises.spec.ts` 12 of 12 in the three configurations.
+- Nineteen deliberate breaks of the new rules: eighteen caught by a test; one removed a second safeguard for the same thing and changed nothing until the first was removed too.
+- A unit run made while a browser run had the machine failed once on time (an existing test, 20.4 s against 20 s). Nothing was changed for it; idle, the same tree passed twice.
+- Looked at: the restored typed card, the "not saved, so not checked yet" notice, Progress after a Meet stage, Words in ayahs with its count, Today at desktop width, and the final build running at http://localhost:3056.
+
+**Not done, not seen**
+
+- Not merged, not pushed, not published. No migration, no upload, no key made or changed. `./out` and the copy on port 3036 were not touched; `main` is where it was.
+- No teaching content was written and none is active. The audit's largest finding, that the app does not teach grammar or measure understanding of an unseen phrase, is still open and waits on a qualified reader.
+- A physical iPhone. The live database with a request that is never answered. Any result from real days of study.
+- `scripts/check-updates.mjs` with a real 0.5.0 build: nothing in the update path changed.
+
+Next, for the owner: read `docs/learning-upgrades-run/completion-report.md`, look at the running copy it names, and say whether to merge.

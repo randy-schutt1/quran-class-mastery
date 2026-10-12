@@ -1,5 +1,32 @@
 # Release notes
 
+## Not released yet — on a branch, waiting for your yes
+
+Built on 2026-10-11 from the audit you asked for. It is on a branch on this Mac only. Nothing was merged, published, uploaded or changed in your database, and the copy on port 3036 is as it was.
+
+**What would change for you**
+
+- **A card can no longer be answered twice as if for the first time.** Until now, if you typed a wrong answer, read the right one and the page then reloaded (or the phone closed it), the card came back blank; typing the answer you had just read was saved as "unaided, first try". Now the card comes back exactly as you left it, with your first answer, and that is what is saved. The same for a hint, for "show me", for a flashcard you had turned over.
+- **Ending a session with an answer showing saves that card.** The dialog tells you what it will be saved as before you choose. "Leave and resume later" keeps the card as it is for when you come back.
+- **"Met" and "recalled" are two different numbers, everywhere.** Reading a word and picking it out from four choices is meeting it. It counts as started only once you have answered it from memory.
+- **No more missed days from before you began**, and no "30 planned days" on your first.
+- **Progress is shorter.** Where you stand, recall after a gap, and words that need attention are at the top. The rest is one tap away, folded.
+- **Recall after a gap is stricter and says why.** It shows answers the app checked. Flashcards you marked yourself are on their own lines. Answers you corrected by hand are counted and kept out of both. Your figures for the same history will look different from today's: nothing was removed, it moved to its own line.
+- **Words in ayahs no longer says "You know".** It says the highlighted words are forms of words you have started, which is what the links establish. A second view lights only the words you have recalled after a gap.
+- **Sync cannot hang.** If your database does not answer in 20 seconds the app says so and tries again later. Settings, Your profile shows what is saved on this device, what your profile has confirmed, and what is waiting.
+
+**What does not change**
+
+Your answers, your schedules, your review dates and your milestones. Nothing saved before is altered or marked down. How a word's next review is chosen is exactly as it was.
+
+**What it does not do**
+
+It does not teach grammar, and it does not measure whether you understand a phrase you have not seen. Both need a qualified reader first. What that would take is written up in `docs/learning-upgrades-run/`.
+
+**Not seen, and why**
+
+A physical iPhone. Your real database with a request that never answers. Any result from real days of study.
+
 ## 0.9.0 — 2026-10-11 — your profile, opened with a passphrase
 
 Published on 2026-10-11, on your "Yes, apply and publish". The change to your database was made first and read back: your answers, plan, sync code and files are as they were.

@@ -90,6 +90,74 @@ test('keyboard: skip link, visible focus, dialogs trap and release focus, reduce
   expect(parseFloat(duration)).toBeLessThan(0.01);
 });
 
+test('at twice the text size nothing is cut off sideways, every control is still there, and folded detail opens with the keyboard', async ({ page, browserName }, info) => {
+  test.setTimeout(240_000);
+  await prepare(page);
+  await page.setViewportSize({ width: 390, height: 800 });
+  // What a reader does who sets their browser's text size to 200%: every size in the app is relative to this one.
+  const doubled = () => page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  const problems: string[] = [];
+  const look = async (label: string) => {
+    await doubled();
+    await page.waitForTimeout(250);
+    const size = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+    if (size < 31) problems.push(`${label}: text size was not doubled (${size}px)`);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (overflow > 1) problems.push(`${label}: ${overflow}px wider than the screen at 200% text`);
+    // A table may be wider than a phone at this size. It then scrolls inside its own labelled, focusable frame; the page does not.
+    const loose = await page.evaluate(() => [...document.querySelectorAll('main table')].filter((t) => t.scrollWidth > (t.parentElement?.clientWidth ?? 0) + 1 && !t.closest('[role="region"][tabindex="0"]')).length);
+    if (loose > 0) problems.push(`${label}: ${loose} wide table(s) with no scrolling frame`);
+    for (const t of await smallTargets(page)) problems.push(`${label}: small target ${t}`);
+    // Nothing a finger needs has been pushed off the side of the screen.
+    const off = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('main button, main a[class*="min-h-"], main summary, main input, main select')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !el.closest('details:not([open]) > :not(summary)') && !el.closest('.overflow-x-auto') && (r.left < -1 || r.right > window.innerWidth + 1); }).map((el) => (el.textContent ?? el.getAttribute('aria-label') ?? el.tagName).trim().slice(0, 30)));
+    for (const o of off) problems.push(`${label}: control off the side: ${o}`);
+  };
+  for (const route of ['/', '/path/', '/lesson/?id=syn-l01', '/progress/', '/ayahs/', '/words/', '/word/?id=syn-syn-l01-001', '/settings/', '/report/']) {
+    await page.goto(route);
+    await expect(page.locator('h1')).toHaveCount(1);
+    await look(route);
+    if (route === '/progress/' || route === '/') await shot(page, info.project.name, `text200-${route === '/' ? 'today' : 'progress'}`);
+  }
+
+  // Progress: the folded sections open and close from the keyboard, and say whether they are open.
+  await page.goto('/progress/');
+  const fold = page.locator('details').filter({ has: page.getByRole('heading', { name: 'By exercise' }) });
+  await expect(fold).not.toHaveAttribute('open', '');
+  await expect(page.getByText('counted once for each word')).toBeHidden();
+  if (browserName !== 'webkit') {
+    await fold.locator('summary').focus();
+    await expect(fold.locator('summary')).toBeFocused();
+    expect(await page.evaluate(() => getComputedStyle(document.activeElement as Element).outlineStyle)).not.toBe('none');
+    await page.keyboard.press('Enter');
+  } else await fold.locator('summary').click();
+  await expect(fold).toHaveAttribute('open', '');
+  await expect(page.getByText('counted once for each word')).toBeVisible();
+  await look('/progress/ with detail open');
+  await shot(page, info.project.name, 'text200-progress-detail');
+
+  // A study card with its feedback showing, Arabic and English together, at 200%.
+  await page.goto('/practice/');
+  await page.getByText('Typed recall', { exact: true }).click();
+  await page.getByRole('button', { name: 'Start practice' }).click();
+  await page.getByLabel('Meaning in English').fill('a long answer in several words that is some other meaning than the one wanted');
+  await page.getByRole('button', { name: 'Check' }).click();
+  await expect(page.getByText('Not the approved meaning', { exact: true })).toBeVisible();
+  await look('typed card with feedback');
+  await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'My answer meant the same' })).toBeVisible();
+  const arabic = page.locator('.arabic-prompt').first();
+  await expect(arabic).toHaveAttribute('dir', 'rtl');
+  // The Arabic is not cut off by anything around it: no box between it and the page hides what spills out of it.
+  const cut = await arabic.evaluate((el) => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p); if (o.overflowY === 'hidden' || o.overflowY === 'clip') { const a = el.getBoundingClientRect(); const b = p.getBoundingClientRect(); if (a.top < b.top - 1 || a.bottom > b.bottom + 1) return true; } } return false; });
+  expect(cut).toBe(false);
+  await shot(page, info.project.name, 'text200-typed-feedback');
+  // The same card after a reload, still at 200%: the restore notice and the feedback both fit.
+  await page.reload();
+  await expect(page.getByText('Picked up where it was left')).toBeVisible();
+  await look('restored typed card');
+  expect(problems).toEqual([]);
+});
+
 for (const theme of ['light', 'dark'] as const) {
   test(`automated accessibility checks pass in the ${theme} theme`, async ({ page }, info) => {
     test.setTimeout(180_000);
@@ -116,6 +184,11 @@ for (const theme of ['light', 'dark'] as const) {
     await flipCard(page).click();
     await page.waitForTimeout(400);
     await scan('session answer');
+    // The detail that is folded away on Progress, opened: its colours and structure are checked too.
+    await page.goto('/progress/');
+    for (const title of ['By kind of practice', 'By exercise', 'Is the practice working?', 'Where your words are', 'Consistency', 'Milestones']) await page.getByRole('heading', { name: title }).click();
+    await page.waitForTimeout(300);
+    await scan('progress, every section open');
     if (theme === 'dark') await shot(page, info.project.name, 'dark-session-answer');
     expect(failures).toEqual([]);
   });

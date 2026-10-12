@@ -45,7 +45,7 @@ function Lesson() {
   const access = path.lessons.get(id);
   const steps = access?.steps ?? [];
   const realSteps = steps.filter((x) => x.kind === 'step');
-  const p = lessonProgress(lesson, data.vocab, data.recallByVocab, now, tz, policy);
+  const p = lessonProgress(lesson, data.vocab, data.recallByVocab, now, tz, policy, data.met);
   const words = data.vocab.filter((v) => v.lessonId === id).sort((a, b) => a.order - b.order);
   const prereq = lesson.prerequisiteIds.map((x) => data.lessonById.get(x)).filter(Boolean)[0];
   const page = lesson.sourceRef.pdfPages[0];
@@ -106,10 +106,14 @@ function Lesson() {
       ) : null}
 
       <Panel>
-        <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
           <div>
-            <dt className="text-ink-soft">Introduced</dt>
-            <dd className="text-lg font-bold">{p.introduced} of {p.eligible}</dd>
+            <dt className="text-ink-soft">Met</dt>
+            <dd className="text-lg font-bold">{p.met} of {p.eligible}</dd>
+          </div>
+          <div>
+            <dt className="text-ink-soft">Recall started</dt>
+            <dd className="text-lg font-bold">{p.recallStarted}</dd>
           </div>
           <div>
             <dt className="text-ink-soft">Recalled after a gap</dt>
@@ -125,15 +129,15 @@ function Lesson() {
           </div>
         </dl>
         <div className="mt-3">
-          <Bar value={p.introduced} max={p.eligible} label={`${p.introduced} of ${p.eligible} words introduced`} />
+          <Bar value={p.met} max={p.eligible} label={`${p.met} of ${p.eligible} words met`} />
         </div>
         <p className="mt-2 text-sm text-ink-soft">
           {realSteps.length > 0 ? `${realSteps.filter((x) => x.ready).length} of ${realSteps.length} ${realSteps.length === 1 ? 'step' : 'steps'} ready. ` : ''}
-          A step is ready when its check is passed. That says you can go on today; the middle numbers show what has held over days.
+          Met means shown to you; recall started means answered from memory at least once. A step is ready when its check is passed, which says you can go on today. The two numbers after that show what has held over days.
           {p.quarantined > 0 ? ` ${p.quarantined} ${p.quarantined === 1 ? 'entry is' : 'entries are'} held back for review and not practised.` : ''}
         </p>
 
-        {access?.unlocked && p.introduced > 0 ? (
+        {access?.unlocked && p.recallStarted > 0 ? (
           <div className="mt-4 flex flex-wrap gap-2">
             {p.due > 0 ? (
               <Button busy={s.busy} onClick={() => s.start((replace) => startLesson(data, id, replace))}>
@@ -151,7 +155,7 @@ function Lesson() {
             </Button>
           </div>
         ) : null}
-        {access?.unlocked && p.introduced === 0 && p.eligible > 0 ? <p className="mt-2 text-sm text-ink-soft">Quizzes open once at least one word of this lesson has been introduced.</p> : null}
+        {access?.unlocked && p.recallStarted === 0 && p.eligible > 0 ? <p className="mt-2 text-sm text-ink-soft">Quizzes open once at least one word of this lesson has a recall answer.</p> : null}
       </Panel>
 
       {access?.unlocked && steps.length > 0 ? (
@@ -195,7 +199,7 @@ function Lesson() {
                   <span className="min-w-0">
                     <span className="block font-medium">{v.meanings.join(' / ')}</span>
                     <span className="mt-0.5 flex flex-wrap gap-1.5">
-                      {isVocabEligible(v) ? <StageBadge stage={stageOf(data.recallByVocab.get(v.id), now, tz, policy)} /> : <StatusBadge status={v.status} />}
+                      {isVocabEligible(v) ? <StageBadge stage={stageOf(data.recallByVocab.get(v.id), now, tz, policy, data.met.has(v.id))} /> : <StatusBadge status={v.status} />}
                       {v.spellingNotes.length > 0 ? <span className="rounded-full border border-line px-2 py-0.5 text-xs text-ink-soft">Spelling note</span> : null}
                     </span>
                   </span>

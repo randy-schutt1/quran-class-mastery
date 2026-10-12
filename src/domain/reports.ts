@@ -1,10 +1,11 @@
 import { addDays, diffDays, studyDateOf, weekStartOf, weekdayOf } from '@/lib/time';
 import { isVocabEligible } from './content';
+import { recentlySeen, tierOf } from './evidence';
 import { formatOf, FORMATS, isIntroduction } from './formats';
 import { isScoringTask } from './grading';
 import { emptyStageCounts, isWeak, overdueDays, stageOf, type Stage, type StageCounts } from './mastery';
 import { isDue, type MasteryPolicy } from './scheduler';
-import { computeStreaks, isPlannedDay, summarizeWeek, type StreakSummary, type WeekSummary } from './streaks';
+import { computeStreaks, isPlannedDay, studyStart, summarizeWeek, type StreakSummary, type WeekSummary } from './streaks';
 import type { DayRow, EventRow, Format, LessonRow, PlanRow, ScheduleRow, SessionRow, Skill, VocabRow } from './types';
 import { totalXp, xpByDate } from './xp';
 
@@ -12,6 +13,14 @@ import { totalXp, xpByDate } from './xp';
 // denominator; nothing is estimated from views, XP or predicted intervals.
 // Hinted answers, same-session repeats and answers given right after seeing
 // the word are excluded from unaided delayed recall. Wrong answers stay in.
+//
+// Three more things are kept apart here, and nowhere do they change a saved
+// answer or a schedule:
+//   - who says an answer was right: the app's check, the learner marking
+//     themselves, or the learner correcting the app's check (evidence.ts, tierOf);
+//   - whether the word's answer had been on screen recently, in any session,
+//     which is read from the whole log (exposureOf);
+//   - a first try at an exercise and a repeat of it in the same session.
 
 export const SMALL_SAMPLE = 10;
 
@@ -27,14 +36,157 @@ export const ratio = (correct: number, attempts: number): Ratio => ({ correct, a
 
 export const isDelayedEligible = (e: EventRow): boolean => e.scored && !e.repeatInSession && !e.afterTeach && e.gapDays !== null && e.gapDays >= 1;
 
+/**
+ * The card an answer was given on, read from its command id, which the session
+ * screen makes from the session and the card: `session:i12` for the session's
+ * thirteenth card, `session:i12r1` for that card coming back, with `#word`
+ * added for the other words answered on the same card. Answers saved any other
+ * way have no card to read, and are told apart by time alone.
+ */
+function cardOf(e: Pick<EventRow, 'commandId'>): { index: number; returned: boolean } | null {
+  const own = e.commandId.split('#')[0];
+  const m = /^[a-z](\d+)(r\d+)?$/.exec(own.slice(own.lastIndexOf(':') + 1));
+  return m ? { index: Number(m[1]), returned: !!m[2] } : null;
+}
+
+/** A card that came back in its session: recorded on the answer, or read from its card for answers saved before that was. */
+const isReturn = (e: EventRow): boolean => !!e.returned || !!cardOf(e)?.returned;
+
+/**
+ * Answers in the order they were given. Two answers can carry the same time
+ * (the words of one card always do), so the card's place in its session breaks
+ * the tie, and the id only after that.
+ */
+function inOrder(events: EventRow[]): EventRow[] {
+  const place = (e: EventRow) => cardOf(e)?.index ?? Number.MAX_SAFE_INTEGER;
+  return [...events].sort((a, b) => a.happenedAt.localeCompare(b.happenedAt) || Number(isReturn(a)) - Number(isReturn(b)) || place(a) - place(b) || a.id.localeCompare(b.id));
+}
+
+export interface Exposure {
+  /** When a card about the word was last saved before this one, by the whole log; null when none was. */
+  lastSeenAt: string | null;
+  /** Hours since then; null when there was none. */
+  hoursSince: number | null;
+  /** On the same study date as that card, or within evidence.ts FRESH_HOURS of it. */
+  recent: boolean;
+  /** Cards about the word saved between its first card and this one. */
+  cardsBefore: number;
+}
+
+/**
+ * For every answer, when the word was last on record before it. Worked out
+ * from the whole log, so it covers answers saved before `lastSeenAt` existed
+ * and cards that arrived later from another device. It knows only saved cards:
+ * a card shown and never answered, or a device that has not synced, is not in
+ * it, so this is the last *recorded* sight of a word and can be later than the
+ * truth, never earlier.
+ */
+export function exposureOf(events: EventRow[]): Map<string, Exposure> {
+  const out = new Map<string, Exposure>();
+  const last = new Map<string, { at: string; n: number }>();
+  for (const e of inOrder(events)) {
+    const prev = last.get(e.vocabId);
+    const lastSeenAt = prev?.at ?? null;
+    out.set(e.id, {
+      lastSeenAt,
+      hoursSince: lastSeenAt ? (new Date(e.happenedAt).getTime() - new Date(lastSeenAt).getTime()) / 3_600_000 : null,
+      recent: recentlySeen(e, lastSeenAt) === true,
+      cardsBefore: prev?.n ?? 0,
+    });
+    last.set(e.vocabId, { at: e.happenedAt, n: (prev?.n ?? 0) + 1 });
+  }
+  return out;
+}
+
+export interface DelayedEvidence {
+  /** Checked by the app, with the word not recently on screen. The figure to read first. */
+  checked: Ratio;
+  /** Marked by the learner (flashcards, said aloud, the word in an ayah), with the word not recently on screen. */
+  self: Ratio;
+  /** Counted as right by the learner's own correction of the check. In neither figure above. */
+  corrected: number;
+  /** Asked with the word recently on screen in another session. In none of the above. */
+  recent: Ratio;
+  /** Of `checked` and `self` together: answers given less than a day after the last recorded card. */
+  underADay: number;
+  /** Of `checked` and `self` together: the middle time since the last recorded card, in hours. */
+  medianHours: number | null;
+  /** Answers in this pool that were saved before first-response protection. */
+  unguarded: number;
+}
+
+/**
+ * Recall after a gap, with its evidence kept apart. The pool is every scored
+ * answer on a later study date than the card's previous scored answer, not a
+ * same-session repeat and not straight after the word was shown. A study date
+ * is a date on the learner's calendar, not 24 hours: the times since the last
+ * recorded card are reported beside the counts for that reason.
+ */
+export function delayedEvidence(events: EventRow[], skill: Skill, sinceDate: string | null, exposure: Map<string, Exposure> = exposureOf(events)): DelayedEvidence {
+  const pool = events.filter((e) => e.skill === skill && isDelayedEligible(e) && (!sinceDate || e.studyDate >= sinceDate));
+  const recent = pool.filter((e) => exposure.get(e.id)?.recent);
+  const clean = pool.filter((e) => !exposure.get(e.id)?.recent);
+  const of = (tier: 'checked' | 'self') => {
+    const part = clean.filter((e) => tierOf(e) === tier);
+    return ratio(part.filter((e) => e.unaided).length, part.length);
+  };
+  const counted = clean.filter((e) => tierOf(e) !== 'corrected');
+  const hours = counted.map((e) => exposure.get(e.id)?.hoursSince).filter((h): h is number => typeof h === 'number').sort((a, b) => a - b);
+  return {
+    checked: of('checked'),
+    self: of('self'),
+    corrected: clean.filter((e) => tierOf(e) === 'corrected').length,
+    recent: ratio(recent.filter((e) => e.unaided).length, recent.length),
+    underADay: hours.filter((h) => h < 24).length,
+    medianHours: hours.length ? hours[Math.floor(hours.length / 2)] : null,
+    unguarded: pool.filter((e) => e.guard === undefined).length,
+  };
+}
+
+/** Recall after a gap as it was reported before the evidence was kept apart: every eligible answer, whoever marked it. */
 export function delayedRecall(events: EventRow[], skill: Skill, sinceDate: string | null): Ratio {
   const pool = events.filter((e) => e.skill === skill && isDelayedEligible(e) && (!sinceDate || e.studyDate >= sinceDate));
   return ratio(pool.filter((e) => e.unaided).length, pool.length);
 }
 
-export function recognitionAccuracy(events: EventRow[], sinceDate: string | null): Ratio {
-  const pool = events.filter((e) => e.taskType === 'recognition' && (!sinceDate || e.studyDate >= sinceDate));
-  return ratio(pool.filter((e) => e.outcome === 'correct').length, pool.length);
+export interface TryCounts {
+  /** The first time each word was asked in this exercise in a session. */
+  first: Ratio;
+  /** Every later time in the same session: a missed card returning, its confirmation, a planned second ask. */
+  repeat: Ratio;
+}
+
+/**
+ * Splits answers into first tries and repeats. An answer is a first try when
+ * it is the first one for its word, in its exercise, in its session. One card
+ * can hold several words (a matching board, a spelling with several entries);
+ * each word on it is counted once. An answer with no session (brought in from
+ * the first development build) is its own first try unless it was flagged a repeat.
+ */
+export function splitTries(events: EventRow[]): { first: EventRow[]; repeat: EventRow[] } {
+  const seen = new Set<string>();
+  const first: EventRow[] = [];
+  const repeat: EventRow[] = [];
+  for (const e of inOrder(events)) {
+    if (e.taskType === 'teach') continue;
+    const key = `${e.sessionId ?? e.id}|${e.vocabId}|${formatOf(e)}`;
+    if (e.repeatInSession || isReturn(e) || seen.has(key)) repeat.push(e);
+    else first.push(e);
+    seen.add(key);
+  }
+  return { first, repeat };
+}
+
+const correctOf = (list: EventRow[]): Ratio => ratio(list.filter((e) => e.outcome === 'correct').length, list.length);
+
+export function tryCounts(events: EventRow[]): TryCounts {
+  const { first, repeat } = splitTries(events);
+  return { first: correctOf(first), repeat: correctOf(repeat) };
+}
+
+/** Answers chosen from options, first tries apart from repeats. */
+export function recognitionAccuracy(events: EventRow[], sinceDate: string | null): TryCounts {
+  return tryCounts(events.filter((e) => e.taskType === 'recognition' && (!sinceDate || e.studyDate >= sinceDate)));
 }
 
 /** Words introduced by the first stage of a Path step. A word shown again later (another look, a note) is not one of them for that. */
@@ -62,23 +214,28 @@ export function firstLaterRecall(events: EventRow[]): { steps: Ratio; earlier: R
   return { steps: of(true), earlier: of(false) };
 }
 
-/**
- * First-try accuracy for each kind of exercise. Repeats within a session are
- * left out. `overridden` counts answers the learner corrected by hand: many of
- * those mean the exercise is checking the wrong thing.
- */
-export function byExercise(events: EventRow[]): { format: Format; label: string; r: Ratio; overridden: number }[] {
-  const tally = new Map<Format, { correct: number; attempts: number; overridden: number }>();
-  for (const e of events) {
-    if (e.taskType === 'teach' || e.repeatInSession) continue;
-    const f = formatOf(e);
-    const t = tally.get(f) ?? { correct: 0, attempts: 0, overridden: 0 };
-    t.attempts += 1;
-    if (e.outcome === 'correct') t.correct += 1;
-    if (e.manualOverride) t.overridden += 1;
-    tally.set(f, t);
-  }
-  return [...tally.entries()].map(([format, t]) => ({ format, label: FORMATS[format].label, r: ratio(t.correct, t.attempts), overridden: t.overridden })).sort((a, b) => b.r.attempts - a.r.attempts);
+export interface ExerciseLine {
+  format: Format;
+  label: string;
+  first: Ratio;
+  repeat: Ratio;
+  /** Answers the learner corrected by hand: many of those mean the exercise is checking the wrong thing. */
+  overridden: number;
+}
+
+/** First-try accuracy for each kind of exercise, with repeats in the same session counted apart. */
+export function byExercise(events: EventRow[]): ExerciseLine[] {
+  const { first, repeat } = splitTries(events);
+  const formats = new Set<Format>([...first, ...repeat].map(formatOf));
+  return [...formats]
+    .map((format) => ({
+      format,
+      label: FORMATS[format].label,
+      first: correctOf(first.filter((e) => formatOf(e) === format)),
+      repeat: correctOf(repeat.filter((e) => formatOf(e) === format)),
+      overridden: [...first, ...repeat].filter((e) => formatOf(e) === format && e.manualOverride).length,
+    }))
+    .sort((a, b) => b.first.attempts - a.first.attempts || a.label.localeCompare(b.label));
 }
 
 /** Two groups of words side by side: those learned through the Path's steps, and those introduced before steps existed. */
@@ -103,12 +260,19 @@ export interface Cost {
  */
 export interface LearningMeasures {
   weekLater: Compared<Ratio>;
+  /**
+   * What the "week on" answers rest on: how many of those words had been
+   * practised between being introduced and that answer, and how long before it
+   * the last recorded card about each was. It is recall under ordinary
+   * scheduled practice, not a test of words left alone for a week.
+   */
+  weekLaterBasis: { words: number; practisedBetween: number; medianDaysSinceSeen: number | null; shortestDaysSinceSeen: number | null };
   lapses: Compared<Ratio>;
   toFirstLaterRecall: Compared<Cost>;
   toMilestone: Compared<Cost>;
 }
 
-export function learningMeasures(events: EventRow[], schedules: ScheduleRow[]): LearningMeasures {
+export function learningMeasures(events: EventRow[], schedules: ScheduleRow[], exposure: Map<string, Exposure> = exposureOf(events)): LearningMeasures {
   const inSteps = learnedInSteps(events);
   const sorted = [...events].sort((a, b) => a.happenedAt.localeCompare(b.happenedAt));
   const introduced = new Map<string, string>();
@@ -132,7 +296,11 @@ export function learningMeasures(events: EventRow[], schedules: ScheduleRow[]): 
     return { words: words.length, minutesPerWord: words.length ? total / words.length / 60_000 : null };
   };
   const milestone = new Map(schedules.filter((r) => r.skill === 'recall' && r.stats.milestoneAt).map((r) => [r.vocabId, r.stats.milestoneAt as string]));
+  const weekSeen = [...weekFirst.values()].map((e) => exposure.get(e.id));
+  const daysSince = weekSeen.map((x) => x?.hoursSince).filter((h): h is number => typeof h === 'number').map((h) => h / 24).sort((a, b) => a - b);
   return {
+    // The card that introduced the word is the one card that is always there; anything more is practice in between.
+    weekLaterBasis: { words: weekSeen.length, practisedBetween: weekSeen.filter((x) => (x?.cardsBefore ?? 0) > 1).length, medianDaysSinceSeen: daysSince.length ? daysSince[Math.floor(daysSince.length / 2)] : null, shortestDaysSinceSeen: daysSince.length ? daysSince[0] : null },
     weekLater: both((want) => {
       const pool = [...weekFirst.values()].filter((e) => inSteps.has(e.vocabId) === want);
       return ratio(pool.filter((e) => e.unaided).length, pool.length);
@@ -151,7 +319,10 @@ export interface LessonProgress {
   total: number;
   eligible: number;
   quarantined: number;
-  introduced: number;
+  /** Usable words that have been shown as new, or are on a recall schedule. */
+  met: number;
+  /** Usable words with at least one recall answer: on a schedule. */
+  recallStarted: number;
   delayedTested: number;
   maintaining: number;
   refresh: number;
@@ -159,9 +330,10 @@ export interface LessonProgress {
   covered: boolean;
 }
 
-export function lessonProgress(lesson: LessonRow, vocab: VocabRow[], recallByVocab: Map<string, ScheduleRow>, now: Date, tz: string, policy: MasteryPolicy): LessonProgress {
+export function lessonProgress(lesson: LessonRow, vocab: VocabRow[], recallByVocab: Map<string, ScheduleRow>, now: Date, tz: string, policy: MasteryPolicy, met: ReadonlySet<string> = new Set()): LessonProgress {
   const words = vocab.filter((v) => v.lessonId === lesson.id && !v.retired);
   const eligible = words.filter(isVocabEligible);
+  const metCount = eligible.filter((v) => met.has(v.id) || recallByVocab.has(v.id)).length;
   let introduced = 0;
   let delayedTested = 0;
   let maintaining = 0;
@@ -177,7 +349,7 @@ export function lessonProgress(lesson: LessonRow, vocab: VocabRow[], recallByVoc
     if (stage === 'refresh') refresh += 1;
     if (isDue(row, now)) due += 1;
   }
-  return { lessonId: lesson.id, total: words.length, eligible: eligible.length, quarantined: words.length - eligible.length, introduced, delayedTested, maintaining, refresh, due, covered: eligible.length > 0 && introduced === eligible.length };
+  return { lessonId: lesson.id, total: words.length, eligible: eligible.length, quarantined: words.length - eligible.length, met: metCount, recallStarted: introduced, delayedTested, maintaining, refresh, due, covered: eligible.length > 0 && introduced === eligible.length };
 }
 
 export interface WeakItem {
@@ -191,25 +363,29 @@ export interface WeakItem {
 export interface ProgressReport {
   generatedAt: string;
   today: string;
-  coverage: { eligible: number; introduced: number; quarantined: number; total: number };
+  /** `met`: shown as new, or on a recall schedule. `recallStarted`: at least one recall answer. Usable words only. */
+  coverage: { eligible: number; met: number; recallStarted: number; quarantined: number; total: number };
   stages: StageCounts;
-  /** Introduced words whose recall has at least one delayed unaided success. */
+  /** Words whose recall has at least one delayed unaided success. */
   delayedTested: number;
   due: { now: number; overdue: number; laterToday: number; backlogMinutes: number; paceBasis: 'observed' | 'default' };
-  recall: { allTime: Ratio; last30: Ratio; last7: Ratio };
-  bySkill: Record<Skill, { delayed: Ratio; cards: number }>;
-  recognition: Ratio;
+  recall: { allTime: DelayedEvidence; last30: DelayedEvidence; last7: DelayedEvidence };
+  bySkill: Record<Skill, { delayed: DelayedEvidence; cards: number }>;
+  recognition: TryCounts;
   sameSession: Ratio;
   /** The first later-day recall of each word, for words learned in steps and for words introduced earlier. */
   firstLater: { steps: Ratio; earlier: Ratio };
-  byExercise: { format: Format; label: string; r: Ratio; overridden: number }[];
+  byExercise: ExerciseLine[];
+  /** Recall answers saved before first-response protection, of all recall answers. For those, an interruption between checking and saving left no record. */
+  protection: { guarded: number; before: number };
   /** One-week recall, lapses and time spent per word, for words learned in steps beside words introduced earlier. */
   learning: LearningMeasures;
   hinted: number;
   milestones: { retention: number; currentlyMaintaining: number };
   streak: StreakSummary;
   week: WeekSummary;
-  goalDays30: { met: number; studied: number; planned: number };
+  /** The last 30 days, or the days since the learner started when that is fewer. `from` is the first day counted. */
+  goalDays30: { met: number; studied: number; planned: number; from: string; days: number; sinceStart: boolean };
   xp: { total: number; fromAttempts: number; fromGoals: number; week: number };
   weak: WeakItem[];
   observedSecondsPerAttempt: number | null;
@@ -227,6 +403,8 @@ export function observedSeconds(events: EventRow[]): number | null {
 }
 
 export interface ReportInput {
+  /** Words shown as new, from the introduction cards on record. Words on a recall schedule count as met without it. */
+  met?: ReadonlySet<string>;
   now: Date;
   tz: string;
   policy: MasteryPolicy;
@@ -248,7 +426,9 @@ export function buildProgressReport(input: ReportInput): ProgressReport {
 
   const stages = emptyStageCounts();
   const byVocab = new Map(recall.map((s) => [s.vocabId, s]));
-  for (const v of eligible) stages[stageOf(byVocab.get(v.id), now, tz, policy)] += 1;
+  const metIds = new Set<string>([...(input.met ?? []), ...byVocab.keys()].filter((id) => eligibleIds.has(id)));
+  for (const v of eligible) stages[stageOf(byVocab.get(v.id), now, tz, policy, metIds.has(v.id))] += 1;
+  const exposure = exposureOf(events);
 
   const dueRows = live.filter((s) => isDue(s, now));
   const endOfToday = addDays(today, 1);
@@ -258,10 +438,13 @@ export function buildProgressReport(input: ReportInput): ProgressReport {
 
   const d30 = addDays(today, -29);
   const d7 = addDays(today, -6);
+  // Days before the learner started were never planned: the window opens no earlier than that.
+  const start = studyStart(plans, days);
+  const from = start && start > d30 ? (start > today ? today : start) : d30;
   let planned = 0;
   let met = 0;
   let studied = 0;
-  for (let d = d30; d <= today; d = addDays(d, 1)) {
+  for (let d = from; d <= today; d = addDays(d, 1)) {
     const row = dayMap.get(d);
     const isPlanned = row ? row.plannedDay : isPlannedDay(plans, d);
     if (isPlanned) planned += 1;
@@ -283,12 +466,13 @@ export function buildProgressReport(input: ReportInput): ProgressReport {
   let weekXp = 0;
   for (let i = 0; i < 7; i += 1) weekXp += perDate.get(addDays(weekStart, i)) ?? 0;
 
-  const skillStats = (skill: Skill) => ({ delayed: delayedRecall(events, skill, null), cards: live.filter((s) => s.skill === skill).length });
+  const skillStats = (skill: Skill) => ({ delayed: delayedEvidence(events, skill, null, exposure), cards: live.filter((s) => s.skill === skill).length });
+  const recallAnswers = events.filter((e) => isScoringTask(e.taskType));
 
   return {
     generatedAt: now.toISOString(),
     today,
-    coverage: { eligible: eligible.length, introduced: recall.length, quarantined: vocab.filter((v) => !v.retired).length - eligible.length, total: vocab.filter((v) => !v.retired).length },
+    coverage: { eligible: eligible.length, met: metIds.size, recallStarted: recall.length, quarantined: vocab.filter((v) => !v.retired).length - eligible.length, total: vocab.filter((v) => !v.retired).length },
     stages,
     delayedTested: recall.filter((s) => s.stats.delayedCorrect >= 1).length,
     due: {
@@ -298,18 +482,19 @@ export function buildProgressReport(input: ReportInput): ProgressReport {
       backlogMinutes: Math.ceil((dueRows.length * (pace ?? 12)) / 60),
       paceBasis: pace ? 'observed' : 'default',
     },
-    recall: { allTime: delayedRecall(events, 'recall', null), last30: delayedRecall(events, 'recall', d30), last7: delayedRecall(events, 'recall', d7) },
+    recall: { allTime: delayedEvidence(events, 'recall', null, exposure), last30: delayedEvidence(events, 'recall', d30, exposure), last7: delayedEvidence(events, 'recall', d7, exposure) },
     bySkill: { recall: skillStats('recall'), produce: skillStats('produce'), context: skillStats('context') },
     recognition: recognitionAccuracy(events, null),
     sameSession: ratio(repeats.filter((e) => e.unaided).length, repeats.length),
     firstLater: firstLaterRecall(events),
     byExercise: byExercise(events),
-    learning: learningMeasures(events, input.schedules),
+    protection: { guarded: recallAnswers.filter((e) => e.guard !== undefined).length, before: recallAnswers.filter((e) => e.guard === undefined).length },
+    learning: learningMeasures(events, input.schedules, exposure),
     hinted: events.filter((e) => e.hintCount > 0).length,
     milestones: { retention: live.filter((s) => s.stats.milestoneAt).length, currentlyMaintaining: live.filter((s) => stageOf(s, now, tz, policy) === 'maintaining').length },
     streak: computeStreaks(studyDates, plans, today),
     week: summarizeWeek(dayMap, plans, today, today),
-    goalDays30: { met, studied, planned },
+    goalDays30: { met, studied, planned, from, days: diffDays(from, today) + 1, sinceStart: from !== d30 },
     xp: { ...xp, week: weekXp },
     weak,
     observedSecondsPerAttempt: pace,
@@ -326,6 +511,7 @@ export function buildProgressReport(input: ReportInput): ProgressReport {
 export interface ClassReadiness {
   lessonIds: string[];
   eligible: number;
+  /** Words with at least one recall answer. */
   introduced: number;
   delayedTested: number;
   untested: number;

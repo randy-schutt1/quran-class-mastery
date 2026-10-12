@@ -25,7 +25,7 @@ function AyahCard({ a, data, isNew }: { a: AyahProgress; data: StudyData; isNew:
         <p className="text-sm font-semibold">{ayahRef(a.example)}</p>
         <p className="text-sm text-ink-soft">
           {isNew ? <span className="mr-2 rounded-full bg-emerald px-2 py-0.5 text-xs font-semibold text-on-emerald">Opened today</span> : null}
-          You know {a.known.length} of {a.usable.length} course {a.usable.length === 1 ? 'word' : 'words'} here
+          {a.known.length} of {a.usable.length} course {a.usable.length === 1 ? 'word' : 'words'} here {a.known.length === 1 ? 'is one' : 'are ones'} you have started
         </p>
       </div>
       <AyahWords example={a.example} indexes={a.known} active={active} onPick={(i) => setActive(active === i ? null : i)} className="mt-2" />
@@ -86,7 +86,7 @@ export function AyahsScreen() {
           <div>
             <p className="text-2xl font-bold tabular-nums">{overview.complete}</p>
             <p className="text-sm font-medium">Fully lit</p>
-            <p className="text-xs text-ink-soft">every course word known</p>
+            <p className="text-xs text-ink-soft">every course word started</p>
           </div>
         </div>
         <div className="mt-3">

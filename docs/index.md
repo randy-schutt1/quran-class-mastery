@@ -39,3 +39,10 @@ Root log.md is operational history; CHANGELOG.md is version history. Root change
 - [path-audit-and-spec.md](path-audit-and-spec.md): the audit of the Path and the plan the steps, stages and translation work were built from.
 - `../src/domain/path-config.ts`: every number the Path runs on, in one place.
 - `../quran/README.md` (second half): the verse translation, its source, and what is not settled about permission.
+
+## Added on the branch `learning-upgrades` (2026-10-11)
+
+- [learning-upgrades-run/completion-report.md](learning-upgrades-run/completion-report.md): what was built from the audit of 2026-10-11, criterion by criterion, with its evidence and what is left for the owner.
+- [learning-upgrades-run/validation.md](learning-upgrades-run/validation.md): every check, where it ran and what it found.
+- Five packets for review, none of them active: [pilot-spec.md](learning-upgrades-run/pilot-spec.md), [unseen-assessment-spec.md](learning-upgrades-run/unseen-assessment-spec.md), [evaluation-protocol.md](learning-upgrades-run/evaluation-protocol.md), [content-review-packet.md](learning-upgrades-run/content-review-packet.md), [device-verification-packet.md](learning-upgrades-run/device-verification-packet.md).
+- `../src/domain/evidence.ts`: the rules for what a card saves before it shows anything. `../src/domain/concepts.ts`: the gate for reviewed teaching content, with nothing behind it.

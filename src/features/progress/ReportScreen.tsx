@@ -3,8 +3,10 @@
 import { useMemo, useState } from 'react';
 import { Button, EmptyState, LinkButton, Loading, PageTitle, percent, Segmented } from '@/components/ui';
 import { isVocabEligible } from '@/domain/content';
+import { FRESH_HOURS, tierOf } from '@/domain/evidence';
+import { isIntroduction } from '@/domain/formats';
 import { STAGE_LABEL, stageOf } from '@/domain/mastery';
-import { isDelayedEligible, ratio } from '@/domain/reports';
+import { delayedEvidence, exposureOf, splitTries, tryCounts } from '@/domain/reports';
 import { summarizeWeek } from '@/domain/streaks';
 import { xpForEvents } from '@/domain/xp';
 import type { EventRow, Skill } from '@/domain/types';
@@ -38,11 +40,17 @@ export function ReportScreen() {
     const weekEvents = events.filter(inWeek);
     const week = summarizeWeek(new Map(data.days.map((d) => [d.studyDate, d])), data.plans, start, today);
     const introduced = data.schedules.filter((s) => s.skill === 'recall' && studyDateOf(s.introducedAt, tz) >= start && studyDateOf(s.introducedAt, tz) <= end).length;
+    // Words first shown as new this week: their earliest introduction card falls in it.
+    const firstShown = new Map<string, string>();
+    for (const e of events) if (isIntroduction(e) && (firstShown.get(e.vocabId) ?? '\uffff') > e.studyDate) firstShown.set(e.vocabId, e.studyDate);
+    const met = [...firstShown.values()].filter((d) => d >= start && d <= end).length;
     const missedIds = new Map<string, number>();
     for (const e of weekEvents) if (e.scored && e.outcome !== 'correct') missedIds.set(e.vocabId, (missedIds.get(e.vocabId) ?? 0) + 1);
     const weak = [...missedIds.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
     const xp = [...xpForEvents(weekEvents).values()].reduce((a, b) => a + b, 0) + week.goalDays * 20;
-    return { tz, today, start, end, weekEvents, week, introduced, weak, xp };
+    // When each word was last on record is read from the whole log, not only this week's part of it.
+    const exposure = exposureOf(events);
+    return { tz, today, start, end, weekEvents, week, introduced, met, weak, xp, exposure };
   }, [data, events, now, which]);
 
   if (!data || !events || !view) return <Loading />;
@@ -64,20 +72,28 @@ export function ReportScreen() {
   const missingSlots = data.pack?.outline.flatMap((p) => p.slots).filter((s) => s.status === 'not-in-pack') ?? [];
   const dueNow = data.schedules.filter((s) => new Date(s.due).getTime() <= now.getTime()).length;
   const recognition = attempts.filter((e) => e.taskType === 'recognition');
+  const chosen = tryCounts(recognition);
 
+  // Worked out over the whole log, so that a week's export says the same of an answer as the full one.
+  const firstTries = new Set(splitTries(events).first.map((e) => e.id));
   const exportEvents = (all: boolean) => {
     const rows = (all ? events : weekEvents).map((e) => {
       const v = data.vocabById.get(e.vocabId);
-      return [e.happenedAt, e.studyDate, e.timezone, e.vocabId, v?.arabic ?? '', v?.meanings.join(' / ') ?? '', e.skill, e.taskType, e.outcome, e.rating ?? '', e.unaided, e.hintCount, e.repeatInSession, e.afterTeach, e.exam, e.gapDays ?? '', Math.round(e.activeMs / 1000), e.response ?? ''];
+      // The columns after typed_response say what kind of evidence the answer is: who marked it, how long the word had been out of
+      // sight by the cards on record, and whether the card was interrupted. They are added at the end so that a sheet made from an
+      // earlier export still lines up.
+      const seen = view.exposure.get(e.id);
+      return [e.happenedAt, e.studyDate, e.timezone, e.vocabId, v?.arabic ?? '', v?.meanings.join(' / ') ?? '', e.skill, e.taskType, e.outcome, e.rating ?? '', e.unaided, e.hintCount, e.repeatInSession, e.afterTeach, e.exam, e.gapDays ?? '', Math.round(e.activeMs / 1000), e.response ?? '',
+        e.format ?? '', e.taskType === 'teach' ? '' : tierOf(e) === 'checked' ? 'app' : tierOf(e) === 'self' ? 'you' : 'you, correcting the app', e.manualOverride, firstTries.has(e.id), seen?.lastSeenAt ?? '', seen?.hoursSince == null ? '' : seen.hoursSince.toFixed(1), seen?.recent ?? false, seen?.cardsBefore ?? 0, e.revealed, !!e.restored, !!e.closed, e.guard !== undefined];
     });
-    const csv = toCsv(['happened_at_utc', 'study_date', 'timezone', 'word_id', 'arabic', 'meaning', 'skill', 'task', 'outcome', 'rating', 'unaided', 'hints', 'same_session_repeat', 'after_reading', 'exam', 'gap_days', 'active_seconds', 'typed_response'], rows);
+    const csv = toCsv(['happened_at_utc', 'study_date', 'timezone', 'word_id', 'arabic', 'meaning', 'skill', 'task', 'outcome', 'rating', 'unaided', 'hints', 'same_session_repeat', 'after_reading', 'exam', 'gap_days', 'active_seconds', 'typed_response', 'exercise', 'marked_by', 'corrected_by_hand', 'first_try_in_session', 'last_card_about_word_utc', 'hours_since_last_card', 'seen_same_day_or_within_12h', 'cards_about_word_before', 'answer_shown', 'card_restored_after_interruption', 'saved_when_session_ended', 'first_response_protected'], rows);
     downloadText(`quran-class-mastery-attempts-${all ? 'all' : start}.csv`, csv, 'text/csv');
     void audit('export.csv', 'attempts', 'ok', `${rows.length} rows`);
   };
   const exportWords = () => {
     const rows = data.vocab.map((v) => {
       const s = data.recallByVocab.get(v.id);
-      return [v.id, data.lessonById.get(v.lessonId)?.title ?? '', v.arabic, v.meanings.join(' / '), v.status, isVocabEligible(v) ? 'yes' : 'no', STAGE_LABEL[stageOf(s, now, tz, policy)], s?.stats.attempts ?? 0, s?.stats.delayedAttempts ?? 0, s?.stats.delayedCorrect ?? 0, s?.stats.successDates.length ?? 0, s?.due ?? '', data.annotations.get(v.id)?.note ?? ''];
+      return [v.id, data.lessonById.get(v.lessonId)?.title ?? '', v.arabic, v.meanings.join(' / '), v.status, isVocabEligible(v) ? 'yes' : 'no', STAGE_LABEL[stageOf(s, now, tz, policy, data.met.has(v.id))], s?.stats.attempts ?? 0, s?.stats.delayedAttempts ?? 0, s?.stats.delayedCorrect ?? 0, s?.stats.successDates.length ?? 0, s?.due ?? '', data.annotations.get(v.id)?.note ?? ''];
     });
     const csv = toCsv(['word_id', 'lesson', 'arabic', 'meaning', 'content_status', 'usable', 'stage', 'scored_attempts', 'attempts_after_gap', 'unaided_after_gap', 'days_recalled_unaided', 'next_due_utc', 'my_note'], rows);
     downloadText(`quran-class-mastery-words-${view.today}.csv`, csv, 'text/csv');
@@ -98,7 +114,8 @@ export function ReportScreen() {
         </p>
 
         <h3 className="mt-5 font-semibold">Time and consistency</h3>
-        <table className="mt-2 w-full text-left text-sm">
+        <div className="mt-2 overflow-x-auto" role="region" aria-label="Study time for each day of the week, table" tabIndex={0}>
+        <table className="w-full text-left text-sm">
           <caption className="sr-only">Study time for each day of the week</caption>
           <thead>
             <tr className="border-b border-line text-ink-soft">
@@ -112,13 +129,14 @@ export function ReportScreen() {
             {week.days.map((d) => (
               <tr key={d.date} className="border-b border-line">
                 <th scope="row" className="py-1.5 font-normal">{formatDateShort(d.date)}</th>
-                <td>{d.planned ? 'Study day' : 'Rest day'}</td>
+                <td>{d.beforeStart ? 'Before you started' : d.planned ? 'Study day' : 'Rest day'}</td>
                 <td className="tabular-nums">{d.future ? '' : formatMinutes(d.activeMs + (data.days.find((x) => x.studyDate === d.date)?.teachMs ?? 0))}</td>
                 <td>{d.future ? 'Upcoming' : d.goalMet ? 'Goal met' : d.studied ? 'Studied' : d.planned ? 'Not studied' : ''}</td>
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
         <p className="mt-2 text-sm">
           {week.studiedDays} study {week.studiedDays === 1 ? 'day' : 'days'}; goal met on {week.goalDays}; {week.plannedDaysStudied} of the planned days so far studied
           {week.adherence !== null ? ` (${Math.round(week.adherence * 100)}%)` : ''}.
@@ -127,41 +145,54 @@ export function ReportScreen() {
         <h3 className="mt-5 font-semibold">Work done</h3>
         <ul className="mt-1 list-disc pl-5 text-sm">
           <li>{attempts.length} attempts ({attempts.filter((e) => e.scored).length} recall, {recognition.length} multiple choice).</li>
-          <li>{view.introduced} new words introduced.</li>
+          <li>{view.met} new {view.met === 1 ? 'word' : 'words'} met (shown as new); {view.introduced} started recall (first answered from memory).</li>
           <li>{attempts.filter((e) => e.hintCount > 0).length} answers used a hint; {attempts.filter((e) => e.scored && (e.repeatInSession || e.afterTeach)).length} were same-session practice.</li>
           {data.settings.showXp ? <li>{view.xp} points (effort only).</li> : null}
         </ul>
 
         <h3 className="mt-5 font-semibold">Recall after a gap, this week</h3>
-        <table className="mt-2 w-full text-left text-sm">
-          <caption className="sr-only">Unaided recall after a gap of a day or more, by skill</caption>
+        <div className="mt-2 overflow-x-auto" role="region" aria-label="Recall on a later study date, table" tabIndex={0}>
+        <table className="w-full text-left text-sm">
+          <caption className="sr-only">Unaided recall on a later study date, by skill and by who marked the answer</caption>
           <thead>
             <tr className="border-b border-line text-ink-soft">
               <th scope="col" className="py-1.5 font-medium">Skill</th>
-              <th scope="col" className="py-1.5 font-medium">Unaided correct</th>
-              <th scope="col" className="py-1.5 font-medium">Rate</th>
+              <th scope="col" className="py-1.5 font-medium">Checked by the app</th>
+              <th scope="col" className="py-1.5 font-medium">Marked by you</th>
             </tr>
           </thead>
           <tbody>
             {SKILLS.map(({ skill, label }) => {
-              const pool = weekEvents.filter((e) => e.skill === skill && isDelayedEligible(e));
-              const r = ratio(pool.filter((e) => e.unaided).length, pool.length);
+              const d = delayedEvidence(weekEvents, skill, null, view.exposure);
+              const say = (r: typeof d.checked) => (r.attempts === 0 ? 'No attempts' : `${r.correct} of ${r.attempts} (${percent(r.rate)}${r.smallSample ? ', small sample' : ''})`);
               return (
                 <tr key={skill} className="border-b border-line">
-                  <th scope="row" className="py-1.5 font-normal">{label}</th>
-                  <td className="tabular-nums">{r.attempts === 0 ? 'No attempts' : `${r.correct} of ${r.attempts}`}</td>
-                  <td>{percent(r.rate)}{r.smallSample ? ' (small sample)' : ''}</td>
+                  <th scope="row" className="py-1.5 font-normal">
+                    {label}
+                    {d.corrected > 0 || d.recent.attempts > 0 ? (
+                      <span className="block text-xs text-ink-soft">
+                        {[d.corrected > 0 ? `${d.corrected} more counted by your own correction` : '', d.recent.attempts > 0 ? `${d.recent.correct} of ${d.recent.attempts} more with the word seen recently` : ''].filter(Boolean).join('; ')}
+                      </span>
+                    ) : null}
+                  </th>
+                  <td className="tabular-nums">{say(d.checked)}</td>
+                  <td className="tabular-nums">{say(d.self)}</td>
                 </tr>
               );
             })}
             <tr>
-              <th scope="row" className="py-1.5 font-normal">Multiple choice (recognition)</th>
-              <td className="tabular-nums">{recognition.length === 0 ? 'No attempts' : `${recognition.filter((e) => e.outcome === 'correct').length} of ${recognition.length}`}</td>
-              <td>{percent(recognition.length ? recognition.filter((e) => e.outcome === 'correct').length / recognition.length : null)}</td>
+              <th scope="row" className="py-1.5 font-normal">Multiple choice (recognition), first tries</th>
+              <td className="tabular-nums" colSpan={2}>
+                {chosen.first.attempts === 0 ? 'No attempts' : `${chosen.first.correct} of ${chosen.first.attempts} (${percent(chosen.first.rate)})`}
+                {chosen.repeat.attempts > 0 ? `; cards that came back: ${chosen.repeat.correct} of ${chosen.repeat.attempts}` : ''}
+              </td>
             </tr>
           </tbody>
         </table>
-        <p className="mt-1 text-xs text-ink-soft">Hinted answers, same-session repeats and answers given right after reading a word are excluded. Wrong answers are included.</p>
+        </div>
+        <p className="mt-1 text-xs text-ink-soft">
+          Unaided right answers out of answers given on a later study date than the card&rsquo;s previous scored answer. Hinted answers, same-session repeats, answers given right after reading a word, and answers given with the word on screen earlier the same day or within {FRESH_HOURS} hours are excluded. Wrong answers are included. Answers you corrected by hand are counted apart, not in either column.
+        </p>
 
         <h3 className="mt-5 font-semibold">Missed most this week</h3>
         {view.weak.length === 0 ? (
@@ -185,7 +216,7 @@ export function ReportScreen() {
 
         <h3 className="mt-5 font-semibold">Course content</h3>
         <ul className="mt-1 list-disc pl-5 text-sm">
-          <li>{data.recallByVocab.size} of {data.vocab.length - held} usable words introduced so far.</li>
+          <li>{data.vocab.filter((v) => isVocabEligible(v) && data.met.has(v.id)).length} of {data.vocab.length - held} usable words met so far; {data.recallByVocab.size} have a recall answer.</li>
           <li>{held} {held === 1 ? 'entry is' : 'entries are'} held back for review and not practised.</li>
           {missingSlots.map((s) => (
             <li key={s.slotId}>Not in the pack: {s.title ?? s.slotId} (reference reading only).</li>

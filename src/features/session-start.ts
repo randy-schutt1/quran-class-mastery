@@ -213,5 +213,6 @@ export async function syncMilestones(data: StudyData, now: Date, path?: PathStat
     // Only lessons that were checked: worked in steps, or made up of words introduced earlier that the placement check has since confirmed.
     readyLessons: path ? data.lessons.filter((l) => path.lessons.get(l.id)?.ready && path.lessons.get(l.id)?.steps.some((x) => x.kind === 'step' || x.placement === 'confirmed')).map((l) => ({ id: l.id, title: l.title })) : [],
     firstDelayedSuccess: data.schedules.some((s) => s.stats.delayedCorrect >= 1),
+    recallAttempted: data.schedules.length > 0,
   });
 }

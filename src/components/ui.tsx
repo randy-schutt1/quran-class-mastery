@@ -1,6 +1,6 @@
 'use client';
 
-import { Award, CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
+import { Award, ChevronDown, CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { STAGE_LABEL, type Stage } from '@/domain/mastery';
@@ -250,6 +250,7 @@ export function Bar({ value, max, label, tone = 'emerald' }: { value: number; ma
 
 const STAGE_STYLE: Record<Stage, string> = {
   new: 'border-line text-ink-soft',
+  met: 'border-dashed border-ink-soft text-ink-soft',
   learning: 'border-ink-soft text-ink',
   strengthening: 'border-emerald text-emerald-strong',
   maintaining: 'border-gold bg-gold-wash text-ink',
@@ -270,6 +271,30 @@ export const STATUS_LABEL: Record<ContentStatus, string> = {
 export function StatusBadge({ status }: { status: ContentStatus }) {
   const style = status === 'source-checked' ? 'border-emerald text-emerald-strong' : status === 'needs-review' ? 'border-gold bg-gold-wash text-ink' : status === 'rejected' ? 'border-danger text-danger' : 'border-line text-ink-soft';
   return <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${style}`}>{STATUS_LABEL[status]}</span>;
+}
+
+/**
+ * A section that is folded away until asked for: detail that is worth having
+ * and not worth reading every day. A native disclosure, so it opens with a tap,
+ * Enter or Space, a screen reader announces whether it is open, and "find in
+ * page" opens it. Its title is a heading, so it is in the page's outline whether
+ * open or not.
+ */
+export function Disclosure({ id, title, hint, children, className = '' }: { id: string; title: string; hint?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <details className={`group rounded-[var(--radius-card)] border border-line bg-surface ${className}`}>
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-[var(--radius-card)] px-4 py-2.5 sm:px-5 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0">
+          <h2 id={id} className="text-lg font-semibold">
+            {title}
+          </h2>
+          {hint ? <span className="block text-sm text-ink-soft">{hint}</span> : null}
+        </span>
+        <ChevronDown aria-hidden className="h-5 w-5 shrink-0 text-ink-soft transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+      </summary>
+      <div className="border-t border-line px-4 pb-4 pt-3 sm:px-5 sm:pb-5">{children}</div>
+    </details>
+  );
 }
 
 export function Stat({ value, label, note }: { value: ReactNode; label: string; note?: ReactNode }) {

@@ -70,7 +70,7 @@ function WordsList({ data }: { data: StudyData }) {
         if (state.status === 'spelling' && v.spellingNotes.length === 0) return false;
         if (state.status === 'checked' && !v.evidence.some((e) => e.checkedBy === 'owner')) return false;
         const row = data.scheduleByCard.get(cardIdOf(v.id, skill));
-        if (state.stage && stageOf(row, now, tz, policy) !== state.stage) return false;
+        if (state.stage && stageOf(row, now, tz, policy, skill === 'recall' && data.met.has(v.id)) !== state.stage) return false;
         if (state.due === 'due' && !(row && isDue(row, now))) return false;
         if (state.due === 'overdue' && !(row && overdueDays(row, now, tz) >= 1)) return false;
         if (state.due === 'scheduled' && !row) return false;
@@ -247,7 +247,7 @@ function WordsList({ data }: { data: StudyData }) {
       ) : (
         <ul className="mt-3 divide-y divide-line rounded-[var(--radius-card)] border border-line bg-surface">
           {view.rows.slice(0, shown).map(({ v, row }) => (
-            <WordRow key={v.id} v={v} favorite={!!data.annotations.get(v.id)?.favorite} lesson={data.lessonById.get(v.lessonId)?.title ?? ''} stage={stageOf(row, now, view.tz, view.policy)} due={row ? formatRelativeDue(row.due, now, view.tz) : null} />
+            <WordRow key={v.id} v={v} favorite={!!data.annotations.get(v.id)?.favorite} lesson={data.lessonById.get(v.lessonId)?.title ?? ''} stage={stageOf(row, now, view.tz, view.policy, view.skill === 'recall' && data.met.has(v.id))} due={row ? formatRelativeDue(row.due, now, view.tz) : null} />
           ))}
         </ul>
       )}

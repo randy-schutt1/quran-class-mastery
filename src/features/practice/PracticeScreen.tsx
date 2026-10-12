@@ -156,7 +156,7 @@ export function PracticeScreen() {
           {wide
             ? wide.open.length === 0
               ? `No ayah is open yet. Every ayah of the Qur\u2019an that contains a word you learn will appear; ${wide.total.toLocaleString()} are waiting.`
-              : `${wide.open.length.toLocaleString()} of the Qur\u2019an\u2019s ${wide.total.toLocaleString()} ayahs have a word you have started. In ${wide.all.toLocaleString()} you know every word, and in ${wide.half.toLocaleString()} at least half.`
+              : `${wide.open.length.toLocaleString()} of the Qur\u2019an\u2019s ${wide.total.toLocaleString()} ayahs have a form of a word you have started. In ${wide.all.toLocaleString()} every word is such a form, and in ${wide.half.toLocaleString()} at least half. Started is not the same as remembered.`
             : ayahs.open.length === 0
             ? `No ayah is open yet. The first opens as soon as you learn a word that appears in one; ${ayahs.total} are waiting.`
             : `${ayahs.open.length} of ${ayahs.total} ayahs are open, with ${ayahs.knownWords} ${ayahs.knownWords === 1 ? 'word' : 'words'} you can spot in them. The rest open as you learn their words.`}

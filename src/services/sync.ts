@@ -60,6 +60,8 @@ export interface SyncStatus {
   available: boolean;
   /** This device holds a sync code. */
   on: boolean;
+  /** Answers saved on this device, whether or not the database has them. Saving here never waits for the database. */
+  local: number;
   /** Answers saved on this device that the database has not confirmed yet. */
   pending: number;
   /** Decisions about translation links made on this device that the database has not confirmed yet. */
@@ -156,6 +158,7 @@ export async function syncStatus(): Promise<SyncStatus> {
   return {
     available: cloudTransport() !== null,
     on: !!code,
+    local: await getDb().events.count(),
     pending: code ? (await pendingEventIds()).length : 0,
     pendingDecisions: code ? (await unsentDecisions()).length : 0,
     pendingDocs: code ? (await unsentDocs()).length : 0,

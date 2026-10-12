@@ -2,7 +2,7 @@ import type { SourceInfo } from '@/domain/types';
 import { sha256Hex } from '@/lib/hash';
 import { parsePrivateList, type PrivateList as PrivateManifest, type PrivatePdf, type StoredObject as PrivateText } from '@/lib/private-list.mjs';
 import { getDb } from '@/storage/db';
-import { CloudError, cloudConfig, cloudTransport, type CloudConfig, type CloudProblem } from './cloud';
+import { CloudError, cloudConfig, cloudTimeout, cloudTransport, deadline, DOWNLOAD_IDLE_MS, type CloudConfig, type CloudProblem } from './cloud';
 import { addLibraryFile, type AddFileResult } from './library';
 import { audit, logError } from './logs';
 import { currentSyncCode, looksLikeSyncCode } from './sync';
@@ -47,37 +47,47 @@ export type FilesTransport = (path: string, code: string, onBytes?: (received: n
 
 export function httpFilesTransport(config: CloudConfig): FilesTransport {
   return async (path, code, onBytes) => {
-    let response: Response;
+    // The limit is on silence: first on the wait for an answer, then on each wait for more of the file.
+    const limit = deadline(cloudTimeout(DOWNLOAD_IDLE_MS));
     try {
-      response = await fetch(`${config.url}/storage/v1/object/authenticated/${BUCKET}/${path.split('/').map(encodeURIComponent).join('/')}`, {
-        // These are the owner's own files: no second copy in the browser's cache.
-        cache: 'no-store',
-        headers: { apikey: config.key, Authorization: `Bearer ${config.key}`, 'x-qcm-key': code },
-      });
-    } catch {
-      throw new CloudError('offline', 'The file storage could not be reached.');
-    }
-    // The storage answers "not found" both for a file that is not there and for one this caller may not read.
-    if (response.status === 400 || response.status === 404) return null;
-    if (!response.ok) {
-      if (response.status >= 500 || response.status === 429 || response.status === 408) throw new CloudError('unavailable', `The file storage answered ${response.status}.`);
-      throw new CloudError('rejected', `The file storage answered ${response.status}.`);
-    }
-    try {
-      if (!onBytes || !response.body) return await response.blob();
-      const reader = response.body.getReader();
-      const chunks: BlobPart[] = [];
-      let received = 0;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(value as BlobPart);
-        received += value.byteLength;
-        onBytes(received);
+      let response: Response;
+      try {
+        response = await fetch(`${config.url}/storage/v1/object/authenticated/${BUCKET}/${path.split('/').map(encodeURIComponent).join('/')}`, {
+          // These are the owner's own files: no second copy in the browser's cache.
+          cache: 'no-store',
+          headers: { apikey: config.key, Authorization: `Bearer ${config.key}`, 'x-qcm-key': code },
+          signal: limit.signal,
+        });
+      } catch {
+        if (limit.expired()) throw new CloudError('timeout', 'The file storage did not answer in time.');
+        throw new CloudError('offline', 'The file storage could not be reached.');
       }
-      return new Blob(chunks, { type: response.headers.get('content-type') ?? 'application/octet-stream' });
-    } catch {
-      throw new CloudError('offline', 'The download was cut off.');
+      // The storage answers "not found" both for a file that is not there and for one this caller may not read.
+      if (response.status === 400 || response.status === 404) return null;
+      if (!response.ok) {
+        if (response.status >= 500 || response.status === 429 || response.status === 408) throw new CloudError('unavailable', `The file storage answered ${response.status}.`);
+        throw new CloudError('rejected', `The file storage answered ${response.status}.`);
+      }
+      try {
+        if (!response.body) return await response.blob();
+        const reader = response.body.getReader();
+        const chunks: BlobPart[] = [];
+        let received = 0;
+        for (;;) {
+          limit.touch();
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value as BlobPart);
+          received += value.byteLength;
+          onBytes?.(received);
+        }
+        return new Blob(chunks, { type: response.headers.get('content-type') ?? 'application/octet-stream' });
+      } catch {
+        if (limit.expired()) throw new CloudError('timeout', 'The download stopped arriving.');
+        throw new CloudError('offline', 'The download was cut off.');
+      }
+    } finally {
+      limit.clear();
     }
   };
 }
@@ -224,6 +234,7 @@ async function fetchPdf(pdf: PrivatePdf, files: FilesTransport, code: string, so
 
 const PROBLEM: Record<CloudProblem, string> = {
   offline: 'Your file storage could not be reached, or a download was cut off. What arrived whole was kept; the rest is fetched the next time the app is opened with a connection.',
+  timeout: 'Your file storage stopped answering part-way. What arrived whole was kept; the rest is fetched the next time the app is opened, or when you ask again.',
   'not-registered': 'Your file storage no longer opens for this device.',
   unavailable: 'Your file storage is busy or not responding. The app will try again the next time it is opened.',
   rejected: 'Your file storage refused the request.',
@@ -276,7 +287,7 @@ async function run(sources: SourceInfo[]): Promise<FilesState> {
   } catch (err) {
     const problem = err instanceof CloudError ? err.problem : null;
     if (!problem) void logError('files.refresh', err);
-    set({ phase: problem === 'offline' ? 'offline' : problem === 'not-registered' ? 'refused' : 'failed', doing: null, problems: [...problems, problem ? PROBLEM[problem] : (err as Error).message], checkedAt: new Date().toISOString() });
+    set({ phase: problem === 'offline' || problem === 'timeout' ? 'offline' : problem === 'not-registered' ? 'refused' : 'failed', doing: null, problems: [...problems, problem ? PROBLEM[problem] : (err as Error).message], checkedAt: new Date().toISOString() });
   }
   return state;
 }

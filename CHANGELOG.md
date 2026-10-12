@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.11.0 — 2026-10-12
+
+From the audit of 2026-10-11 (`docs/learning-upgrades-run/`), built on the branch `learning-upgrades` and merged on the owner's "Merge and publish" of 2026-10-12. No database change, no upload, and no new dependency.
+
+**A card saves what it is about to show before it shows it.**
+
+- Until now a card's feedback, hints and "show me" lived only on the screen until Continue. Reloading in between threw them away: the card came back blank, the answer just read could be typed in, and it was saved as an unaided first try. Reproduced on 0.10.0 before any change.
+- Now the first answer, each hint and each reveal are written to the session row first (`saveCheckpoint`), and the card is drawn from that record. After a reload, a reopening or in another tab it comes back exactly as it was, with a note saying so, and with no way to answer it afresh. This holds for every exercise: typed, flashcard, in an ayah, multiple choice, matching, tiles, find the word, shared spellings, written Arabic and the two-language cards.
+- What is saved for a card can never be cleaner than what it had shown, whatever the screen sends (`settleAnswer`). A right first answer stays right. "My answer meant the same" still works, and is saved as a correction.
+- If that first save fails, nothing is shown and the card says so: "Not saved, so not checked yet".
+- Ending a session, or starting another over it, with an answer or a hint already on screen now saves that card as it stood: a checked answer as checked, anything else as not recalled. The dialog says which before it is done. A word that was being shown is saved as shown.
+- A word of a card that had shown nothing is still not saved at all.
+- Answers carry five new optional fields: `guard`, `restored`, `closed`, `lastSeenAt`, `returned`. Answers saved before carry none, are not changed, and are read as "not known" rather than as clean or as failed. Progress says how many there are.
+- Found on the way: a written-Arabic card in an ayah had no way on when the word as the course lists it stood one letter from its form in the ayah. It now settles at once.
+
+**Reports say what the answers support.**
+
+- **Met is not recall started.** Four words read and picked out from choices are 4 met and 0 with recall started, on the summary, the Path, the lesson, the word's page, the Words list (a new stage, "Met") and Progress. No schedule is made from reading or choosing.
+- **A first try is not a repeat.** A chosen answer that comes back after a miss was counted with the first tries (5 of 6 where the first tries were 3 of 4). First tries and repeats are now counted apart, for every exercise, and a card with several words on it is counted once for each word.
+- **A day before the learner started was not missed.** A profile started on a Sunday showed the six days before it as missed and 30 planned days. Days before the plan began (or before the first recorded study day, if that is earlier) are now "before you started" and are not planned.
+- **The first day's milestone says what was done.** Earned from reading and choosing alone, it said "your first recall attempt". It now says practice, unless a recall was made.
+- **Recall after a gap keeps its evidence apart**: answers the app checked, answers the learner marked (flashcards), and answers the learner corrected by hand, which are counted and are in neither figure. An answer given with the word on screen the same day or within twelve hours, in any session, is left out and counted apart. The panel says that a "later study date" is a date and not 24 hours, and gives the actual hours.
+- **"A week on" says what it rests on**: how many of those words were practised in between, and how long before the answer the last card about each was.
+- **Words in ayahs no longer says "You know".** It says how many words are forms of words started, counts words with only an attached particle apart, and offers a narrower view: words recalled after a gap and not since lapsed. A new section states the whole course's reach over the whole text under one stated count: 50,527 of 77,433 words (65%) are themselves a form of a usable entry; 57,737 (75%) counting words with only an attached particle. Neither is a share understood.
+- `course/ayah-links.json` now states those counts over the whole text. It was remade by `scripts/link-ayahs.mjs`; its links, entries and sources are unchanged.
+- The set-up screen no longer promises seven new words at a time: Path steps hold at most five.
+- The attempts CSV has twelve more columns at its end: who marked the answer, hours since the last card about the word, whether the card was interrupted, and so on.
+
+**Failures end, and say what is known.**
+
+- A call to the database is given up after 20 seconds, and a download after 30 seconds with nothing arriving. Before, a request that was accepted and never answered held sync's one-at-a-time guard until the app was closed. It is reported as "did not answer in time", nothing from it is counted as confirmed, and the next sync sends everything once.
+- Settings, Your profile shows four things apart: saved on this device, confirmed in your profile, waiting to be sent, and only ever on this device.
+
+**One thing to do next.**
+
+- Today has one button drawn as the next action in each state: start, resume, or the next stage of the Path. The week moves below it.
+- Progress opens with where you stand, recall after a gap, and words that need attention. Eight sections of detail are folded away and open with a tap or the keyboard. Everything that was there is still there.
+- Three places ran off the side of a phone at twice the text size in WebKit (Today's "Change plan", the Path's stage dots, the weekly report's tables). Fixed.
+
+**Prepared, not active.**
+
+- The gate for reviewed teaching content (`src/domain/concepts.ts`), with nothing behind it and no screen that reads it; five review packets in `docs/learning-upgrades-run/`.
+
+Tests: 389 unit tests (65 new) and three new browser specs; numbers in `docs/learning-upgrades-run/validation.md`.
+
 ## 0.10.0 — 2026-10-11
 
 A lesson introduced before lessons were worked in steps can now be worked in steps. The owner, 2026-10-11: "I started before the massive update. Why didn't the update backfill from the demonstrative pronouns? ... my version shows the old version only for demonstrative pronoun."

@@ -5,7 +5,7 @@ import { Arabic, AyahSource, AyahText } from '@/components/arabic';
 import { Button, Notice } from '@/components/ui';
 import { spanText } from '@/domain/bilingual';
 import { formatOf } from '@/domain/formats';
-import { Answer, type TaskProps } from './tasks';
+import { Answer, answerFor, savedUi, useGuard, type TaskProps } from './tasks';
 import { ArabicInputTask, AyahGap } from './tasks2';
 import { mappingOf, noticeOf, VerseText } from './verse';
 
@@ -17,8 +17,9 @@ import { mappingOf, noticeOf, VerseText } from './verse';
  *   cloze-en     the ayah whole with its word marked; the verse with its words left out
  *   cloze-en-ar  the verse whole with its words marked; the ayah with its word left out
  */
-export function BilingualTask({ item, vocab, data, busy, onAnswer, onInteract }: TaskProps) {
-  const [picked, setPicked] = useState<number | null>(null);
+export function BilingualTask({ item, vocab, data, busy, onAnswer, onInteract, checkpoint, onCheckpoint }: TaskProps) {
+  const [picked, setPicked] = useState<number | null>(savedUi<{ picked: number }>(checkpoint).picked ?? null);
+  const { saving, guard } = useGuard(onCheckpoint);
   const example = item.exampleId ? data.exampleById.get(item.exampleId) : undefined;
   const mapping = mappingOf(data, item, vocab);
   const translation = data.translation;
@@ -43,6 +44,8 @@ export function BilingualTask({ item, vocab, data, busy, onAnswer, onInteract }:
         busy={busy}
         onAnswer={onAnswer}
         onInteract={onInteract}
+        checkpoint={checkpoint}
+        onCheckpoint={onCheckpoint}
         inAyah={word}
         lead={(answered) => (
           <>
@@ -73,13 +76,21 @@ export function BilingualTask({ item, vocab, data, busy, onAnswer, onInteract }:
       <div className="mt-3 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-3">
         <VerseText translation={translation} exampleId={item.exampleId} span={mapping.english} hide={!toArabic && !answered} />
       </div>
-      <fieldset className="mt-4" disabled={answered}>
+      <fieldset className="mt-4" disabled={answered || saving}>
         <legend className="sr-only">Possible answers</legend>
         <div className={toArabic ? 'grid grid-cols-2 gap-2' : 'grid gap-2'}>
           {(item.options ?? []).map((text, i) => {
             const state = !answered ? 'border-line bg-surface hover:border-ink-soft' : i === rightAt ? 'border-emerald bg-emerald-wash font-semibold' : i === picked ? 'border-danger bg-danger-wash' : 'border-line bg-surface';
             return (
-              <button key={i} type="button" aria-pressed={picked === i} onClick={() => { setPicked(i); onInteract(); }} className={`flex min-h-12 w-full items-center rounded-[var(--radius-control)] border px-3 py-2 ${toArabic ? 'justify-center' : 'text-left'} ${state}`}>
+              <button
+                key={i}
+                type="button"
+                aria-pressed={picked === i}
+                onClick={() => {
+                  onInteract();
+                  const answer = answerFor.checked(i === rightAt, text);
+                  guard({ exposed: true, first: answer, close: answer, ui: { picked: i } }, () => setPicked(i));
+                }} className={`flex min-h-12 w-full items-center rounded-[var(--radius-control)] border px-3 py-2 ${toArabic ? 'justify-center' : 'text-left'} ${state}`}>
                 {toArabic ? <Arabic size="row">{text}</Arabic> : <span>{text}</span>}
               </button>
             );

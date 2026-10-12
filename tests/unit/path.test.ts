@@ -962,9 +962,10 @@ describe('the Path, read from the answers', () => {
     expect(first.steps).toMatchObject({ correct: 2, attempts: 3 });
     expect(first.earlier).toMatchObject({ correct: 2, attempts: 2 });
     const rows = byExercise(events);
-    expect(rows.find((r) => r.format === 'mc-meaning')?.r).toMatchObject({ correct: 3, attempts: 3 });
-    // The step's words were typed on day one and again in the warm-up; same-session repeats are left out.
-    expect(rows.find((r) => r.format === 'typed-meaning')?.r.attempts).toBeGreaterThanOrEqual(6);
+    expect(rows.find((r) => r.format === 'mc-meaning')?.first).toMatchObject({ correct: 3, attempts: 3 });
+    // The step's words were typed on day one and again in the warm-up: a first try in each session. A second ask in the same session is a repeat, counted apart.
+    expect(rows.find((r) => r.format === 'typed-meaning')?.first.attempts).toBeGreaterThanOrEqual(6);
+    expect(rows.find((r) => r.format === 'typed-meaning')?.repeat.attempts).toBeGreaterThan(0);
     expect(rows.every((r) => r.label.length > 0)).toBe(true);
   });
 

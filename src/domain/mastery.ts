@@ -3,16 +3,18 @@ import { meetsRetentionPolicy, type MasteryPolicy } from './scheduler';
 import type { ScheduleRow } from './types';
 
 // Visible learning stages. They describe evidence, not hope:
-//  new            never tested
-//  learning       introduced, no delayed unaided success yet
+//  new            never shown
+//  met            shown as a new word; not yet asked to recall, so nothing is known about memory
+//  learning       recall started, no delayed unaided success yet
 //  strengthening  at least one unaided success after a gap of a day or more
 //  maintaining    the retention policy is met and the review is not badly late
 //  refresh        was strengthening or better, then lapsed or went well overdue
 
-export type Stage = 'new' | 'learning' | 'strengthening' | 'maintaining' | 'refresh';
+export type Stage = 'new' | 'met' | 'learning' | 'strengthening' | 'maintaining' | 'refresh';
 
 export const STAGE_LABEL: Record<Stage, string> = {
   new: 'New',
+  met: 'Met',
   learning: 'Learning',
   strengthening: 'Strengthening',
   maintaining: 'Maintaining',
@@ -20,8 +22,9 @@ export const STAGE_LABEL: Record<Stage, string> = {
 };
 
 export const STAGE_HELP: Record<Stage, string> = {
-  new: 'Not introduced yet.',
-  learning: 'Introduced. Not yet recalled unaided after a day or more.',
+  new: 'Not met yet.',
+  met: 'Shown to you as a new word. Not yet asked to recall, so nothing is known about whether it is remembered.',
+  learning: 'Recall started. Not yet recalled unaided after a day or more.',
   strengthening: 'Recalled unaided after at least a day. Still building spacing.',
   maintaining: 'Recalled unaided on several separate days with a long latest gap.',
   refresh: 'Was holding, then missed or left well past its review date.',
@@ -38,8 +41,13 @@ export function isBadlyOverdue(row: ScheduleRow, now: Date, tz: string): boolean
   return late > Math.max(2, Math.ceil(row.fsrs.scheduled_days * 0.5));
 }
 
-export function stageOf(row: ScheduleRow | undefined, now: Date, tz: string, policy: MasteryPolicy): Stage {
-  if (!row || row.stats.attempts === 0) return 'new';
+/**
+ * `met`: the word has been shown as new. It only matters for a word with no
+ * recall answer yet, which is then "met" rather than "new". A word with a
+ * recall answer has been met whatever is passed.
+ */
+export function stageOf(row: ScheduleRow | undefined, now: Date, tz: string, policy: MasteryPolicy, met = false): Stage {
+  if (!row || row.stats.attempts === 0) return met ? 'met' : 'new';
   const s = row.stats;
   const hadDelayedSuccess = s.delayedCorrect >= 1;
   if (hadDelayedSuccess && (s.lastResult !== 'success' || isBadlyOverdue(row, now, tz))) return 'refresh';
@@ -50,13 +58,14 @@ export function stageOf(row: ScheduleRow | undefined, now: Date, tz: string, pol
 
 export interface StageCounts {
   new: number;
+  met: number;
   learning: number;
   strengthening: number;
   maintaining: number;
   refresh: number;
 }
 
-export const emptyStageCounts = (): StageCounts => ({ new: 0, learning: 0, strengthening: 0, maintaining: 0, refresh: 0 });
+export const emptyStageCounts = (): StageCounts => ({ new: 0, met: 0, learning: 0, strengthening: 0, maintaining: 0, refresh: 0 });
 
 /** A card is weak when its recent record shows repeated misses. */
 export function isWeak(row: ScheduleRow): boolean {
