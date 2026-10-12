@@ -134,7 +134,7 @@ describe('the Path, read from the answers', () => {
     expect(lessons[0].steps.map((s) => s.words.length)).toEqual([3, 3]);
     expect(path.current?.step.unitId).toBe('syn-l01#1');
     expect(path.current?.stage).toBe('s1');
-    expect(lessons[0].steps[0].stages).toEqual({ s1: 'open', s2: 'locked', s3: 'locked', s4: 'locked', s5: 'locked', s6: 'locked' });
+    expect(lessons[0].steps[0].stages).toEqual({ s1: 'open', s2: 'locked', s3: 'locked', s4: 'locked', st: 'locked', s5: 'locked', s6: 'locked' });
     expect(lessons[0].steps[1].stages.s1).toBe('locked');
     expect(path.hold).toBeNull();
     expect([path.stepsReady, path.stepsTotal]).toEqual([0, 6]);
@@ -156,10 +156,10 @@ describe('the Path, read from the answers', () => {
       else await play(built.items, now);
       now = new Date(now.getTime() + 10 * 60_000);
     }
-    expect(seen).toEqual(['s1', 's2', 's3', 's4', 's5', 's6']);
+    expect(seen).toEqual(['s1', 's2', 's3', 's4', 'st', 's5', 's6']);
     const after = await pathAt(now);
     expect(stepsOf(after)[0].ready).toBe(true);
-    expect(stepsOf(after)[0].stages).toEqual({ s1: 'done', s2: 'done', s3: 'done', s4: 'done', s5: 'done', s6: 'done' });
+    expect(stepsOf(after)[0].stages).toEqual({ s1: 'done', s2: 'done', s3: 'done', s4: 'done', st: 'done', s5: 'done', s6: 'done' });
     expect(after.current?.step.unitId).toBe('syn-l01#2');
     // The lesson after is still closed: one of this lesson's two steps is not ready.
     expect(after.lessons.get('syn-l02')?.unlocked).toBe(false);
@@ -710,14 +710,14 @@ describe('the Path, read from the answers', () => {
       expect(after.current?.stage).toBe('s2');
     });
 
-    it('each of the six stages is then worked as in a new lesson, and nothing the words had earned is lost', async () => {
+    it('each of the seven stages is then worked as in a new lesson, and nothing the words had earned is lost', async () => {
       const words = await oldLesson();
       const before = await recallRows();
       const oldEvents = (await db.events.toArray()).map((e) => e.id);
       let t = at('2026-10-09', '09:00:00').getTime();
       const formats = new Map<string, Set<string>>();
       await play((await build(await looking(new Date(t), 'syn-l01'), 'syn-l01#1', 's1', new Date(t))).items, new Date(t));
-      for (const stage of ['s2', 's3', 's4', 's5', 's6'] as const) {
+      for (const stage of ['s2', 's3', 's4', 'st', 's5', 's6'] as const) {
         t += 10 * 60_000;
         const path = await pathAt(new Date(t));
         const step = stepsOf(path).find((x) => x.unitId === 'syn-l01#1')!;
@@ -1185,7 +1185,7 @@ describe('the Path, read from the answers', () => {
     let step = stepsOf(await pathAt(at('2026-10-01', '20:00:00')))[0];
     expect([step.ready, step.holding, step.needRefresh]).toEqual([true, false, []]);
     // Each stage carries the day it was last worked on.
-    expect(Object.values(step.stageDate)).toEqual(Array(6).fill('2026-10-01'));
+    expect(Object.values(step.stageDate)).toEqual(Array(7).fill('2026-10-01'));
 
     const c = await course();
     const recallOf = (id: string): SessionItem => ({ key: '', cardId: `${id}|recall`, vocabId: id, skill: 'recall', taskType: 'flashcard', reason: 'due', state: 'pending' });

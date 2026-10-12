@@ -177,11 +177,19 @@ export type Format =
   | 'cloze-en-ar'
   | 'contrast'
   | 'notice'
-  | 'cloze-en-ar-typed';
-/** The six stages of a Path step. */
-export type StageId = 's1' | 's2' | 's3' | 's4' | 's5' | 's6';
-/** Where an answer was given: a stage, or one of the other kinds of practice the Path starts. */
-export type StageTag = StageId | 's6r' | 'repair' | 'warmup' | 'review' | 'lesson-check' | 'part-check' | 'weekly' | 'placement';
+  | 'cloze-en-ar-typed'
+  | 'ayah-typed'
+  | 'ayah-self'
+  | 'ayah-chosen'
+  | 'ayah-fill'
+  | 'ayah-fill-chosen';
+/**
+ * The seven stages of a Path step. `st` is translating whole ayahs; it was
+ * added after the other six and sits between `s4` and `s5`.
+ */
+export type StageId = 's1' | 's2' | 's3' | 's4' | 'st' | 's5' | 's6';
+/** Where an answer was given: a stage, or one of the other kinds of practice the Path starts. `translate` is the Translate section, outside any step. */
+export type StageTag = StageId | 's6r' | 'repair' | 'warmup' | 'review' | 'lesson-check' | 'part-check' | 'weekly' | 'placement' | 'translate';
 export type Rating = 'again' | 'hard' | 'good' | 'easy';
 export type Outcome = 'correct' | 'incorrect' | 'revealed' | 'viewed';
 
@@ -324,8 +332,10 @@ export interface CheckpointAnswer {
   outcome: Outcome;
   revealed: boolean;
   response: string | null;
-  /** The other words answered on the same card. */
-  also?: { vocabId: string; outcome: Outcome }[];
+  /** The other words answered on the same card. On a whole-ayah card each carries how it was answered. */
+  also?: { vocabId: string; outcome: Outcome; format?: Format; response?: string | null }[];
+  /** On a whole-ayah card: how the card's own word was answered, when that differs from the card's format. */
+  format?: Format;
   spelling?: EventRow['spelling'];
 }
 
@@ -410,8 +420,33 @@ export interface SessionItem {
   runSize?: number;
   /** A gap-fill in an ayah the learner has not just read names the missing word by its course meaning. */
   cue?: 'meaning';
+  /** A whole ayah to translate: the words of it that are asked. See domain/translate.ts. */
+  ayahCard?: AyahCard;
   /** What the card has shown so far, saved before it was shown. Removed when the card is saved. */
   checkpoint?: ItemCheckpoint;
+}
+
+/** One word (or, for a phrase, run of words) of an ayah that a whole-ayah card asks about. */
+export interface AyahTarget {
+  /** Where it starts in the ayah's text, and how long it is. */
+  at: number;
+  length: number;
+  /** The entry it is a form of. */
+  vocabId: string;
+  /** Other entries the course lists under the same spelling; any of their meanings is accepted too. */
+  shared?: string[];
+  /** Nobody has confirmed that the word carries the entry's meaning in this ayah, so its answer moves no schedule. */
+  practice: boolean;
+  /** Meanings to choose from (entry ids), the right one among them. */
+  meanings?: string[];
+  /** Words of the text to choose from, the right one among them. */
+  forms?: string[];
+}
+
+export interface AyahCard {
+  /** `ar`: read the Arabic, give the meanings. `en`: read the translation, fill in the Arabic. */
+  from: 'ar' | 'en';
+  targets: AyahTarget[];
 }
 
 export interface SessionRow {

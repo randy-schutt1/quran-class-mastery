@@ -7,7 +7,9 @@ import { meaningsOverlap } from './grading';
 import { type StepState } from './path';
 import { PATH } from './path-config';
 import type { CourseData } from './planner';
+import { quranExampleId } from './quran';
 import { buildPools, draw, type PoolName, type Pools } from './selection';
+import { translateProgress, type Translator } from './translate';
 import type { EventRow, Format, ItemReason, ScheduleRow, SessionItem, SessionKind, SettingsRow, StageId, StageTag, VocabRow } from './types';
 
 // What each stage of a step asks. A stage is a short session of its own.
@@ -35,6 +37,8 @@ export interface StageInput {
   seed: string;
   /** A two-language exercise for a word, where a mapping a person confirmed exists. */
   bilingual?: (vocab: VocabRow, seed: string, kind: 'meaning' | 'wording' | 'arabic' | 'notice') => SessionItem | null;
+  /** Whole ayahs to translate, for the translating stage. */
+  translate?: Translator;
 }
 
 export interface StageSession {
@@ -45,7 +49,7 @@ export interface StageSession {
 }
 
 const REASON: Record<PoolName, ItemReason> = { weak: 'weak', due: 'due', recent: 'recent', older: 'older' };
-const STAGE_ORDER: StageId[] = ['s1', 's2', 's3', 's4', 's5', 's6'];
+const STAGE_ORDER: StageId[] = ['s1', 's2', 's3', 's4', 'st', 's5', 's6'];
 
 /** Spread `extra` through `base` at even intervals. */
 export function weave<T>(base: T[], extra: T[]): T[] {
@@ -270,6 +274,39 @@ export function buildStage(input: StageInput): StageSession {
     // keeps a single card of another kind, because the stage is done only when every word has been asked in it.
     const earlier = ayahReviews(Math.min(3, Math.floor(seq.length / 3)), ['weak', 'due', 'recent', 'older']);
     return { items: [...spread(weave(seq, earlier), PATH.siblingGap), ...notes], exam: false, kind: 'stage', stage: 's4' };
+  }
+
+  if (stage === 'st') {
+    // Whole ayahs, nothing else: a few read in Arabic with the studied words found and translated, then as many
+    // filled in from the translation. Each holds a word of the step. How many the stage is made of is written on
+    // its answers, and the stage is done when that many have been answered, in however many sittings.
+    const tags = tagOf('st');
+    const { eachWay } = PATH.translate;
+    const progress = translateProgress(input.unitEvents.filter((e) => e.stage === 'st'));
+    // Gone back to after it was finished: a fresh set.
+    const again = progress.complete;
+    const size = progress.size ?? eachWay * 2;
+    const want = again ? size : size - progress.done;
+    const picked = input.translate ? input.translate.forStep(input.translate.candidates(), stepWords.map((v) => v.id), want, progress.ayahs) : [];
+    // The last of them are filled in from the translation, where this copy has the verse.
+    let fill = Math.max(0, eachWay - (again ? 0 : progress.en));
+    const en = new Set<string>();
+    for (const c of [...picked].reverse()) {
+      if (fill === 0) break;
+      if (!input.translate?.hasVerse(quranExampleId(c.example))) continue;
+      en.add(c.example.id);
+      fill -= 1;
+    }
+    const cards = picked.map((c) => (input.translate as Translator).card(c, en.has(c.example.id) ? 'en' : 'ar', 'step', tags));
+    // A step none of whose words stands in a usable ayah still has to be able to finish the stage: each word is recalled once instead.
+    // With no ayah at all it is every word of the step; where the stage was begun with ayahs and they have run out, as many as are still owed.
+    const none = progress.size === null && cards.length === 0;
+    const short = none ? stepWords.length : progress.size === null ? 0 : want - cards.length;
+    const asked = new Set(input.unitEvents.filter((e) => e.stage === 'st' && !e.exampleId).map((e) => e.vocabId));
+    const plain = reps(stepWords).filter((v) => again || !asked.has(v.id)).slice(0, Math.max(0, short)).map((v) => recall(v, 'step', tags));
+    const items = [...cards.filter((c) => c.ayahCard?.from === 'ar'), ...cards.filter((c) => c.ayahCard?.from === 'en'), ...plain];
+    const runSize = progress.size ?? items.length;
+    return { items: items.map((it) => ({ ...it, runSize })), exam: false, kind: 'stage', stage: 'st' };
   }
 
   if (stage === 's5') {

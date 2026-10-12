@@ -115,6 +115,8 @@ export interface CurrentCard {
   choices: string[];
   /** The word as it stands in the example, for "find the word". */
   segmentText: string | null;
+  /** On a whole-ayah card: which way it goes, and the words it asks, by where each stands in the ayah's text. */
+  ayah: { from: 'ar' | 'en'; targets: { at: number; length: number; meaning: string }[] } | null;
 }
 
 /** The card the open session is on, read from the saved session, with what a right answer needs. */
@@ -131,13 +133,13 @@ export async function currentCard(page: Page): Promise<CurrentCard | null> {
           void Promise.all([all<Record<string, unknown>>('sessions'), all<CardWord>('vocab'), all<{ id: string; segments: { text: string }[] }>('examples')]).then(([sessions, vocab, examples]) => {
             db.close();
             const live = (sessions as { id: string; status: string; exam: boolean; startedAt: string; position: number; items: Record<string, unknown>[] }[]).filter((x) => x.status === 'active' || x.status === 'grading').sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
-            const item = live?.status === 'active' ? (live.items[live.position] as { key: string; vocabId: string; taskType: string; format?: string; stage?: string; group?: string[]; choices?: string[]; exampleId?: string; segmentIndex?: number }) : undefined;
-            if (!live || !item) return resolve(live ? ({ sessionId: live.id, status: live.status, exam: live.exam, key: '', format: '', taskType: '', stage: null, word: { id: '', arabic: '', meanings: [] }, group: [], choices: [], segmentText: null }) : null);
+            const item = live?.status === 'active' ? (live.items[live.position] as { key: string; vocabId: string; taskType: string; format?: string; stage?: string; group?: string[]; choices?: string[]; exampleId?: string; segmentIndex?: number; ayahCard?: { from: 'ar' | 'en'; targets: { at: number; length: number; vocabId: string }[] } }) : undefined;
+            if (!live || !item) return resolve(live ? ({ sessionId: live.id, status: live.status, exam: live.exam, key: '', format: '', taskType: '', stage: null, word: { id: '', arabic: '', meanings: [] }, group: [], choices: [], segmentText: null, ayah: null }) : null);
             const byId = new Map(vocab.map((v) => [v.id, v]));
             const legacy: Record<string, string> = { teach: 'teach', flashcard: 'flash-meaning', typed: 'typed-meaning', recognition: 'mc-meaning', production: 'say-arabic', context: 'context-meaning' };
             const pick = (id: string): CardWord => { const v = byId.get(id) as CardWord; return { id: v.id, arabic: v.arabic, meanings: v.meanings }; };
             const example = item.exampleId ? examples.find((e) => e.id === item.exampleId) : undefined;
-            resolve({ sessionId: live.id, status: live.status, exam: live.exam, key: item.key, format: item.format ?? legacy[item.taskType], taskType: item.taskType, stage: item.stage ?? null, word: pick(item.vocabId), group: (item.group ?? []).map(pick), choices: item.choices ?? [], segmentText: example?.segments[item.segmentIndex ?? 0]?.text ?? null });
+            resolve({ sessionId: live.id, status: live.status, exam: live.exam, key: item.key, format: item.format ?? legacy[item.taskType], taskType: item.taskType, stage: item.stage ?? null, word: pick(item.vocabId), group: (item.group ?? []).map(pick), choices: item.choices ?? [], segmentText: example?.segments[item.segmentIndex ?? 0]?.text ?? null, ayah: item.ayahCard ? { from: item.ayahCard.from, targets: item.ayahCard.targets.map((t) => ({ at: t.at, length: t.length, meaning: (byId.get(t.vocabId) as CardWord).meanings[0] })) } : null });
           });
         };
       }),
@@ -230,6 +232,33 @@ export async function answerCard(page: Page, card: CurrentCard, grade: Grade = '
       await go('Continue');
       return;
     }
+    case 'ayah-typed':
+    case 'ayah-self':
+    case 'ayah-chosen': {
+      // A whole ayah read in Arabic. Right: every studied word is found and its meaning given. Wrong: none is found.
+      if (right) {
+        for (const t of card.ayah?.targets ?? []) {
+          await ayahWord(page, t.at).click();
+          if (card.format === 'ayah-self') {
+            await go('Show the meaning');
+            await go('Knew it');
+          } else {
+            await page.locator('#ayah-meaning').fill(t.meaning);
+            await go('Check');
+          }
+          await expect(page.locator('#ayah-meaning')).toHaveCount(0);
+        }
+      }
+      await go('I have found them all');
+      await go('Continue');
+      return;
+    }
+    case 'ayah-fill':
+    case 'ayah-fill-chosen':
+      // A whole ayah filled in from the translation: shown instead of filled here, which is saved as shown, never as a miss or a success.
+      await go('Show the rest');
+      await go('Continue');
+      return;
     case 'contrast':
       if (card.group.length > 1) {
         if (right) for (const g of card.group) await options.nth(card.choices.indexOf(g.id)).click();
@@ -244,6 +273,15 @@ export async function answerCard(page: Page, card: CurrentCard, grade: Grade = '
       await options.nth(right ? card.choices.indexOf(card.word.id) : wrongIndex()).click();
       await go('Continue');
   }
+}
+
+/**
+ * The word of a whole-ayah card that starts at `at` in the ayah's text. The
+ * ayah is drawn as its own words in order, so where each word starts can be
+ * read off the page.
+ */
+export function ayahWord(page: Page, at: number) {
+  return page.locator(`main .ayah-token[data-at="${at}"]`);
 }
 
 /** Wait until the session has moved on from a card (to the next one, or to its end). */
@@ -325,7 +363,7 @@ export async function learnFirstStep(page: Page): Promise<void> {
   await page.getByRole('button', { name: /Start today/ }).click();
   await expect(page).toHaveURL(/\/session\/$/);
   await finishSession(page);
-  for (let stage = 0; stage < 5; stage += 1) await nextStage(page);
+  for (let stage = 0; stage < 6; stage += 1) await nextStage(page);
 }
 
 export function collectErrors(page: Page): string[] {

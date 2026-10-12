@@ -1,6 +1,6 @@
 'use client';
 
-import { BookA, BookOpen, ChartColumn, Ellipsis, FileText, House, Layers, Library, Route, Search, Settings, Target, WifiOff, Wrench } from 'lucide-react';
+import { BookA, BookOpen, ChartColumn, Ellipsis, FileText, House, Languages, Layers, Library, Route, Search, Settings, Target, WifiOff, Wrench } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -30,6 +30,7 @@ const TABS = [
 const MORE = [
   { href: '/plan/', label: 'Study plan', hint: 'Minutes, days, class date', Icon: Target },
   { href: '/ayahs/', label: 'Words in ayahs', hint: 'Ayahs open up as you learn', Icon: BookOpen },
+  { href: '/translate/', label: 'Translate ayahs', hint: 'Whole ayahs, both ways', Icon: Languages },
   { href: '/library/', label: 'Library', hint: 'Your reference PDFs', Icon: Library },
   { href: '/report/', label: 'Weekly report', hint: 'Print or export', Icon: FileText },
   { href: '/settings/', label: 'Settings', hint: 'Display, scheduling, backup', Icon: Settings },

@@ -10,7 +10,7 @@ import { acceptedAnswers, gradeTyped, normalizeAnswer } from '@/domain/grading';
 import { stageOf } from '@/domain/mastery';
 import { ayahToRead } from '@/domain/cards';
 import { lookAlikes, sameSpelling } from '@/domain/planner';
-import type { CheckpointAnswer, ItemCheckpoint, Outcome, Rating, SessionItem, VocabRow } from '@/domain/types';
+import type { CheckpointAnswer, Format, ItemCheckpoint, Outcome, Rating, SessionItem, VocabRow } from '@/domain/types';
 import { studyDateOf } from '@/lib/time';
 import { spanText } from '@/domain/bilingual';
 import { saveAnnotation } from '@/services/plans';
@@ -28,6 +28,8 @@ export interface AnswerDraft {
   /** The other words answered on the same card. */
   also?: AlsoAnswer[];
   spelling?: 'exact' | 'letters' | 'near' | 'wrong' | null;
+  /** On a whole-ayah card: how the card's own word was answered. */
+  format?: Format;
 }
 
 export interface TaskProps {

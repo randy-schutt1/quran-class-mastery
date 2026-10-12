@@ -415,27 +415,47 @@ interface CardFacts {
   spelling?: EventRow['spelling'];
   restored?: boolean;
   closed?: boolean;
+  /** On a whole-ayah card: how the card's own word was answered. */
+  format?: Format;
 }
 
 /** One answered card: an event for its word, and one for each other word answered on it. */
 async function recordCard(db: AppDb, commandId: string, session: SessionRow, idx: number, f: CardFacts, ctx: { profile: ProfileRow; settings: SettingsRow; plans: PlanRow[] }): Promise<{ event: EventRow; schedule: ScheduleRow | null; goalJustMet: boolean }> {
-  const item = session.items[idx];
+  const base = session.items[idx];
+  // On a whole-ayah card each word carries its own rule: its answer can move a schedule only where a person has
+  // confirmed the link, whatever the card's other words are. That is read from the card as it was built, never
+  // from what the screen reports.
+  const practiceOf = (vocabId: string): Pick<SessionItem, 'practiceOnly'> => {
+    if (!base.ayahCard) return {};
+    const own = base.ayahCard.targets.filter((t) => t.vocabId === vocabId);
+    return { practiceOnly: own.length === 0 || own.some((t) => t.practice) };
+  };
+  const others = f.also.filter((o) => o.vocabId !== base.vocabId);
+  // A whole-ayah card left before its own word was reached (the session was ended with other words of it answered):
+  // nothing is saved for that word. It was never asked, and its answer was never on screen.
+  const notReached = !!base.ayahCard && f.outcome === 'viewed';
+  const skipOwn = notReached && others.length > 0;
+  const item: SessionItem = { ...base, ...(notReached ? itemShape(base.vocabId, 'ayah-chosen') : f.format ? itemShape(base.vocabId, f.format) : {}), ...practiceOf(base.vocabId) };
   const shared = { session, itemIndex: idx, timezone: ctx.profile.timezone, settings: ctx.settings, restored: f.restored, closed: f.closed };
-  const first = await recordAttempt(
-    db,
-    { ...shared, commandId, item, outcome: f.outcome, hintCount: f.hintCount, revealed: f.revealed, selfRating: f.selfRating, response: f.response, manualOverride: f.manualOverride, confidence: f.confidence, startedAt: f.startedAt, happenedAt: f.happenedAt, activeMs: f.activeMs, vocab: await db.vocab.get(item.vocabId), spelling: f.spelling },
-    ctx.plans,
-  );
+  let first = skipOwn
+    ? null
+    : await recordAttempt(
+        db,
+        { ...shared, commandId, item, outcome: f.outcome, hintCount: f.hintCount, revealed: f.revealed, selfRating: f.selfRating, response: f.response, manualOverride: f.manualOverride, confidence: f.confidence, startedAt: f.startedAt, happenedAt: f.happenedAt, activeMs: f.activeMs, vocab: await db.vocab.get(item.vocabId), spelling: f.spelling },
+        ctx.plans,
+      );
   // A card that covers several words saves one answer for each of them.
-  for (const other of f.also) {
-    if (other.vocabId === item.vocabId) continue;
-    await recordAttempt(
+  for (const other of others) {
+    // With the card's own word left out, the first of the others stands for the card: it takes the card's command id and its time.
+    const lead = first === null;
+    const saved = await recordAttempt(
       db,
-      { ...shared, commandId: `${commandId}#${other.vocabId}`, item: { ...item, ...itemShape(other.vocabId, formatOf(item)) }, outcome: other.outcome, hintCount: 0, revealed: false, selfRating: null, response: null, manualOverride: !!other.manualOverride, confidence: null, startedAt: f.happenedAt, happenedAt: f.happenedAt, activeMs: 0, vocab: await db.vocab.get(other.vocabId) },
+      { ...shared, commandId: lead ? commandId : `${commandId}#${other.vocabId}`, item: { ...base, ...itemShape(other.vocabId, other.format ?? formatOf(base)), ...practiceOf(other.vocabId) }, outcome: other.outcome, hintCount: 0, revealed: other.outcome === 'revealed', selfRating: null, response: other.response ?? null, manualOverride: !!other.manualOverride, confidence: null, startedAt: lead ? f.startedAt : f.happenedAt, happenedAt: f.happenedAt, activeMs: lead ? f.activeMs : 0, vocab: await db.vocab.get(other.vocabId) },
       ctx.plans,
     );
+    first ??= saved;
   }
-  return first;
+  return first as NonNullable<typeof first>;
 }
 
 /**
@@ -466,7 +486,7 @@ async function closeOpenCard(db: AppDb, session: SessionRow): Promise<SessionRow
         commandId,
         session,
         idx,
-        { ...facts, selfRating: null, response: cp.close.response, confidence: null, startedAt: new Date(cp.startedAt), happenedAt: new Date(cp.last), activeMs: cp.activeMs, also: cp.close.also ?? [], spelling: cp.close.spelling, restored: cp.restored, closed: true },
+        { ...facts, selfRating: null, response: cp.close.response, confidence: null, startedAt: new Date(cp.startedAt), happenedAt: new Date(cp.last), activeMs: cp.activeMs, also: cp.close.also ?? [], spelling: cp.close.spelling, restored: cp.restored, closed: true, format: cp.close.format },
         { profile, settings, plans },
       )
     ).event;
@@ -513,6 +533,8 @@ async function planReturn(db: AppDb, session: SessionRow, items: SessionItem[], 
   const item = items[idx];
   // Chosen answers return only inside a Path stage; a multiple-choice quiz stays the length it was started at.
   if (session.exam || item.taskType === 'teach' || item.returnKind === 'filler' || !(isRecallFormat(item) || item.stage || item.requeueOf)) return false;
+  // A whole ayah does not come back in its session: every answer of it has just been on screen at once.
+  if (item.ayahCard) return false;
   const root = item.requeueOf ?? item.key;
   const rootItem = items.find((i) => i.key === root) ?? item;
   const family = items.filter((i) => i.key === root || i.requeueOf === root);
@@ -599,6 +621,8 @@ export interface AnswerInput {
   spelling?: EventRow['spelling'];
   /** The screen drew this card from its checkpoint: after a reload, a reopening, or in another tab. */
   restored?: boolean;
+  /** On a whole-ayah card: how the card's own word was answered, when that differs from the format the card was built with. */
+  format?: Format;
 }
 
 export interface AnswerResult {
@@ -643,7 +667,7 @@ export async function submitAnswer(input: AnswerInput): Promise<AnswerResult> {
       input.commandId,
       session,
       idx,
-      { ...facts, selfRating: input.selfRating ?? null, response: input.response ?? null, confidence: input.confidence ?? null, startedAt: input.startedAt, happenedAt: input.now, activeMs: input.activeMs, also: settleAlso(input.also ?? [], cp), spelling: input.spelling, restored: !!cp?.restored || !!input.restored },
+      { ...facts, selfRating: input.selfRating ?? null, response: input.response ?? null, confidence: input.confidence ?? null, startedAt: input.startedAt, happenedAt: input.now, activeMs: input.activeMs, also: settleAlso(input.also ?? [], cp), spelling: input.spelling, restored: !!cp?.restored || !!input.restored, format: cp?.first?.format ?? input.format },
       { profile, settings, plans },
     );
 
