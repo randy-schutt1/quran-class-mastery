@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased — branch `card-cleanup`, 2026-10-12
+## 0.11.1 — 2026-10-12
 
-Not merged and not published. Asked for by the owner in four messages on 2026-10-12: "clean up the word cards".
+Asked for by the owner in four messages on 2026-10-12 ("clean up the word cards"), built on the branch `card-cleanup` and merged on the owner's "Merge and publish" the same day. No database change, no upload, no new dependency.
 
 - The card that shows a word already met says "A word you have met. Read it again." It no longer goes on to say what will be asked next.
 - "Why this card?" is gone from under every study card, with the panel it opened (the reason the card was chosen, its stage, its schedule and the scheduler's estimate). The stage and the schedule are still on the word's own page; the reason a card was chosen is no longer shown anywhere.
