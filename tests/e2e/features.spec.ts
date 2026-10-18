@@ -3,7 +3,7 @@ import { expect, test } from './fixtures';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { syntheticToken } from '../shared/synthetic-pack';
-import { collectErrors, count, currentCard, finishSession, flashLesson, flipCard, importPack, meetAndRecall, nextStage, openFlashcards, packFile, rows, setUp, shot, smallTargets } from './helpers';
+import { answerCard, collectErrors, count, currentCard, finishSession, GONE_UNDER_CORRECT, flashLesson, flipCard, importPack, meetAndRecall, nextStage, openFlashcards, packFile, rows, setUp, shot, smallTargets } from './helpers';
 
 const stripMarks = (s: string) => s.replace(/[ً-ْ]/g, '');
 
@@ -804,4 +804,63 @@ test('an exam ended from Today keeps the answers given, as answers of a sitting 
   expect(saved.map((e) => [e.exam, e.partial, e.outcome, e.scored])).toEqual(expect.arrayContaining([[true, true, 'correct', true], [true, true, 'incorrect', true]]));
   expect(saved).toHaveLength(2);
   expect(errors).toEqual([]);
+});
+
+test('a word written rightly in Arabic says Correct and nothing more', async ({ page }) => {
+  test.setTimeout(180_000);
+  await setUp(page, { lessons: 1, wordsPerLesson: 5, withExamples: true });
+  await page.goto('/settings/');
+  await page.getByText('Choose it, then type it', { exact: true }).click();
+  await expect.poll(async () => (await rows<{ arabicInput: string }>(page, 'settings'))[0]?.arabicInput).toBe('keyboard');
+  const main = page.locator('main');
+  await page.goto('/');
+  await page.getByRole('button', { name: /Start today/ }).click();
+  let written = false;
+  for (let session = 0; session < 4 && !written; session += 1) {
+    await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
+    for (let i = 0; i < 120; i += 1) {
+      const card = await currentCard(page);
+      if (!card || card.status !== 'active') break;
+      if (card.format === 'typed-arabic' && !written) {
+        await page.locator('#write-arabic').fill(card.word.arabic);
+        await main.getByRole('button', { name: 'Check', exact: true }).click();
+        await expect(main.getByText('Correct', { exact: true })).toBeVisible();
+        await expect(main.getByText(GONE_UNDER_CORRECT)).toHaveCount(0);
+        await main.getByRole('button', { name: 'Continue', exact: true }).click();
+        written = true;
+      } else await answerCard(page, card, 'Good');
+      await expect.poll(async () => { const now = await currentCard(page); return !now || now.key !== card.key || now.sessionId !== card.sessionId; }).toBe(true);
+    }
+    if (!written) await page.getByRole('region', { name: 'Next on your Path' }).getByRole('button').first().click();
+  }
+  expect(written).toBe(true);
+});
+
+test('a step check ended from Today keeps the answers given, and the step still offers the check', async ({ page }) => {
+  test.setTimeout(300_000);
+  await setUp(page);
+  await page.getByRole('button', { name: /Start today/ }).click();
+  await finishSession(page);
+  // Recall, Arabic from meaning, In the Qur'an, Translate, Mixed practice: then the check is next.
+  for (let stage = 0; stage < 5; stage += 1) await nextStage(page);
+  await page.getByRole('region', { name: 'Next on your Path' }).getByRole('button').first().click();
+  await expect.poll(async () => (await currentCard(page))?.exam ?? false).toBe(true);
+  const before = await count(page, 'events');
+  for (let i = 0; i < 2; i += 1) {
+    const card = (await currentCard(page))!;
+    await answerCard(page, card, 'Good');
+    await expect.poll(async () => (await currentCard(page))?.key).not.toBe(card.key);
+  }
+  await page.getByRole('button', { name: 'Leave', exact: true }).click();
+  await page.getByRole('button', { name: 'Leave and resume later' }).click();
+  await page.getByRole('button', { name: 'End it' }).click();
+  await expect(page.getByText(/does not count toward passing/)).toBeVisible();
+  await page.getByRole('button', { name: 'End session' }).click();
+  expect(await count(page, 'events')).toBe(before + 2);
+  const saved = (await rows<{ exam: boolean; partial?: boolean; stage?: string }>(page, 'events')).filter((e) => e.stage === 's6');
+  expect(saved).toHaveLength(2);
+  expect(saved.every((e) => e.exam && e.partial && e.stage === 's6')).toBe(true);
+  await page.goto('/lesson/?id=syn-l01');
+  await expect(page.getByRole('button', { name: 'Take the step check' })).toBeVisible();
+  await expect(page.getByText('This step is ready')).toHaveCount(0);
 });

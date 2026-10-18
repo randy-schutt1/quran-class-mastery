@@ -149,9 +149,13 @@ export async function currentCard(page: Page): Promise<CurrentCard | null> {
 type Grade = 'Good' | 'Missed it' | 'Easy' | 'Hard';
 
 /** Answer the card on screen, rightly or wrongly, whatever kind of exercise it is. */
+/** Lines once shown under "Correct" on cards with no ayah, taken out on 2026-10-18: none may come back. */
+export const GONE_UNDER_CORRECT = /what the schedule counts|Built from the words on screen|You found every one\.|Letters and marks both right|marks are shown below; they are not required/;
+
 export async function answerCard(page: Page, card: CurrentCard, grade: Grade = 'Good'): Promise<void> {
   const right = grade !== 'Missed it';
   const main = page.locator('main');
+  const plain = async () => expect(main.getByText(GONE_UNDER_CORRECT)).toHaveCount(0);
   const go = async (name: string | RegExp) => main.getByRole('button', { name, exact: typeof name === 'string' }).click();
   const meaning = (w: CardWord) => w.meanings.join(' / ');
   const options = main.locator('fieldset button');
@@ -189,10 +193,12 @@ export async function answerCard(page: Page, card: CurrentCard, grade: Grade = '
         const words = right ? own : [...own].reverse();
         for (const w of words) await main.locator('button:not([disabled])').filter({ hasText: w }).first().click();
         await go('Check');
+        await plain();
         await go('Continue');
         return;
       }
       await options.nth(right ? card.choices.indexOf(card.word.id) : wrongIndex()).click();
+      await plain();
       await go('Continue');
       return;
     case 'mc-meaning':
@@ -264,6 +270,7 @@ export async function answerCard(page: Page, card: CurrentCard, grade: Grade = '
         if (right) for (const g of card.group) await options.nth(card.choices.indexOf(g.id)).click();
         else await options.nth(wrongIndex()).click();
         await go('Check');
+        await plain();
         await go('Continue');
         return;
       }
@@ -271,6 +278,7 @@ export async function answerCard(page: Page, card: CurrentCard, grade: Grade = '
     // falls through
     default:
       await options.nth(right ? card.choices.indexOf(card.word.id) : wrongIndex()).click();
+      await plain();
       await go('Continue');
   }
 }
