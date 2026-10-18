@@ -2,6 +2,8 @@
 
 Last updated: 2026-10-18 (America/New_York).
 
+**Published:** 0.12.1 is on `main` since 2026-10-18, on the owner's "Merge and deploy" ([pull request 14](https://github.com/randy-schutt1/quran-class-mastery/pull/14)): a held Path step now always shows buttons, including "Meet N new words anyway" (CHANGELOG 0.12.1). The host reports the deployment complete; the live checks (`scan:hosted`, `e2e:hosted`) and a WebKit run are still to be done on the Mac. The copy on port 3036 is still at 0.12.0.
+
 **On a branch:** 0.13.0 is built on `games-and-fixes` and is not merged or published: practice sizes of 25 to all, "also right" only for the same whole meaning, no explanations under "Correct", two games with one point total shown as levels, translating counted on Progress and in the weekly report, checks ended early keeping their answers, and sync no longer held back by a session left open (CHANGELOG 0.13.0). No database change, no upload. Merging, publishing and the copy on port 3036 wait for the owner.
 
 **Published:** 0.12.0 is on `main` and published at https://quran-class-mastery.vercel.app since 2026-10-12, on the owner's "Merge and publish, and update the copy on port 3036" ([pull request 13](https://github.com/randy-schutt1/quran-class-mastery/pull/13)): translating whole ayahs, as a seventh stage of every step and as a section of its own (CHANGELOG 0.12.0). No database change, no upload. **Status:** the live site answers as 0.12.0; its files and the browser tests against it were checked (log.md, 2026-10-12). The copy on http://localhost:3036 was brought up to 0.12.0 the same day (build `mv5vtgi5`). Not seen: these cards on a physical phone or with the owner's own history.
@@ -29,6 +31,7 @@ Last updated: 2026-10-18 (America/New_York).
 | M12 First-response protection and honest reports (0.11.0) | Published 2026-10-12 | [learning-upgrades-run/](learning-upgrades-run/completion-report.md), CHANGELOG 0.11.0, checks in `log.md` |
 | M13 The study cards cleaned up; the ayah stage asks about ayahs only (0.11.1) | Published 2026-10-12 | CHANGELOG 0.11.1, checks in `log.md` |
 | M14 Translating whole ayahs: a seventh stage and a section (0.12.0) | Published 2026-10-12 | CHANGELOG 0.12.0, checks in `log.md` |
+| M15 A held step always has a way on (0.12.1) | Published 2026-10-18 | CHANGELOG 0.12.1, checks in `log.md` |
 
 ## Completed
 

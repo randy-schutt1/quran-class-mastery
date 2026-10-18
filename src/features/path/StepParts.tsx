@@ -6,9 +6,9 @@ import { STAGE_INFO, STAGES, stageMinutes, type PathState, type StepState } from
 import { PATH } from '@/domain/path-config';
 import type { StageKind } from '@/domain/stages';
 import type { EventRow, StageId } from '@/domain/types';
-import { studyDateOf } from '@/lib/time';
+import { formatDateShort, studyDateOf } from '@/lib/time';
 import type { StudyData } from '../data';
-import { checkAction, placementAction, startStage, STAGE_LABEL } from '../session-start';
+import { checkAction, dailyPlanFor, placementAction, startDaily, startStage, STAGE_LABEL } from '../session-start';
 import type { useStart } from '../shared/useStart';
 
 // The pieces that show a step and its seven stages, shared by Today, the Path,
@@ -79,13 +79,7 @@ export function ContinuePath({ data, path, events, s, compact = false, bare = fa
   const lessonPath = path.lessons.get(cur.lesson.id);
   const stepCount = lessonPath?.steps.filter((x) => x.kind === 'step').length ?? 1;
   // A hold is about opening a new step. A step already begun, or one chosen on purpose, goes on.
-  if (path.hold && !target && !cur.step.started) {
-    return (
-      <Notice tone="info" title="The next step is waiting">
-        {path.hold.text}
-      </Notice>
-    );
-  }
+  if (path.hold && !target && !cur.step.started) return <HoldNotice data={data} path={path} events={events} step={cur.step} s={s} title="The next step is waiting" />;
   return (
     <div>
       {bare ? null : (
@@ -104,6 +98,47 @@ export function ContinuePath({ data, path, events, s, compact = false, bare = fa
       </Button>
       {!compact ? <p className="mt-1.5 text-sm text-ink-soft">{action.note}</p> : null}
     </div>
+  );
+}
+
+/**
+ * Why a new step waits, with what clears it and a way to start it anyway. A hold is advice: it is never shown without
+ * a button, so a lesson can always be begun. Starting the step saves nothing extra; its first answer is what makes
+ * it begun, after which nothing holds it.
+ */
+export function HoldNotice({ data, path, events, step, s, title, className }: { data: StudyData; path: PathState; events: EventRow[]; step: StepState; s: ReturnType<typeof useStart>; title: string; className?: string }) {
+  const hold = path.hold;
+  if (!hold) return null;
+  const check = path.lessonChecksWaiting.map((id) => data.lessonById.get(id)).find(Boolean);
+  const reviews = () => s.start((replace) => startDaily(data, dailyPlanFor(data, new Date(), null, undefined, '', path, events), replace));
+  return (
+    <Notice
+      tone="info"
+      className={className}
+      title={title}
+      action={
+        <>
+          {hold.due > 0 ? (
+            <Button variant="primary" busy={s.busy} onClick={reviews}>
+              Review {hold.due} due
+            </Button>
+          ) : null}
+          {hold.kind === 'lesson-checks' && check ? (
+            <LinkButton variant="primary" href={`/lesson/?id=${encodeURIComponent(check.id)}`}>
+              Take a lesson check: {check.title}
+            </LinkButton>
+          ) : null}
+          {hold.kind === 'daily-limit' ? <LinkButton href="/plan/">Change the daily limit</LinkButton> : null}
+          {hold.kind === 'unconfirmed' ? <LinkButton href="/settings/">Change the limit</LinkButton> : null}
+          <Button busy={s.busy} onClick={() => s.start((replace) => startStage(data, path, events, step.unitId, 's1', replace))}>
+            {step.again ? 'Start this step anyway' : `Meet ${step.words.length} new ${step.words.length === 1 ? 'word' : 'words'} anyway`}
+          </Button>
+        </>
+      }
+    >
+      {hold.text}
+      {hold.kind === 'unconfirmed' && hold.due === 0 && hold.nextDue ? ` None is due yet; the next comes due ${hold.nextDue === studyDateOf(new Date(), data.profile.timezone) ? 'later today' : formatDateShort(hold.nextDue)}.` : ''} Starting anyway is your choice: nothing is marked ready or learned, and reviews carry on as they come due.
+    </Notice>
   );
 }
 
@@ -202,11 +237,7 @@ export function StepRow({ data, path, events, step, total, current, s, asSteps =
       ) : null}
       {step.kind === 'step' && step.again && !step.ready && current ? <p className="mt-1.5 text-sm text-ink-soft">Words you had met before this lesson was worked in steps. Nothing waits on this step, and their review dates carry on as they were.</p> : null}
       {step.kind === 'step' && step.carried.length > 0 ? <p className="mt-1.5 text-sm text-ink-soft">Carried forward: {step.carried.map((id) => data.vocabById.get(id)?.meanings.join(' / ')).filter(Boolean).join('; ')}. They open your next sessions until recalled on two separate days.</p> : null}
-      {held ? (
-        <Notice tone="info" className="mt-3" title="This step is waiting">
-          {path.hold?.text}
-        </Notice>
-      ) : null}
+      {held ? <HoldNotice data={data} path={path} events={events} step={step} s={s} title="This step is waiting" className="mt-3" /> : null}
       {current && step.kind === 'step' && !held ? (
         <ol className="mt-3 space-y-2">
           {STAGES.map((stage) => {

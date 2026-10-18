@@ -235,7 +235,7 @@ export function TodayScreen() {
         ) : null}
       </Panel>
 
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
         {path && pathEvents && currentLesson && !open ? (
           <Panel aria-label="Current lesson">
             <h2 className="mb-2 font-semibold">{pathIsNext ? 'Next on your Path' : 'Where you are'}</h2>

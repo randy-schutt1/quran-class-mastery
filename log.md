@@ -868,6 +868,31 @@ The owner, shown the checks and the choices made in building: "Merge and publish
 Next, for the owner: on the phone, bring the app to the front (Settings should say 0.12.0), then open More → Translate ayahs, or go on with the current step as far as "Translate".
 
 
+## 2026-10-18 America/New_York — 0.12.1 on the branch `path-hold-actions`: a held step always has a way on
+
+The owner: "I'm trying to move on to prepositions module but there's no way for me to unlock it ... There's no button to take this course. Look into the issue and ensure it doesn't happen to me in the future."
+
+- Cause, from the code (the owner's own answers were not read: this cloud session holds no sync code): a new step held back by one of the Path's guards showed only a note, on the lesson page, the Path, Today and the end of a session. The one way past a hold, "Open it now for class", is shown only on a locked lesson. Prepositions was open (Question words ready) but held, so it had no button. With three lessons met in a few days, the cap of 15 words waiting for a later-day recall is the likeliest hold; which one applied on the owner's devices was not seen.
+- Fix: `HoldNotice` (`src/features/path/StepParts.tsx`) everywhere a hold is shown: "Review N due", "Take a lesson check: …", "Change the daily limit" / "Change the limit", and always "Meet N new words anyway". Nothing new is stored. `PathHold` carries `due` and `nextDue`. Today's two-card row gets `grid-cols-1` (it was 2px wider than a phone at 200% text with the notice in it). Decision-log row of 2026-10-18; CHANGELOG 0.12.1.
+- Checks, in a cloud container, in a scratch copy of the tree: typecheck and lint clean; unit tests **419 passed, 2 skipped** (one new: a held step reports what is due and when, and starting it anyway begins it and lifts the hold); build clean, scan clean; `npm run scan -- --git` clean.
+- Browser tests, Chromium only (desktop and phone setups; this container has no WebKit, and its Chromium is a different revision, so the runs used a scratch config pointing at it): layout, core, features and evidence, **68 passed, 0 failed**; the new held-step test (lesson page, Path and Today at 390px with fit, finger-size and accessibility checks and at 200% text, then "Meet 3 new words anyway" through to a begun step) passed again on the final build.
+- Not merged, not published. No database change, no upload. The copy on port 3036 and `./out` were not touched.
+
+**Not done, not seen**
+
+- WebKit (phone-webkit), including the 200% text check there. Run `npx playwright test layout` on the Mac before merging.
+- The owner's own devices: which hold applied at Prepositions.
+
+Next, for the owner: say whether to merge and publish 0.12.1, and whether to bring the copy on port 3036 up to it.
+
+## 2026-10-18, later America/New_York — 0.12.1 merged and published
+
+The owner: "Merge and deploy".
+
+- [Pull request 14](https://github.com/randy-schutt1/quran-class-mastery/pull/14): the host's preview build of `76aff84` passed. Squash-merged as `fd16f4e`; the host reports the production deployment of `fd16f4e` as completed.
+- Not checked from here: this cloud container's network policy refuses `quran-class-mastery.vercel.app`, so `health.json`, `npm run scan:hosted` and `npm run e2e:hosted` were not run against the live site. Run them on the Mac.
+- WebKit has still not run on 0.12.1 (see the entry above).
+- The copy on port 3036 was not asked about and was not touched. No database change, no upload.
 ## 2026-10-18, from about 08:30 America/New_York — branch `games-and-fixes`: six requests after using 0.12.0
 
 The owner asked for six things: practice sizes of 25, 50, 75, 100 or all; a look at a choose-the-Arabic card that wanted a word with another meaning as "also right"; no explanations under "Correct"; a game with points; analytics that accumulate; numbers that refresh. Asked to choose, the owner picked Word Rush and Ayah Hunt, game answers that never move a schedule, game time counting as study, one point total shown as levels, the three sets of lines under "Correct", and all four analytics fixes (decision log, 2026-10-18). Plan: `~/.claude/plans/there-are-few-updates-humming-meadow.md`.

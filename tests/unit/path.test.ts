@@ -11,6 +11,7 @@ import { compareWritten, sameLetters } from '@/lib/arabic-match';
 import { endSession, finalizeExam, policyOf, saveExamAnswer, startSession, submitAnswer } from '@/services/study';
 import { unlockLesson } from '@/services/plans';
 import type { AppDb } from '@/storage/db';
+import { studyDateOf } from '@/lib/time';
 import { at, freshDb, testSettings, TZ } from './fixtures';
 
 // The Path is read from the answer log. These tests give answers through the
@@ -897,6 +898,34 @@ describe('the Path, read from the answers', () => {
     path = await pathAt(at('2026-10-09', '10:45:00'));
     expect(path.current?.lesson.id).toBe('syn-l03');
     expect(path.lessons.get('syn-l03')?.reason).toBe('class');
+    expect(path.hold).toBeNull();
+  });
+
+  it('a held step says what clears the hold, and starting it anyway begins it, after which nothing holds it', async () => {
+    // Found 2026-10-18: a lesson whose earlier lessons were ready showed only "This step is waiting", with no button.
+    const c = await course();
+    await db.settings.update('local', { maxUnconfirmed: 4 });
+    const flash = (v: VocabRow): SessionItem => ({ key: '', cardId: `${v.id}|recall`, vocabId: v.id, skill: 'recall', taskType: 'flashcard', reason: 'new', state: 'pending' });
+    await play(c.vocab.slice(0, 6).map(flash), at('2026-10-09', '09:00:00'), () => false, 'lesson');
+    const now = at('2026-10-09', '10:00:00');
+    let path = await pathAt(now);
+    expect(path.hold?.kind).toBe('unconfirmed');
+    // The hold counts the reviews due now, so the screen can offer them; when none is due it says when the first comes due.
+    const recall = (await db.schedules.toArray()).filter((r) => r.skill === 'recall');
+    const dueNow = recall.filter((r) => new Date(r.due) <= now).length;
+    expect(path.hold?.due).toBe(dueNow);
+    expect(path.hold?.nextDue).toBe(dueNow > 0 ? null : studyDateOf(recall.map((r) => r.due).sort()[0], TZ));
+    const ahead = await pathAt(at('2026-10-09', '09:00:30'));
+    expect(ahead.hold?.due).toBe(0);
+    expect(ahead.hold?.nextDue).toBe(studyDateOf(recall.map((r) => r.due).sort()[0], TZ));
+    // Starting the held step: the stage builds as usual, and once its first card is answered the step is begun.
+    const unitId = path.current!.step.unitId;
+    const s1 = await build(path, unitId, 's1', now);
+    expect(s1.items.length).toBeGreaterThan(0);
+    await play(s1.items, at('2026-10-09', '10:05:00'));
+    path = await pathAt(at('2026-10-09', '10:30:00'));
+    expect(path.current?.step.unitId).toBe(unitId);
+    expect(path.current?.step.started).toBe(true);
     expect(path.hold).toBeNull();
   });
 

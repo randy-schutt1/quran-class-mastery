@@ -26,6 +26,19 @@ Asked for by the owner on 2026-10-17 in six requests, with the choices they made
   - The games earn at most 200 points a day. A round pauses itself in the background, holds back sync and the app's own update while it runs, and cannot start while an exam is open.
 - **Levels.** Study and game points form one total, worked out from the answers and never stored, shown as a level with a bar to the next on Today, Games and Progress (level 2 at 100 points, 3 at 250, 5 at 700, 10 at 2,700). Hidden with "Show points" off; a game then still shows its round score.
 - The answer order shared by reports, points and games is in `src/domain/order.ts`.
+## 0.12.1 — 2026-10-18
+
+Asked for by the owner on 2026-10-18: "I'm trying to move on to prepositions module but there's no way for me to unlock it ... There's no button to take this course. Look into the issue and ensure it doesn't happen to me in the future." Built on the branch `path-hold-actions`. No database change, no upload, no new dependency.
+
+- **The cause.** When a new step is held back (more reviews due than fit in a session, a return after days away, too many words waiting for their first later-day recall, today's new-word limit reached, or more than two lesson checks waiting), the lesson page, the Path, Today and the end of a session showed only "This step is waiting" or "The next step is waiting" with a sentence. There was no button. The one way past a hold, "Open it now for class", is shown only on a lesson that is still locked, so a lesson that was open but held could not be begun at all. With three lessons met in a few days, the cap of 15 words waiting for a later-day recall is the likeliest hold to have met the owner at Prepositions.
+- **A hold now always comes with buttons** (`HoldNotice` in `src/features/path/StepParts.tsx`, on the lesson page, the Path, Today and the end of a session):
+  - "Review N due", when reviews are due: starts today's session, which is those reviews.
+  - "Take a lesson check: …", when lesson checks are waiting: goes to the first such lesson.
+  - "Change the daily limit" (the plan) or "Change the limit" (Settings), for the two holds that are limits.
+  - "Meet N new words anyway" (or "Start this step anyway" for words met before), always: opens the step's first stage. Nothing is saved for the choice; the step's first answer makes it begun, and no hold applies to a begun step. Nothing is marked ready or learned, and reviews carry on as they come due.
+  - When words are waiting for their later-day recall and none is due yet, the notice says when the next one comes due.
+- A hold carries the reviews due now and the date the next waiting word comes due (`PathHold.due`, `PathHold.nextDue` in `src/domain/path.ts`). When a hold applies is unchanged.
+- Today's two-card row could be 2px wider than a phone at twice the text size, when a card held a long button. Its single column now shrinks to the screen (`grid-cols-1`).
 
 ## 0.12.0 — 2026-10-12
 

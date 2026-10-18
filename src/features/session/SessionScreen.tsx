@@ -22,7 +22,7 @@ import { markMilestonesSeen } from '@/services/plans';
 import { claimSession, closeExamForGrading, endSession, eventsForSession, finalizeExam, gradeExamItem, heartbeat, saveCheckpoint, saveExamAnswer, SessionClosedError, SessionConflictError, SessionOwnershipError, setExamOverride, submitAnswer } from '@/services/study';
 import { describeStorageError, getDb } from '@/storage/db';
 import { usePathEvents, useStudyData, type StudyData } from '../data';
-import { ContinuePath, Placement, StageDots } from '../path/StepParts';
+import { ContinuePath, HoldNotice, Placement, StageDots } from '../path/StepParts';
 import { findStep, pathOf, syncMilestones } from '../session-start';
 import { StartFeedback } from '../shared/OpenSessionDialog';
 import { useStart } from '../shared/useStart';
@@ -809,7 +809,14 @@ function PathNext({ session, data, fallback }: { session: SessionRow; data: Stud
     return (
       <Panel className="mt-3">
         <h2 className="font-semibold">Next</h2>
-        <p className="mt-1 text-sm text-ink-soft">{path?.hold ? path.hold.text : fallback.why}</p>
+        {path?.hold && path.current ? (
+          <>
+            <StartFeedback s={s} />
+            <HoldNotice data={data} path={path} events={pathEvents ?? []} step={path.current.step} s={s} title="The next step is waiting" className="mt-2" />
+          </>
+        ) : (
+          <p className="mt-1 text-sm text-ink-soft">{path?.hold ? path.hold.text : fallback.why}</p>
+        )}
         <div className="mt-3 flex flex-wrap gap-2">
           <LinkButton href={fallback.href} variant="primary">
             {fallback.label}
