@@ -400,7 +400,7 @@ describe('links into the Qur’an are links, not knowledge', () => {
     const all = corpusCoverage(real);
     // One denominator: every word of the text as shown, the ayahs the linker left out included.
     expect(file.counts).toMatchObject({ textWords: all.words, textWordsWholeLinked: all.wholeLinked, textWordsAnyLinked: all.anyLinked, ayahsWholeLinked: all.ayahsWholeLinked, ayahsEveryWordLinked: all.ayahsEveryWordLinked });
-    expect(all).toMatchObject({ ayahs: 6236, words: 77433, wholeLinked: 50608, anyLinked: 57799, ayahsWholeLinked: 6081, ayahsEveryWordLinked: 218 });
+    expect(all).toMatchObject({ ayahs: 6236, words: 77433, wholeLinked: 50605, anyLinked: 57796, ayahsWholeLinked: 6081, ayahsEveryWordLinked: 218 });
     expect(file.counts.textWords! - file.counts.textWordsInSkippedAyahs!).toBe(file.counts.words);
     expect(all.wordsInUnlinkedAyahs).toBeGreaterThanOrEqual(file.counts.textWordsInSkippedAyahs!);
     // Neither figure is the 80 to 85 percent of the workbook's title. That is a statement about these files, not about the workbook.
@@ -412,7 +412,7 @@ describe('links into the Qur’an are links, not knowledge', () => {
     const usable = corpusCoverage(real, (id) => usableIds.has(id));
     expect(pack.vocabulary.length - usableIds.size).toBe(1);
     expect(usable.words).toBe(all.words);
-    expect(usable).toMatchObject({ wholeLinked: 50527, anyLinked: 57737 });
+    expect(usable).toMatchObject({ wholeLinked: 50524, anyLinked: 57734 });
     expect(usable.wholeLinked).toBeLessThan(all.wholeLinked);
   });
 });

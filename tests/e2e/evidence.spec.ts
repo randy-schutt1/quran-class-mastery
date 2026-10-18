@@ -52,7 +52,7 @@ async function typedQuiz(page: Page): Promise<void> {
   await page.goto('/practice/');
   await page.getByText('Typed recall', { exact: true }).click();
   await page.getByRole('switch', { name: 'Include words I have not started' }).click();
-  await page.getByLabel('How many cards').selectOption('5');
+  await page.getByLabel('How many cards').selectOption('25');
   await page.getByRole('button', { name: 'Start practice' }).click();
   await expect(input(page)).toBeVisible();
 }

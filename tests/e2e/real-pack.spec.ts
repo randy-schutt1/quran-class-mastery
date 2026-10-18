@@ -152,7 +152,7 @@ test('real course: built in on first launch with true counts; study, path, words
   const available = Number(((await page.getByText(/cards will be drawn from \d+ available/).textContent()) ?? '').match(/from (\d+) available/)?.[1]);
   expect(available).toBeGreaterThan(400);
   expect(available).toBeLessThanOrEqual(467);
-  await page.getByLabel('How many cards').selectOption('5');
+  await page.getByLabel('How many cards').selectOption('25');
   await page.getByRole('button', { name: 'Start practice' }).click();
   const examples = await rows<{ arabicText: string; status: string }>(page, 'examples');
   expect(examples.every((e) => e.status === 'source-checked')).toBe(true);

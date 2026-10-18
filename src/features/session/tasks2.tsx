@@ -6,7 +6,7 @@ import { Button, inputClass, Notice } from '@/components/ui';
 import { entryParts } from '@/domain/cards';
 import { isVocabEligible } from '@/domain/content';
 import { formatOf } from '@/domain/formats';
-import { gradeTyped, meaningsOverlap } from '@/domain/grading';
+import { gradeTyped, sameListedMeaning } from '@/domain/grading';
 import { attachedAt, MARK_ONLY } from '@/domain/quran';
 import type { ExampleRow, Outcome, SessionItem, VocabRow } from '@/domain/types';
 import { compareWritten, decoyLetters, lettersOf, sameLetters, type Spelling } from '@/lib/arabic-match';
@@ -95,7 +95,7 @@ export function ChoiceTask({ item, vocab, data, busy, onAnswer, onInteract, chec
       {picked !== null ? (
         <div aria-live="polite">
           <Verdict right={right}>
-            {right ? (gap ? 'The ayah is shown whole above, exactly as in the text.' : 'Chosen from options. Recalling it without them is what the schedule counts.') : 'The right one is marked.'}
+            {right ? (gap ? 'The ayah is shown whole above, exactly as in the text.' : null) : 'The right one is marked.'}
             {!right && !gap && pickedWord ? (
               <span className="mt-1 block">
                 You chose <WordArabic text={pickedWord.arabic} size="row" />, which your course lists as &ldquo;{pickedWord.meanings.join(' / ')}&rdquo;.
@@ -134,7 +134,7 @@ export function ChoiceTask({ item, vocab, data, busy, onAnswer, onInteract, chec
  */
 function AlsoListed({ data, vocab }: { data: StudyData; vocab: VocabRow }) {
   const seen = new Set<string>([vocab.arabic.normalize('NFC')]);
-  const others = data.vocab.filter((o) => o.id !== vocab.id && isVocabEligible(o) && meaningsOverlap(o.meanings, vocab.meanings) && !seen.has(o.arabic.normalize('NFC')) && !!seen.add(o.arabic.normalize('NFC')));
+  const others = data.vocab.filter((o) => o.id !== vocab.id && isVocabEligible(o) && sameListedMeaning(o.meanings, vocab.meanings) && !seen.has(o.arabic.normalize('NFC')) && !!seen.add(o.arabic.normalize('NFC')));
   if (others.length === 0) return null;
   return (
     <p className="mt-2 text-center text-sm">
@@ -222,7 +222,7 @@ export function WordTilesTask({ item, vocab, data, busy, onAnswer, onInteract, c
         </>
       ) : (
         <div aria-live="polite">
-          <Verdict right={right}>{right ? 'Built from the words on screen. Recalling it without them is what the schedule counts.' : 'The entry as your course writes it is shown below.'}</Verdict>
+          <Verdict right={right}>{right ? null : 'The entry as your course writes it is shown below.'}</Verdict>
           <Answer vocab={vocab} data={data} show="both" />
           <AlsoListed data={data} vocab={vocab} />
           <Button className="mt-4 w-full" variant="primary" busy={busy} onClick={() => onAnswer({ outcome: right ? 'correct' : 'incorrect', hintCount: 0, revealed: false, response: built.join(' ') || null })}>
@@ -323,7 +323,7 @@ export function SelectAllTask({ item, vocab, data, busy, onAnswer, onInteract, c
         </Button>
       ) : (
         <div aria-live="polite">
-          <Verdict right={exact}>{exact ? 'You found every one.' : 'All the right ones are marked.'}</Verdict>
+          <Verdict right={exact}>{exact ? null : 'All the right ones are marked.'}</Verdict>
           <Button
             className="mt-4 w-full"
             variant="primary"
@@ -779,7 +779,7 @@ export function ArabicInputTask({ item, vocab, data, busy, onAnswer, onInteract,
       {shown ? (
         <div aria-live="polite">
           <Notice tone={gaveUp ? 'info' : right ? 'good' : 'error'} className="mt-4" title={gaveUp ? 'Here is the word' : right ? 'Correct' : 'Not this word'}>
-            {asListed ? 'That is the word. In this ayah it is written a little differently, as shown above.' : right ? (verdict === 'exact' ? 'Letters and marks both right.' : 'The letters are right. The marks are shown below; they are not required.') : null}
+            {asListed ? 'That is the word. In this ayah it is written a little differently, as shown above.' : right && inAyah ? (verdict === 'exact' ? 'Letters and marks both right.' : 'The letters are right. The marks are shown below; they are not required.') : null}
           </Notice>
           <Answer vocab={vocab} data={data} show="both" />
           <Button

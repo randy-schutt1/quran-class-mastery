@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptedAnswers, gradeTyped, isScoringTask, isUnaided, meaningsOverlap, resolveRating } from '@/domain/grading';
+import { acceptedAnswers, gradeTyped, isScoringTask, isUnaided, meaningsOverlap, resolveRating, sameListedMeaning } from '@/domain/grading';
 import { toCsv } from '@/lib/csv';
 import { ActiveTimer } from '@/domain/active-timer';
 
@@ -49,6 +49,58 @@ describe('typed answers', () => {
     expect(meaningsOverlap(['Soon (in a while)'], ['Soon (right away)'])).toBe(true);
     expect(meaningsOverlap(['Tree'], ['Tree(s)'])).toBe(true);
     expect(meaningsOverlap(['Tree'], ['River'])).toBe(false);
+  });
+
+  // Invented glosses, one for each way the course writes a meaning.
+  const same: [string[], string[]][] = [
+    [['Zorb'], ['zorb']],
+    [['Blick/ Wub of'], ['Blick/ wub of']],
+    [['Zorb'], ['Zorb(s)']],
+    [['Florn ...'], ['Florn']],
+    [['Quib ?'], ['Quib?']],
+    [['to Plim down'], ['to Plim Down']],
+  ];
+  const apart: [string[], string[]][] = [
+    // A slash that joins a phrase is not a choice between meanings.
+    [['Zorb'], ['Zorb/ no Wugs']],
+    // A qualifier written apart names another sense.
+    [['Zorb'], ['Zorb (paw)']],
+    [['Zorb'], ['Zorb (+nouns)']],
+    [['Zorb (+nouns)'], ['Zorb (+verbs)']],
+    // One of several listed meanings is not the meaning.
+    [['Zorb'], ['Plim/ Zorb']],
+    [['Zorb'], ['to Zorb']],
+    [['Zorb'], ['Zorb, indeed']],
+    [['Glooper'], ['Gleep → Glooper → Gloopest']],
+    // A question word is not the same word asking nothing.
+    [['Quib ...?'], ['Quib']],
+  ];
+
+  it('calls two entries both right only when the course lists the same whole meaning', () => {
+    for (const [a, b] of same) {
+      expect(sameListedMeaning(a, b)).toBe(true);
+      expect(sameListedMeaning(b, a)).toBe(true);
+    }
+    for (const [a, b] of apart) {
+      expect(sameListedMeaning(a, b)).toBe(false);
+      expect(sameListedMeaning(b, a)).toBe(false);
+    }
+  });
+
+  it('keeps out of the wrong choices anything that could be taken for the meaning, including every step of an arrow and the head of a comma phrase', () => {
+    for (const [a, b] of [...same, ...apart]) expect(meaningsOverlap(a, b)).toBe(true);
+    expect(meaningsOverlap(['Glooper'], ['Gleep → Glooper → Gloopest'])).toBe(true);
+    expect(meaningsOverlap(['Gloopest'], ['Gleep → Glooper → Gloopest'])).toBe(true);
+    expect(meaningsOverlap(['Zorb'], ['Zorb, indeed'])).toBe(true);
+    expect(meaningsOverlap(['Zorb'], ['Plim'])).toBe(false);
+    expect(meaningsOverlap(['Gleep → Glooper'], ['Plim, Zorb'])).toBe(false);
+  });
+
+  it('typed answers are checked exactly as before: the arrow and comma steps only keep choices apart', () => {
+    expect(gradeTyped('glooper', ['Gleep → Glooper → Gloopest']).matched).toBe(false);
+    expect(gradeTyped('gleep', ['Gleep → Glooper → Gloopest']).matched).toBe(true);
+    expect(gradeTyped('zorb', ['Zorb, indeed']).matched).toBe(false);
+    expect(gradeTyped('zorb', ['Zorb/ no Wugs']).matched).toBe(true);
   });
 });
 

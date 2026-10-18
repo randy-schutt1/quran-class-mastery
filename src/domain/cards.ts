@@ -3,7 +3,7 @@ import { letterDistance, sameLetters } from '@/lib/arabic-match';
 import { shuffled } from '@/lib/random';
 import { isVocabEligible, usableSegmentIndex } from './content';
 import { itemShape } from './formats';
-import { meaningsOverlap } from './grading';
+import { meaningsOverlap, sameListedMeaning } from './grading';
 import type { CourseData } from './planner';
 import { ayahByExampleId, contextChoices, exampleFromAyah, MARK_ONLY, quranExampleId } from './quran';
 import type { ExampleRow, Format, ItemReason, SessionItem, VocabRow } from './types';
@@ -213,7 +213,7 @@ export function cardMaker(input: CardMakerInput) {
   };
   const twinsOf = (v: VocabRow) => sameSpelling(course.vocab, v).filter((t) => isVocabEligible(t) && known(t.id));
   /** Entries written differently that the course lists with the same meaning, one per spelling. */
-  const partnersOf = (v: VocabRow) => reps(course.vocab.filter((o) => o.id !== v.id && isVocabEligible(o) && known(o.id) && spellingKey(o) !== spellingKey(v) && meaningsOverlap(o.meanings, v.meanings)));
+  const partnersOf = (v: VocabRow) => reps(course.vocab.filter((o) => o.id !== v.id && isVocabEligible(o) && known(o.id) && spellingKey(o) !== spellingKey(v) && sameListedMeaning(o.meanings, v.meanings)));
 
   const recallFormat: Format = input.recallInput === 'self' ? 'flash-meaning' : 'typed-meaning';
 

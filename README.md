@@ -90,7 +90,7 @@ Publishing happens from GitHub: merging into `main` deploys to the address above
 
 ## Ayahs from the whole Qur'an
 
-The course's words are linked to every ayah of the Qur'an (50,608 of 77,433 words, in 6,081 ayahs). Words in ayahs lists every ayah with a word you have started, the most readable first; each word's page shows where it occurs; practice can ask words in those ayahs. The text is Tanzil Project's Uthmani text, unchanged. The links are made by rule and are unreviewed: see [docs/ayah-links.md](docs/ayah-links.md). `npm run link:ayahs` remakes them.
+The course's words are linked to every ayah of the Qur'an (50,605 of 77,433 words, in 6,081 ayahs). Words in ayahs lists every ayah with a word you have started, the most readable first; each word's page shows where it occurs; practice can ask words in those ayahs. The text is Tanzil Project's Uthmani text, unchanged. The links are made by rule and are unreviewed: see [docs/ayah-links.md](docs/ayah-links.md). `npm run link:ayahs` remakes them.
 
 ## English beside the Arabic
 

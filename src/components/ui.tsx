@@ -2,7 +2,7 @@
 
 import { Award, ChevronDown, CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { Children, useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { STAGE_LABEL, type Stage } from '@/domain/mastery';
 import type { ContentStatus } from '@/domain/types';
 
@@ -67,7 +67,7 @@ export function Notice({ tone = 'info', title, children, action, className = '' 
       <t.Icon aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
       <div className="min-w-0 flex-1">
         {title ? <p className="font-semibold">{title}</p> : null}
-        {children ? <div className={title ? 'mt-0.5' : ''}>{children}</div> : null}
+        {Children.toArray(children).length > 0 ? <div className={title ? 'mt-0.5' : ''}>{children}</div> : null}
         {action ? <div className="mt-2.5 flex flex-wrap gap-2">{action}</div> : null}
       </div>
     </div>

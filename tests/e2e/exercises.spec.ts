@@ -342,7 +342,7 @@ test('real course: once a meaning is chosen the word is shown in an ayah with it
   await page.goto('/practice/');
   await page.getByRole('group', { name: 'How' }).getByText('Words in ayahs', { exact: true }).click();
   await page.getByRole('switch', { name: 'Include words I have not started' }).click();
-  await page.getByLabel('How many cards').selectOption('5');
+  await page.getByLabel('How many cards').selectOption('25');
   await page.getByRole('button', { name: 'Start practice' }).click();
   await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
   // A word not met before is shown to be read first; the card in its ayah follows.

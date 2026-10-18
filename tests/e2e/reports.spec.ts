@@ -152,7 +152,7 @@ test('recall after a gap keeps app-checked answers, a correction by hand and a w
   await page.clock.setFixedTime(new Date('2026-10-08T15:00:00Z'));
   await page.goto('/practice/');
   await page.getByText('Typed recall', { exact: true }).click();
-  await page.getByLabel('How many cards').selectOption('5');
+  await page.getByLabel('How many cards').selectOption('25');
   await page.getByRole('button', { name: 'Start practice' }).click();
   const input = page.getByLabel('Meaning in English');
   for (let i = 0; i < 3; i += 1) {
@@ -318,7 +318,7 @@ test.describe('the built-in course', () => {
     await page.clock.setFixedTime(new Date('2026-10-08T15:00:00Z'));
     await page.goto('/practice/');
     await page.getByText('Typed recall', { exact: true }).click();
-    await page.getByLabel('How many cards').selectOption('5');
+    await page.getByLabel('How many cards').selectOption('25');
     await page.getByRole('button', { name: 'Start practice' }).click();
     await finishSession(page);
     const held = (await rows<{ stats: { delayedCorrect: number; lastResult: string } }>(page, 'schedules')).filter((s) => s.stats.delayedCorrect >= 1 && s.stats.lastResult === 'success').length;
@@ -335,7 +335,7 @@ test.describe('the built-in course', () => {
     await page.clock.setFixedTime(new Date('2026-10-09T15:00:00Z'));
     await page.goto('/practice/');
     await page.getByText('Typed recall', { exact: true }).click();
-    await page.getByLabel('How many cards').selectOption('5');
+    await page.getByLabel('How many cards').selectOption('25');
     await page.getByRole('button', { name: 'Start practice' }).click();
     await finishSession(page, () => 'Missed it');
     await page.goto('/ayahs/');

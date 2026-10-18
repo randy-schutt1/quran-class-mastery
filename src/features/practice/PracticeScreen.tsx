@@ -30,13 +30,17 @@ const MODES: ModeInfo[] = [
   { mode: 'mixed', label: 'Mixed quiz', what: 'Typed recall, multiple choice and ayah context in turn.', counts: 'Each kind is recorded under its own heading.', examAllowed: true },
 ];
 
+/** How many cards a practice draws. "all" draws every card the selection holds. */
+const COUNTS = ['25', '50', '75', '100', 'all'] as const;
+type Count = (typeof COUNTS)[number];
+
 export function PracticeScreen() {
   const { data } = useStudyData();
   const pathEvents = usePathEvents();
   const s = useStart();
   const [mode, setMode] = useState<QuizMode>('flashcard');
   const [scope, setScope] = useState('all');
-  const [count, setCount] = useState(10);
+  const [count, setCount] = useState<Count>('25');
   const [exam, setExam] = useState(false);
   const [includeNew, setIncludeNew] = useState(false);
 
@@ -47,7 +51,7 @@ export function PracticeScreen() {
     if (scope === 'assignment') return data.plan.assignmentLessonIds;
     return [scope];
   }, [data, scope]);
-  const available = useMemo(() => (data ? quizItems(data, { mode, count: 500, lessonIds, includeNew, exam: false, title: '' }).length : 0), [data, mode, lessonIds, includeNew]);
+  const available = useMemo(() => (data ? quizItems(data, { mode, count: Infinity, lessonIds, includeNew, exam: false, title: '' }).length : 0), [data, mode, lessonIds, includeNew]);
 
   if (!data) return <Loading />;
   if (data.vocab.length === 0) {
@@ -68,6 +72,7 @@ export function PracticeScreen() {
   const scopeLabel = scope === 'all' ? 'all lessons' : scope === 'assignment' ? 'class assignment' : scope.startsWith('part:') ? (data.pack?.outline.find((p) => p.id === scope.slice(5))?.title ?? 'part') : (data.lessonById.get(scope)?.title ?? 'lesson');
   const title = `${isExam ? 'Exam' : info.label}: ${scopeLabel}`;
   const assignment = data.plan.assignmentLessonIds.length > 0;
+  const drawn = count === 'all' ? Infinity : Number(count);
 
   return (
     <div>
@@ -116,10 +121,10 @@ export function PracticeScreen() {
           </Field>
           <Field label="How many cards">
             {({ id }) => (
-              <select id={id} className={inputClass} value={count} onChange={(e) => setCount(Number(e.target.value))}>
-                {[5, 10, 15, 20, 30].map((n) => (
+              <select id={id} className={inputClass} value={count} onChange={(e) => setCount(e.target.value as Count)}>
+                {COUNTS.map((n) => (
                   <option key={n} value={n}>
-                    {n}
+                    {n === 'all' ? 'All' : n}
                   </option>
                 ))}
               </select>
@@ -143,9 +148,11 @@ export function PracticeScreen() {
             ? mode === 'context'
               ? 'No words in this selection have a usable ayah example yet, or none have been started. Try “Include words I have not started” or a wider selection.'
               : 'No words in this selection have been started yet. Learn some from the Path, or turn on “Include words I have not started”.'
-            : `${Math.min(count, available)} cards will be drawn from ${available} available.`}
+            : count === 'all'
+                ? `All ${available} available ${available === 1 ? 'card' : 'cards'} will be drawn.`
+                : `${Math.min(drawn, available)} cards will be drawn from ${available} available.`}
         </p>
-        <Button className="mt-3 w-full sm:w-auto" variant="primary" busy={s.busy} disabled={available === 0} onClick={() => s.start((replace) => startQuiz(data, { mode, count, lessonIds, includeNew, exam: isExam, title, kind: isExam && scope === 'assignment' ? 'classprep' : undefined }, replace))}>
+        <Button className="mt-3 w-full sm:w-auto" variant="primary" busy={s.busy} disabled={available === 0} onClick={() => s.start((replace) => startQuiz(data, { mode, count: drawn, lessonIds, includeNew, exam: isExam, title, kind: isExam && scope === 'assignment' ? 'classprep' : undefined }, replace))}>
           Start {isExam ? 'exam' : 'practice'}
         </Button>
       </Panel>
