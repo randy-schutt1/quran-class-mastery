@@ -244,7 +244,8 @@ test('Today offers one next action in each state (first day, session open, more 
   for (const name of [/Study plan/, /Words in ayahs/, /Library/, /Weekly report/, /Settings/, /Owner tools/]) await expect(rest.getByRole('link', { name }).first()).toBeVisible();
   if (onPhone) await page.keyboard.press('Escape');
   await page.goto('/progress/');
-  await expect(page.getByRole('link', { name: 'Weekly report' })).toBeVisible();
+  // The page's own link: on a wide screen the side list has one too.
+  await expect(page.locator('main').getByRole('link', { name: 'Weekly report' })).toBeVisible();
   for (const title of ['Where you stand', 'Recall after a gap', 'Words that need attention', 'By kind of practice', 'First recall on a later day', 'By exercise', 'Is the practice working?', 'Where your words are', 'Reviews', 'Consistency', 'Milestones']) await expect(page.getByRole('heading', { name: title, exact: true })).toHaveCount(1);
   // On the Path the way on comes first.
   await page.goto('/path/');

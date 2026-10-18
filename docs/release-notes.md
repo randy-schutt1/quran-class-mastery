@@ -1,8 +1,8 @@
 # Release notes
 
-## 0.13.0 — games, levels, and numbers that add up (not merged yet)
+## 0.13.0 — 2026-10-18 — games, levels, and numbers that add up
 
-Built on the branch `games-and-fixes` from your six requests of 2026-10-17 and the choices you made. Not merged and not published: that waits for your word. Nothing was uploaded or changed in your database.
+Built from your six requests of 2026-10-17 and the choices you made, and published on 2026-10-18 on your "Merge and publish, and update the copy on port 3036". Nothing was uploaded or changed in your database.
 
 **What changes for you**
 

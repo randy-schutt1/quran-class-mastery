@@ -1,6 +1,6 @@
 {
   "name": "quran-class-mastery",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "private": true,
   "description": "Private, local-first Quran vocabulary study companion.",
   "scripts": {
@@ -29,7 +29,7 @@
     "files:check": "node scripts/private-files.mjs check",
     "files:reader": "node scripts/private-files.mjs reader",
     "scan:hosted": "node scripts/scan-hosted.mjs https://quran-class-mastery.vercel.app",
-    "e2e:hosted": "E2E_BASE_URL=https://quran-class-mastery.vercel.app playwright test core updates layout real-pack exercises own-files",
+    "e2e:hosted": "E2E_BASE_URL=https://quran-class-mastery.vercel.app playwright test core updates layout real-pack exercises own-files games",
     "deploy": "vercel deploy --prod --yes && npm run scan:hosted",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
     "build:public": "QCM_BUNDLE_COURSE=0 npm run build"

@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.13.0 — on the branch `games-and-fixes`, not merged
+## 0.13.0 — 2026-10-18
 
-Asked for by the owner on 2026-10-17 in six requests, with the choices they made when asked (`docs/decision-log.md`, 2026-10-18). No database change, no upload, no new dependency. The version number is set at the merge the owner asks for.
+Asked for by the owner on 2026-10-17 in six requests, with the choices they made when asked (`docs/decision-log.md`, 2026-10-18), built on the branch `games-and-fixes` and merged on the owner's "Merge and publish, and update the copy on port 3036". No database change, no upload, no new dependency.
 
 - **Practice: How many cards** offers 25, 50, 75, 100 or All, 25 by default (5 to 30 before). It is chosen each time and not saved.
 - **"Also right" only for the same meaning.** A choose-the-Arabic card wanted a second word as "also right" because the check for a shared meaning split every gloss at a slash, and one gloss uses a slash inside a phrase rather than between two meanings. There are now two checks (`src/domain/grading.ts`):
