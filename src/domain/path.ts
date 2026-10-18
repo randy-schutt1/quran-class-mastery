@@ -172,9 +172,18 @@ export function checkRuns(events: EventRow[]): CheckRun[] {
   return [...runs.values()].sort((a, b) => a.at.localeCompare(b.at));
 }
 
+/**
+ * Why a new step waits. A hold is advice, never a lock: the screens that show it always offer what clears it and a way
+ * to start the step anyway (owner, 2026-10-18, after a held lesson showed no button at all). Once the step's first
+ * answer is saved it is begun, and no hold applies to it again.
+ */
 export interface PathHold {
   kind: 'unconfirmed' | 'reviews' | 'away' | 'daily-limit' | 'lesson-checks';
   text: string;
+  /** Reviews due now, which a review session clears. */
+  due: number;
+  /** The study date on which the next word still waiting for its later-day recall comes due; null when one is due now or none waits. */
+  nextDue: string | null;
 }
 
 export interface PathState {
@@ -565,16 +574,19 @@ export function buildPath(input: PathInput): PathState {
     for (const e of events) if (e.taskType === 'teach' && e.stage === 's1' && !metBefore(e.vocabId, e.happenedAt) && (!firstMet.has(e.vocabId) || e.studyDate < (firstMet.get(e.vocabId) as string))) firstMet.set(e.vocabId, e.studyDate);
     const enteredToday = [...firstMet.values()].filter((d) => d === today).length;
     const newHere = current.step.words.filter((id) => !recall.has(id)).length;
+    const waiting = live.filter((s) => s.stats.delayedCorrect === 0);
+    const nextDue = waiting.some((s) => isDue(s, now)) ? null : (waiting.map((s) => s.due).sort()[0] ?? null);
+    const of = (kind: PathHold['kind'], text: string): PathHold => ({ kind, text, due: due.length, nextDue: nextDue ? studyDateOf(nextDue, tz) : null });
     if (lastStudy && diffDays(lastStudy, today) >= PATH.comebackAfterDays && due.length > 0) {
-      hold = { kind: 'away', text: `Welcome back. ${due.length} ${due.length === 1 ? 'review is' : 'reviews are'} waiting from before; do those first, then the next step opens.` };
+      hold = of('away', `Welcome back. ${due.length} ${due.length === 1 ? 'review is' : 'reviews are'} waiting from before; do those first, then the next step opens.`);
     } else if (due.length > perSession) {
-      hold = { kind: 'reviews', text: `${due.length} reviews are due, more than fit in one session. New words wait until they do.` };
+      hold = of('reviews', `${due.length} reviews are due, more than fit in one session. New words wait until they do.`);
     } else if (unconfirmed >= settings.maxUnconfirmed) {
-      hold = { kind: 'unconfirmed', text: `${unconfirmed} words are waiting for their first recall on a later day. Review them as they come due, then the next step opens.` };
+      hold = of('unconfirmed', `${unconfirmed} words are waiting for their first recall on a later day, and the limit in Settings is ${settings.maxUnconfirmed}. Review them as they come due, then the next step opens.`);
     } else if (enteredToday > 0 && enteredToday + newHere > plan.newPerDay) {
-      hold = { kind: 'daily-limit', text: `Today's limit of ${plan.newPerDay} new words is reached. The next step opens tomorrow, or raise the limit in your plan.` };
+      hold = of('daily-limit', `Today's limit of ${plan.newPerDay} new words is reached. The next step opens tomorrow, or raise the limit in your plan.`);
     } else if (!(out.get(current.lesson.id)?.steps.some((s) => s.started) ?? false) && lessonChecksWaiting.length > PATH.maxOpenLessonChecks) {
-      hold = { kind: 'lesson-checks', text: `${lessonChecksWaiting.length} lesson checks are waiting. Take one, then the next lesson opens.` };
+      hold = of('lesson-checks', `${lessonChecksWaiting.length} lesson checks are waiting. Take one, then the next lesson opens.`);
     }
   }
 
