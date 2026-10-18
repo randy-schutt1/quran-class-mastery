@@ -11,6 +11,7 @@ import { isScoringTask } from '@/domain/grading';
 import { XP, xpForEvents } from '@/domain/xp';
 import type { EventRow, MilestoneRow, SessionItem, SessionRow, VocabRow } from '@/domain/types';
 import { sameSpelling } from '@/domain/planner';
+import { markOnScreen } from '@/lib/on-screen';
 import { useLive, tabId } from '@/lib/use-live';
 import { formatMinutes, formatRelativeDue, studyDateOf } from '@/lib/time';
 import { downloadText, exportBackup } from '@/services/backup';
@@ -70,6 +71,13 @@ export function SessionScreen() {
   if (resolved && openId && openId !== sessionId) setSessionId(openId);
 
   const session = useSessionRow(sessionId);
+  // While an open session is on screen, what other devices send waits (src/services/sync.ts).
+  const showingOpen = !!session && (session.status === 'active' || session.status === 'grading');
+  useEffect(() => {
+    if (!showingOpen) return;
+    markOnScreen('session', true);
+    return () => markOnScreen('session', false);
+  }, [showingOpen]);
 
   if (!data || !resolved || session === undefined) return <Loading label="Opening your session" />;
   if (!session) {
@@ -416,7 +424,7 @@ function Runner({ session, data }: { session: SessionRow; data: StudyData }) {
         <p>
           {done} of {session.items.length} cards are done and already saved. If you leave, Today will offer to resume from card {Math.min(done + 1, session.items.length)}.
         </p>
-        {session.exam ? <p className="mt-2 text-sm text-ink-soft">Finishing now grades only the questions you answered. Unanswered questions are not recorded as attempts.</p> : <p className="mt-2 text-sm text-ink-soft">Ending now closes the session and shows the summary. Cards you did not reach stay on their schedule.</p>}
+        {session.exam ? <p className="mt-2 text-sm text-ink-soft">Finishing now grades only the questions you answered. Unanswered questions are not recorded as attempts, and a check finished before every question is answered does not count toward passing.</p> : <p className="mt-2 text-sm text-ink-soft">Ending now closes the session and shows the summary. Cards you did not reach stay on their schedule.</p>}
         {closing ? (
           <p className="mt-2 text-sm">
             {closing === 'shown'

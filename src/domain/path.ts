@@ -288,7 +288,7 @@ function earnedBy(words: string[], vocabById: Map<string, VocabRow>, events: Eve
 function evaluatePlacement(step: StepState, vocabById: Map<string, VocabRow>, events: EventRow[], tz: string, stuck: Set<string>): void {
   const which = earnedBy(step.words, vocabById, events);
   // As in a step check, an answer corrected by hand on the results page does not confirm a word.
-  const held = which((e) => e.stage === 'placement' && recallAnswer(e) && e.outcome === 'correct' && !e.manualOverride);
+  const held = which((e) => e.stage === 'placement' && recallAnswer(e) && e.outcome === 'correct' && !e.manualOverride && !e.partial);
   const left = step.words.filter((w) => !held.has(w));
   const complete = checkRuns(events.filter((e) => e.stage === 'placement')).filter((r) => r.complete);
   const lastRunAt = complete.length ? complete[complete.length - 1].at : null;
@@ -321,7 +321,8 @@ function evaluate(step: StepState, vocabById: Map<string, VocabRow>, events: Eve
   // An answer the learner corrected by hand on the results page is kept as correct in the log, but it does not pass a
   // check: the check is the one place where the app's own judgment has to stand. A wording that really is right can be
   // added to the word's accepted answers, after which it passes by itself.
-  const checked = which((e) => (e.stage === 's6' || e.stage === 's6r') && recallAnswer(e) && e.outcome === 'correct' && !e.manualOverride);
+  // An answer from a sitting left with questions unanswered (`partial`, since 0.13.0) is study, not a check taken.
+  const checked = which((e) => (e.stage === 's6' || e.stage === 's6r') && recallAnswer(e) && e.outcome === 'correct' && !e.manualOverride && !e.partial);
 
   // A check run is one sitting of the check, or of a re-check. It counts once every question in it was answered.
   const sittings = checkRuns(events.filter((e) => e.stage === 's6' || e.stage === 's6r'));
@@ -336,7 +337,7 @@ function evaluate(step: StepState, vocabById: Map<string, VocabRow>, events: Eve
   // re-check has them right. (Within the pass mark, a slip on one of those is let go.)
   const lowScore = lastFull && lastFull.correct / lastFull.answered < passShare ? lastFull.correct / lastFull.answered : null;
   const chosenWrong = new Set(lowScore === null || !lastFull ? [] : events.filter((e) => e.stage === 's6' && (e.sessionId ?? e.id) === lastFull.id && !recallAnswer(e) && e.outcome !== 'correct').map((e) => e.vocabId));
-  const chosenRight = which((e) => e.stage === 's6r' && !recallAnswer(e) && e.outcome === 'correct' && !!lastFull && e.happenedAt > lastFull.at);
+  const chosenRight = which((e) => e.stage === 's6r' && !recallAnswer(e) && e.outcome === 'correct' && !e.partial && !!lastFull && e.happenedAt > lastFull.at);
   const needTyped = words.filter((w) => !checked.has(w));
   const needArabic = words.filter((w) => chosenWrong.has(w) && !chosenRight.has(w));
 

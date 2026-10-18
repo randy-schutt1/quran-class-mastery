@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { buildDailyPlan, buildLessonSession, buildQuiz, chunkIntroductions, interleave, lessonAccess, pickDistractors } from '@/domain/planner';
 import { meaningsOverlap } from '@/domain/grading';
 import type { SessionItem, SessionRow } from '@/domain/types';
-import { claimSession, endSession, finalizeExam, saveExamAnswer, SessionConflictError, SessionOwnershipError, setExamOverride, startSession, submitAnswer, ActiveSessionExistsError, type AnswerInput } from '@/services/study';
+import { claimSession, closeExamForGrading, endSession, finalizeExam, saveExamAnswer, SessionConflictError, SessionOwnershipError, setExamOverride, startSession, submitAnswer, ActiveSessionExistsError, type AnswerInput } from '@/services/study';
 import { savePlan } from '@/services/plans';
 import type { AppDb } from '@/storage/db';
 import { at, freshDb, testPlan, testProfile, testSettings } from './fixtures';
@@ -365,6 +365,68 @@ describe('exam mode', () => {
     expect(events.length).toBe(1);
     expect(events[0].outcome).toBe('incorrect');
     expect(events[0].rating).toBe('again');
+    // A sitting with questions unanswered is study, not a check taken.
+    expect(events[0].partial).toBe(true);
+  });
+
+  async function twoOfFive(): Promise<{ s: SessionRow; ids: string[] }> {
+    const c = await course();
+    const words = c.vocab.slice(0, 5);
+    const items: SessionItem[] = words.map((v, i) => ({ key: `k${i}`, cardId: `${v.id}|recall`, vocabId: v.id, skill: 'recall' as const, taskType: 'typed' as const, reason: 'quiz' as const, state: 'pending' as const }));
+    let s = await open(items, at('2026-10-09'), true);
+    const base = { sessionId: s.id, tabId: TAB, startedAt: at('2026-10-09', '12:00:10'), activeMs: 6000, choiceId: null };
+    s = await saveExamAnswer({ ...base, itemKey: 'i0', expectedRevision: s.revision, now: at('2026-10-09', '12:00:20'), text: words[0].meanings[0] });
+    s = await saveExamAnswer({ ...base, itemKey: 'i1', expectedRevision: s.revision, now: at('2026-10-09', '12:00:30'), text: 'not it' });
+    return { s, ids: words.map((w) => w.id) };
+  }
+
+  it('ending an exam with questions left saves the answers given, marked as a sitting left unfinished, and only once', async () => {
+    const { s, ids } = await twoOfFive();
+    const ended = await endSession(s.id, at('2026-10-09', '12:01:00'));
+    expect(ended?.status).toBe('completed');
+    const events = await db.events.orderBy('happenedAt').toArray();
+    expect(events.map((e) => [e.vocabId, e.outcome, e.partial, e.exam])).toEqual([
+      [ids[0], 'correct', true, true],
+      [ids[1], 'incorrect', true, true],
+    ]);
+    // Typed answers move their schedules as any answer does.
+    expect((await db.schedules.get(`${ids[0]}|recall`))?.stats.attempts).toBe(1);
+    expect((await db.days.get('2026-10-09'))?.attempts).toBe(2);
+    await endSession(s.id, at('2026-10-09', '12:02:00'));
+    await finalizeExam(s.id, at('2026-10-09', '12:03:00'));
+    expect(await db.events.count()).toBe(2);
+  });
+
+  it('ending an exam from its results page saves its answers, with the corrections made there', async () => {
+    const { s } = await twoOfFive();
+    await closeExamForGrading(s.id);
+    await setExamOverride(s.id, 'i1', 'correct');
+    await endSession(s.id, at('2026-10-09', '12:01:00'));
+    const events = await db.events.orderBy('happenedAt').toArray();
+    expect(events.map((e) => [e.outcome, e.manualOverride, e.partial])).toEqual([
+      ['correct', false, true],
+      ['correct', true, true],
+    ]);
+  });
+
+  it('starting another session in place of an open exam saves the exam’s answers first', async () => {
+    const { s, ids } = await twoOfFive();
+    const next = await startSession({ kind: 'daily', title: 'Next', exam: false, items: flashItems([ids[4]]), budgetMinutes: 10, scope: null }, TAB, at('2026-10-09', '12:05:00'), true);
+    expect(next.status).toBe('active');
+    expect((await db.sessions.get(s.id))?.status).toBe('abandoned');
+    const events = await db.events.toArray();
+    expect(events.length).toBe(2);
+    expect(events.every((e) => e.partial && e.sessionId === s.id)).toBe(true);
+  });
+
+  it('an exam with every question answered is not marked unfinished', async () => {
+    const c = await course();
+    const [a] = c.vocab;
+    let s = await open([{ key: 'x', cardId: `${a.id}|recall`, vocabId: a.id, skill: 'recall', taskType: 'typed', reason: 'quiz', state: 'pending' }], at('2026-10-09'), true);
+    s = await saveExamAnswer({ sessionId: s.id, tabId: TAB, itemKey: 'i0', expectedRevision: s.revision, startedAt: at('2026-10-09'), now: at('2026-10-09', '12:00:20'), activeMs: 5000, text: a.meanings[0], choiceId: null });
+    await finalizeExam(s.id, at('2026-10-09', '12:05:00'));
+    const [e] = await db.events.toArray();
+    expect(e.partial).toBeUndefined();
   });
 });
 

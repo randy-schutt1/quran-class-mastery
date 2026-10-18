@@ -21,6 +21,7 @@ import { StartFeedback } from '../shared/OpenSessionDialog';
 import { useStart } from '../shared/useStart';
 
 const WEEKDAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const NO_MILESTONES: MilestoneRow[] = [];
 const SESSION_MINUTES = [5, 10, 15, 20, 30];
 
 const REASON_LABEL: Partial<Record<ItemReason, (n: number) => string>> = {
@@ -43,29 +44,24 @@ export function TodayScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmEnd, setConfirmEnd] = useState(false);
-  const [unseen, setUnseen] = useState<MilestoneRow[]>([]);
   const recent = useLive(() => getDb().events.orderBy('happenedAt').reverse().limit(200).toArray(), []).data;
   const profile = useLive(() => syncStatus(), []).data;
+  // Read live, so a milestone that arrives with another device's answers shows without opening Today again.
+  const unseen = useLive(async () => (await getDb().milestones.toArray()).filter((m) => !m.seenAt).sort((a, b) => a.achievedAt.localeCompare(b.achievedAt)), []).data ?? NO_MILESTONES;
   const meta = useLive(async () => ({ lastBackupAt: (await getDb().meta.get('lastBackupAt'))?.value as string | undefined, events: await getDb().events.count(), classSessions: await getDb().sessions.where('status').equals('completed').toArray() }), []).data;
 
   const pace = useMemo(() => (recent ? observedSeconds([...recent].reverse()) : null), [recent]);
   const path = useMemo(() => (data && pathEvents && data.vocab.length > 0 ? pathOf(data, pathEvents, now) : null), [data, pathEvents, now]);
   const plan = useMemo(() => (data && path && pathEvents && !data.openSession ? dailyPlanFor(data, now, pace, minutes ?? undefined, '', path, pathEvents) : null), [data, path, pathEvents, now, pace, minutes]);
 
+  // Awarding milestones looks at schedules, study days and the Path. Run it again whenever any of those has moved,
+  // here or by sync: a word reaching its retention milestone changes no count, so the milestones on schedules are counted.
+  const progressMark = data ? `${data.schedules.length}:${data.schedules.filter((x) => x.stats.milestoneAt).length}:${data.days.filter((d) => d.attempts > 0).length}:${path?.stepsReady ?? ''}` : '';
   useEffect(() => {
     if (!data) return;
-    let cancelled = false;
-    (async () => {
-      await syncMilestones(data, new Date(), path);
-      const rows = await getDb().milestones.toArray();
-      if (!cancelled) setUnseen(rows.filter((m) => !m.seenAt).sort((a, b) => a.achievedAt.localeCompare(b.achievedAt)));
-    })().catch((err) => void logError('today.milestones', err));
-    return () => {
-      cancelled = true;
-    };
-    // Recompute when the amount of study changes, not on every render.
+    syncMilestones(data, new Date(), path).catch((err) => void logError('today.milestones', err));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data?.schedules.length, data?.days.length, path?.stepsReady]);
+  }, [progressMark]);
 
   if (!data) return <Loading />;
 
@@ -129,7 +125,7 @@ export function TodayScreen() {
       </header>
 
       {unseen.length > 0 && data.settings.celebrations ? (
-        <Notice tone="milestone" className="mb-4" title={unseen[unseen.length - 1].title} action={<Button onClick={() => { void markMilestonesSeen(unseen.map((m) => m.id)); setUnseen([]); }}>Dismiss</Button>}>
+        <Notice tone="milestone" className="mb-4" title={unseen[unseen.length - 1].title} action={<Button onClick={() => void markMilestonesSeen(unseen.map((m) => m.id))}>Dismiss</Button>}>
           {unseen[unseen.length - 1].detail}
           {unseen.length > 1 ? ` (${unseen.length - 1} more on the Progress page.)` : ''}
         </Notice>
@@ -355,7 +351,13 @@ export function TodayScreen() {
           </>
         }
       >
-        <p>The {openDone} answers already given stay saved. The cards you did not reach keep their normal schedule and will come up again.</p>
+        {open?.exam ? (
+          <p>
+            The {openDone} {openDone === 1 ? 'answer' : 'answers'} given so far are checked and saved as the app checks them; questions not reached are not recorded. A check ended before every question is answered does not count toward passing. To correct the check first, resume it and choose Finish and see results.
+          </p>
+        ) : (
+          <p>The {openDone} answers already given stay saved. The cards you did not reach keep their normal schedule and will come up again.</p>
+        )}
         {open?.items[open.position]?.checkpoint?.close ? (
           <p className="mt-2 text-sm">
             {open.items[open.position].checkpoint?.first

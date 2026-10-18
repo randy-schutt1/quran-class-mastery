@@ -77,8 +77,8 @@ export async function startSession(draft: NewSession, tabId: string, now = new D
     if (open.length > 0) {
       if (!replaceOpen) throw new ActiveSessionExistsError(open[0].id);
       for (const s of open) {
-        // A card that had already shown its answer is saved before its session is set aside.
-        const closed = await closeOpenCard(db, s);
+        // A card that had already shown its answer is saved before its session is set aside, and so are an exam's answers.
+        const closed = s.exam ? (await commitExamAnswers(db, s)).session : await closeOpenCard(db, s);
         await db.sessions.put({ ...closed, status: 'abandoned', endedAt: now.toISOString(), updatedAt: now.toISOString(), revision: s.revision + 1 });
       }
     }
@@ -117,7 +117,8 @@ export async function endSession(sessionId: string, now = new Date()): Promise<S
   return db.transaction('rw', CARD_TABLES(db), async () => {
     const before = await db.sessions.get(sessionId);
     if (!before || before.status === 'completed' || before.status === 'abandoned') return before;
-    const s = await closeOpenCard(db, before);
+    // An exam's answers wait on the session until its results are saved. Ending it saves them as they stand.
+    const s = before.exam ? (await commitExamAnswers(db, before)).session : await closeOpenCard(db, before);
     const answered = s.items.some((i) => i.state === 'done');
     const next: SessionRow = { ...s, status: answered ? 'completed' : 'abandoned', endedAt: now.toISOString(), updatedAt: now.toISOString(), revision: s.revision + 1 };
     await db.sessions.put(next);
@@ -196,7 +197,7 @@ async function bumpDays(db: AppDb, event: EventRow, plans: PlanRow[]): Promise<b
 }
 
 /** Every table a saved card touches. */
-const CARD_TABLES = (db: AppDb) => [db.events, db.schedules, db.sessions, db.days, db.plans, db.profile, db.settings, db.vocab];
+const CARD_TABLES = (db: AppDb) => [db.events, db.schedules, db.sessions, db.days, db.plans, db.profile, db.settings, db.vocab, db.annotations];
 
 export interface CheckpointInput {
   sessionId: string;
@@ -253,6 +254,8 @@ interface EventDraft {
   restored?: boolean;
   /** Saved by the session being ended, not by the learner going on. */
   closed?: boolean;
+  /** From a check or exam left with questions unanswered. */
+  partial?: boolean;
 }
 
 /** Cards answered since this word's answer was last on screen in this session, or null if it has not been. */
@@ -346,6 +349,7 @@ async function recordAttempt(db: AppDb, d: EventDraft, plans: PlanRow[]): Promis
   };
   if (d.restored) event.restored = true;
   if (d.closed) event.closed = true;
+  if (d.partial) event.partial = true;
   if (item.requeueOf && item.returnKind !== 'filler') event.returned = item.returnKind ?? 'retry';
   if (practice) event.practice = true;
   if (item.unitWords) event.unitWords = item.unitWords;
@@ -785,62 +789,73 @@ export async function setExamOverride(sessionId: string, itemKey: string, overri
 }
 
 /**
- * Commit an exam: one event per answered item, in one transaction. Command ids
- * derive from the session and item, so finishing twice cannot double count.
+ * Save an exam's answers: one event per answered item. Command ids derive from
+ * the session and item, so saving twice cannot double count. A sitting with
+ * questions unanswered marks its answers `partial`: they count as study, never
+ * as a check taken. Runs inside the caller's transaction and returns the
+ * session with each saved item's event id; the caller sets its status.
  */
+async function commitExamAnswers(db: AppDb, session: SessionRow): Promise<{ session: SessionRow; grades: ExamGrade[] }> {
+  const [profile, settings, plans] = await Promise.all([db.profile.get('local'), db.settings.get('local'), db.plans.toArray()]);
+  if (!profile || !settings) throw new Error('Profile is not set up.');
+  const vocabIds = [...new Set(session.items.map((i) => i.vocabId))];
+  const vocabRows = (await db.vocab.bulkGet(vocabIds)).filter((v): v is VocabRow => !!v);
+  const vocabById = new Map(vocabRows.map((v) => [v.id, v]));
+  const notes = new Map((await db.annotations.bulkGet(vocabIds)).filter(Boolean).map((a) => [a!.vocabId, a!]));
+  const allVocab = await db.vocab.toArray();
+  const partial = session.items.some((i) => !i.response);
+
+  const working: SessionRow = { ...session, items: session.items.map((i) => ({ ...i })) };
+  const grades: ExamGrade[] = [];
+  for (let idx = 0; idx < working.items.length; idx += 1) {
+    const item = working.items[idx];
+    const vocab = vocabById.get(item.vocabId);
+    const siblings = vocab ? allVocab.filter((o) => o.id !== vocab.id && !o.retired && o.arabic === vocab.arabic).flatMap((o) => o.meanings) : [];
+    const grade = gradeExamItem(item, vocab, [...(notes.get(item.vocabId)?.acceptedAnswers ?? []), ...siblings]);
+    grades.push(grade);
+    if (!grade.answered || item.eventId || !item.response) continue;
+    const commandId = `${session.id}:${item.key}`;
+    const dup = await db.events.where('commandId').equals(commandId).first();
+    if (dup) {
+      item.eventId = dup.id;
+      continue;
+    }
+    const { event } = await recordAttempt(
+      db,
+      {
+        commandId,
+        session: working,
+        item,
+        itemIndex: idx,
+        outcome: grade.correct ? 'correct' : 'incorrect',
+        hintCount: 0,
+        revealed: false,
+        selfRating: 'good',
+        response: item.response.text ?? item.response.choiceId,
+        manualOverride: grade.overridden,
+        confidence: null,
+        startedAt: new Date(item.response.startedAt),
+        happenedAt: new Date(item.response.answeredAt),
+        activeMs: item.response.activeMs,
+        timezone: profile.timezone,
+        settings,
+        vocab,
+        partial,
+      },
+      plans,
+    );
+    item.eventId = event.id;
+  }
+  return { session: working, grades };
+}
+
+/** Commit an exam from its results page: its answers are saved and the session is finished. */
 export async function finalizeExam(sessionId: string, now = new Date()): Promise<{ session: SessionRow; grades: ExamGrade[] }> {
   const db = getDb();
-  return db.transaction('rw', [db.events, db.schedules, db.sessions, db.days, db.plans, db.profile, db.settings, db.vocab, db.annotations], async () => {
+  return db.transaction('rw', CARD_TABLES(db), async () => {
     const session = await db.sessions.get(sessionId);
     if (!session) throw new Error('Session not found.');
-    const [profile, settings, plans] = await Promise.all([db.profile.get('local'), db.settings.get('local'), db.plans.toArray()]);
-    if (!profile || !settings) throw new Error('Profile is not set up.');
-    const vocabIds = [...new Set(session.items.map((i) => i.vocabId))];
-    const vocabRows = (await db.vocab.bulkGet(vocabIds)).filter((v): v is VocabRow => !!v);
-    const vocabById = new Map(vocabRows.map((v) => [v.id, v]));
-    const notes = new Map((await db.annotations.bulkGet(vocabIds)).filter(Boolean).map((a) => [a!.vocabId, a!]));
-    const allVocab = await db.vocab.toArray();
-
-    const working: SessionRow = { ...session, items: session.items.map((i) => ({ ...i })) };
-    const grades: ExamGrade[] = [];
-    for (let idx = 0; idx < working.items.length; idx += 1) {
-      const item = working.items[idx];
-      const vocab = vocabById.get(item.vocabId);
-      const siblings = vocab ? allVocab.filter((o) => o.id !== vocab.id && !o.retired && o.arabic === vocab.arabic).flatMap((o) => o.meanings) : [];
-      const grade = gradeExamItem(item, vocab, [...(notes.get(item.vocabId)?.acceptedAnswers ?? []), ...siblings]);
-      grades.push(grade);
-      if (!grade.answered || item.eventId || !item.response) continue;
-      const commandId = `${session.id}:${item.key}`;
-      const dup = await db.events.where('commandId').equals(commandId).first();
-      if (dup) {
-        item.eventId = dup.id;
-        continue;
-      }
-      const { event } = await recordAttempt(
-        db,
-        {
-          commandId,
-          session: working,
-          item,
-          itemIndex: idx,
-          outcome: grade.correct ? 'correct' : 'incorrect',
-          hintCount: 0,
-          revealed: false,
-          selfRating: 'good',
-          response: item.response.text ?? item.response.choiceId,
-          manualOverride: grade.overridden,
-          confidence: null,
-          startedAt: new Date(item.response.startedAt),
-          happenedAt: new Date(item.response.answeredAt),
-          activeMs: item.response.activeMs,
-          timezone: profile.timezone,
-          settings,
-          vocab,
-        },
-        plans,
-      );
-      item.eventId = event.id;
-    }
+    const { session: working, grades } = await commitExamAnswers(db, session);
     const iso = now.toISOString();
     const next: SessionRow = { ...working, status: 'completed', endedAt: iso, updatedAt: iso, revision: session.revision + 1 };
     await db.sessions.put(next);

@@ -867,3 +867,19 @@ The owner, shown the checks and the choices made in building: "Merge and publish
 
 Next, for the owner: on the phone, bring the app to the front (Settings should say 0.12.0), then open More → Translate ayahs, or go on with the current step as far as "Translate".
 
+
+## 2026-10-18, from about 08:30 America/New_York — branch `games-and-fixes`: six requests after using 0.12.0
+
+The owner asked for six things: practice sizes of 25, 50, 75, 100 or all; a look at a choose-the-Arabic card that wanted a word with another meaning as "also right"; no explanations under "Correct"; a game with points; analytics that accumulate; numbers that refresh. Asked to choose, the owner picked Word Rush and Ayah Hunt, game answers that never move a schedule, game time counting as study, one point total shown as levels, the three sets of lines under "Correct", and all four analytics fixes (decision log, 2026-10-18). Plan: `~/.claude/plans/there-are-few-updates-humming-meadow.md`.
+
+Checkpoint 1 (commit `840f1b2`):
+- Practice: How many cards is 25, 50, 75, 100 or All, default 25.
+- The card's fault was in code, not the course: the check for "the same meaning" split every gloss at a slash, so an entry whose gloss joins two words with a slash was read as also meaning the first of them. Two relations now: a broad one keeps a plausibly right word out of the wrong choices; a narrow one (a whole listed meaning the same; a spaced qualifier or a question mark keeps senses apart) decides what is also right. Over the built-in course, 91 pairs that were "also right" became the 18 the course glosses identically, 7 pairs are newly kept apart as choices, and every entry still gets at least 10 clash-free wrong choices. Typed answers are checked exactly as before.
+- One link rule added: the "yes" entry is linked only where the grammar file marks an answer particle. Three ayahs where its letters spell a noun for livestock are no longer linked (`node scripts/link-ayahs.mjs --check` passes; counts in `docs/ayah-links.md`; `course/pack.json` unchanged).
+- No line under "Correct" on choice, word-tile, tap-every-one and typed-Arabic cards outside an ayah.
+- A course gloss written into a code comment was caught by `npm run scan -- --git` after the commit had been made locally (the scan's failure was hidden behind a pipe); the commit was amended before anything left the Mac. Run the scan on its own, never piped.
+
+Checkpoint 2:
+- A check or exam ended from Today, replaced by another session, or ended from its results page saves the answers given. A sitting with questions unanswered marks them `partial`: they count as study and move schedules, and never toward passing a step, a placement or a part check. Answers saved before carry no mark and count as before.
+- Sync no longer waits for good on a session left open: only while one is on screen or its heartbeat is under three minutes old. It also runs every two minutes while the app is on screen. Today reads unseen milestones live.
+- `npm run typecheck`, `npm run lint`, `npm run test` (432 tests) pass in the repository. Nothing built in the repository; `./out` and port 3036 untouched.

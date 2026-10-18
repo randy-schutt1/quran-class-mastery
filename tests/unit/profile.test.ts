@@ -1,6 +1,7 @@
 import { createHash, pbkdf2Sync } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { SessionItem, SessionRow } from '@/domain/types';
+import { markOnScreen } from '@/lib/on-screen';
 import { hashOfKey, keyFromPassphrase, passphraseProblem, tidyPassphrase } from '@/lib/passphrase';
 import { exportBackup, inspectBackup, resetData, restoreBackup } from '@/services/backup';
 import { completeOnboarding, defaultProfile } from '@/services/bootstrap';
@@ -453,7 +454,13 @@ describe('the rest of the profile travels too', () => {
     await sync(mac);
     await study(phone, '2026-10-03', 'phone', 3, false);
     await saveSettings({ showXp: false }, at('2026-10-03', '12:30:00'));
-    expect(await sync(phone)).toMatchObject({ pullDeferred: true, docsPulled: 0, docsPushed: 0 });
+    // The session is on the phone's screen.
+    markOnScreen('session', true);
+    try {
+      expect(await sync(phone)).toMatchObject({ pullDeferred: true, docsPulled: 0, docsPushed: 0 });
+    } finally {
+      markOnScreen('session', false);
+    }
     expect((await settingsOf(phone)).theme).toBe('system');
     switchTo(phone);
     expect((await syncStatus()).pendingDocs).toBe(1);

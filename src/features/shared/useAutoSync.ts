@@ -9,11 +9,14 @@ import { getDb } from '@/storage/db';
 
 const MIN_GAP_MS = 30_000;
 const AFTER_ANSWER_MS = 5_000;
+/** While the page is on screen, what other devices did is fetched this often. */
+const EVERY_MS = 120_000;
 
 /**
  * Runs sync in the background when the profile is open on this device: at
- * launch, when the connection or the tab comes back, and shortly after new
- * answers, decisions about translation links, settings or notes are saved.
+ * launch, when the connection or the tab comes back, every two minutes while
+ * the page is on screen, and shortly after new answers, decisions about
+ * translation links, settings or notes are saved.
  * It does nothing, and makes no request, on a device where it is not open.
  */
 export function useAutoSync(ready: boolean): void {
@@ -32,9 +35,11 @@ export function useAutoSync(ready: boolean): void {
       if (document.visibilityState === 'visible') run();
     };
     run();
+    const timer = window.setInterval(onVisible, EVERY_MS);
     window.addEventListener('online', run);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
+      window.clearInterval(timer);
       window.removeEventListener('online', run);
       document.removeEventListener('visibilitychange', onVisible);
     };

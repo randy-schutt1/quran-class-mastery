@@ -325,6 +325,13 @@ export interface EventRow {
    * and on answers saved before this was recorded.
    */
   returned?: 'step-down' | 'retry' | 'confirm';
+  // Added with 0.13.0. Optional: older answers and older copies carry none.
+  /**
+   * Given in a check or exam that was finished or ended with questions left
+   * unanswered. Such a sitting is not a check taken: its answers count as
+   * study and move schedules as any answer does, but never toward passing.
+   */
+  partial?: boolean;
 }
 
 /** What a card's first answer was, as it was checked, or what stands for it if the session is ended. */
