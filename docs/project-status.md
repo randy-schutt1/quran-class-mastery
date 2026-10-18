@@ -1,6 +1,8 @@
 # Project status
 
-Last updated: 2026-10-12 (America/New_York).
+Last updated: 2026-10-18 (America/New_York).
+
+**On a branch:** 0.12.1 on `path-hold-actions`, not merged: a held Path step (reviews due, words waiting for a later-day recall, the daily limit, lesson checks waiting) now always shows buttons, including "Meet N new words anyway"; before, it showed only a note, which left the owner unable to begin Prepositions (CHANGELOG 0.12.1, log.md 2026-10-18). Waits for the owner's "merge and publish" and a WebKit run on the Mac.
 
 **Phase:** 0.12.0 is on `main` and published at https://quran-class-mastery.vercel.app since 2026-10-12, on the owner's "Merge and publish, and update the copy on port 3036" ([pull request 13](https://github.com/randy-schutt1/quran-class-mastery/pull/13)): translating whole ayahs, as a seventh stage of every step and as a section of its own (CHANGELOG 0.12.0). No database change, no upload. **Status:** the live site answers as 0.12.0; its files and the browser tests against it were checked (log.md, 2026-10-12). The copy on http://localhost:3036 was brought up to 0.12.0 the same day (build `mv5vtgi5`). Not seen: these cards on a physical phone or with the owner's own history.
 
@@ -27,6 +29,7 @@ Last updated: 2026-10-12 (America/New_York).
 | M12 First-response protection and honest reports (0.11.0) | Published 2026-10-12 | [learning-upgrades-run/](learning-upgrades-run/completion-report.md), CHANGELOG 0.11.0, checks in `log.md` |
 | M13 The study cards cleaned up; the ayah stage asks about ayahs only (0.11.1) | Published 2026-10-12 | CHANGELOG 0.11.1, checks in `log.md` |
 | M14 Translating whole ayahs: a seventh stage and a section (0.12.0) | Published 2026-10-12 | CHANGELOG 0.12.0, checks in `log.md` |
+| M15 A held step always has a way on (0.12.1) | On a branch | CHANGELOG 0.12.1, checks in `log.md` |
 
 ## Completed
 
