@@ -882,4 +882,11 @@ Checkpoint 1 (commit `840f1b2`):
 Checkpoint 2:
 - A check or exam ended from Today, replaced by another session, or ended from its results page saves the answers given. A sitting with questions unanswered marks them `partial`: they count as study and move schedules, and never toward passing a step, a placement or a part check. Answers saved before carry no mark and count as before.
 - Sync no longer waits for good on a session left open: only while one is on screen or its heartbeat is under three minutes old. It also runs every two minutes while the app is on screen. Today reads unseen milestones live.
-- `npm run typecheck`, `npm run lint`, `npm run test` (432 tests) pass in the repository. Nothing built in the repository; `./out` and port 3036 untouched.
+- `npm run typecheck`, `npm run lint`, `npm run test` (432 tests) pass in the repository. Nothing built in the repository; `./out` and port 3036 untouched. Commit `494ebea`.
+
+Checkpoint 3 (commit `5772cc2`): translating on Progress and in the weekly report; points and levels; the session summary counting recall as Progress does; the translating stage's progress on a step; the game data model (formats, stage `game`, `saveGameAnswers`, points with a daily limit, levels). Unit tests 441.
+
+Checkpoint 4 (commit `93bbfc8`): the Games page with Word Rush and Ayah Hunt, the level bar on Today, a Games panel on Practice; browser tests for both games at phone size and at twice the text size, a reload in a round, a real-course Ayah Hunt, an exam ended from Today, translating on Progress.
+- Found by the browser tests and fixed: a round's best was worked out with the round itself in it, so "A new best" could never show.
+- 0.12.0's own code, run over a log holding game answers (a script in the session scratchpad): schedules identical with and without them; it counts them as "Choose the meaning" and gives its own points (known issue L87).
+- Whole browser suite in a scratch build (`mvduqzax` and later), three configurations: 159 passed, 8 failed, 1 skipped, 32 minutes. The 8: three were mistakes in the new tests (a reload before the result was on screen, an ambiguous button name); three were the old usable-entry counts on Words in ayahs (50,527 and 57,737, now 50,524 and 57,734 after the link rule); one was the PDF test, because the scratch copy had been made without the reference PDFs; one was an older test that could pick a missed card's return as its second word.

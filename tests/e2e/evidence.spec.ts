@@ -365,12 +365,14 @@ test('written Arabic: a word built wrongly from its letters, and a word asked to
   await page.goto('/');
   await page.getByRole('button', { name: /Start today/ }).click();
   const done: string[] = [];
+  // Two different words: a missed card comes back the same day, and a second miss of one card that day moves no schedule.
+  const words: string[] = [];
   for (let session = 0; session < 4 && done.length < 2; session += 1) {
     await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
     for (let i = 0; i < 120; i += 1) {
       const card = await currentCard(page);
       if (!card || card.status !== 'active') break;
-      if (card.format === 'typed-arabic' && done.length < 2) {
+      if (card.format === 'typed-arabic' && done.length < 2 && !words.includes(card.word.id)) {
         const letters = main.getByRole('button', { name: /^Letter / });
         await expect(letters.first()).toBeVisible();
         if (done.length === 0) {
@@ -393,6 +395,7 @@ test('written Arabic: a word built wrongly from its letters, and a word asked to
         await shot(page, info.project.name, `ev-11-written-arabic-after-reload-${done.length}`);
         await main.getByRole('button', { name: 'Continue', exact: true }).click();
         done.push(card.key);
+        words.push(card.word.id);
       } else await answerCard(page, card, 'Good');
       await expect.poll(async () => { const now = await currentCard(page); return !now || now.key !== card.key || now.sessionId !== card.sessionId; }).toBe(true);
     }
@@ -592,7 +595,8 @@ test('a game answer is saved before its result is shown: a reload ends the round
   // The second answer: reloaded while its result is on screen.
   const group = page.getByRole('group', { name: /^Possible (meanings|words)$/ });
   await group.getByRole('button').first().click();
-  await expect(group.getByRole('button').first()).toBeDisabled();
+  // Its result is on screen, so it has been saved.
+  await expect(page.locator('main').getByText(/^(Right|Not this one; the right answer is marked)$/)).toBeAttached();
   await page.reload();
   await expect(page.getByRole('button', { name: 'Play Word Rush' })).toBeVisible();
   const games = (await rows<{ stage?: string; scored: boolean; rating: string | null; commandId: string }>(page, 'events')).filter((e) => e.stage === 'game');

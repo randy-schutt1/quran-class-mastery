@@ -39,7 +39,8 @@ Other commands:
 - **Practice**: two-sided flashcards you turn over and back, typed recall, multiple choice, words in ayahs, meaning to Arabic, mixed quiz, exam mode, weak-word repair, class preparation.
 - **Words in ayahs**: ayahs open as you learn. Each appears once you know the first of its course words, and more of its words light up as you learn them.
 - **Words**: Arabic or English search (with or without vowel marks), seven filters, six sort orders, notes, favourites.
-- **Progress**: recall after a gap with real denominators, each kind of practice reported separately, stages, reviews due, calendar, milestones, weak words. Weekly printable report and CSV export.
+- **Progress**: recall after a gap with real denominators, each kind of practice reported separately, translating whole ayahs, stages, reviews due, calendar, milestones, weak words, points and levels. Weekly printable report and CSV export.
+- **Games** (under More): Word Rush, a minute of words answered by choosing, and Ayah Hunt, every studied word of an ayah found against the clock. They earn points toward one level with study, count as study time, and never move a review date.
 - **More**: study plan (5/10/15/20/30/custom minutes, days, scope, class date and assignment), library, settings, backup/restore/reset, owner tools (import preview, review queue, corrections with history, diagnostics, logs).
 
 ## How it treats learning honestly

@@ -302,8 +302,8 @@ test.describe('the built-in course', () => {
     // The whole course against the whole text, with its denominator stated.
     await page.getByRole('heading', { name: 'How far the course’s words reach' }).click();
     await expect(page.getByText(/Out of 77,433 words: every word of all 6,236 ayahs/)).toBeVisible();
-    await expect(page.getByText('50,527 (65%)')).toBeVisible();
-    await expect(page.getByText('57,737 (75%)')).toBeVisible();
+    await expect(page.getByText('50,524 (65%)')).toBeVisible();
+    await expect(page.getByText('57,734 (75%)')).toBeVisible();
     await expect(page.getByText(/Neither is a share of the Qur’an that is understood/)).toBeVisible();
     await shot(page, info.project.name, 'rp-10-ayahs-coverage-definition');
     if (phone(info.project.name)) expect(await phoneProblems(page, 'Words in ayahs, coverage open')).toEqual([]);

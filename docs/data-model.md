@@ -157,3 +157,26 @@ No new table, no new index, no schema version change, no new task type and no ne
 An older copy of the app, a backup and the sync database read and keep these without understanding them: an answer is stored whole, and its six task types and `rules` number are unchanged. Replaying the log gives the same schedules on every version, because none of these fields is read when a schedule is rebuilt.
 
 **In `course/ayah-links.json`**, six more counts, stated over the whole text as the app shows it: `textWords`, `textWordsInSkippedAyahs`, `textWordsWholeLinked`, `textWordsAnyLinked`, `ayahsWholeLinked`, `ayahsEveryWordLinked`. The older `words` and `wordsLinked` are kept and now documented: they cover only the ayahs the linker could compare with the grammar file. A unit test holds the new counts to what the app works out from the same files.
+
+## Games, `partial`, and two meaning checks (0.13.0, branch `games-and-fixes`)
+
+No new table, no new index, no schema version change, no new task type, no new skill, and no change to the sync database: answers are stored there whole.
+
+**A game answer** is an ordinary answer:
+
+| Field | Value |
+|---|---|
+| `format` | `game-meaning` (Word Rush, Arabic to meaning; task type `recognition`, skill `recall`), `game-arabic` (meaning to Arabic; `recognition`, `produce`), `game-find` (Ayah Hunt; `recognition`, `context`) |
+| `stage` | `game` |
+| `sessionId` | The round's id, `game-…`. A round has no session row |
+| `commandId` | `<round id>:g<n>`, n its place in the round |
+| `scored`, `rating` | Always `false` and `null`: no copy of the app moves a schedule from it |
+| `repeatInSession` | The word came up earlier in the round |
+| `exampleId`, `runSize` | Ayah Hunt: the ayah, and how many of the learner's words it holds |
+
+Points for games, the bests and the rounds are worked out from these answers (`gameRounds`, `xpForEvents` in `src/domain/xp.ts`). Nothing about a game is stored anywhere else.
+
+**`partial`** (optional, on an answer): it was given in a check or exam that was finished or ended with questions unanswered. It counts as study and moves schedules like any answer, and never toward passing a step check, a placement check or a part checkpoint. Answers saved before 0.13.0 never carry it.
+
+**Two checks for a shared meaning** (`src/domain/grading.ts`): `meaningsOverlap` keeps an entry out of another's wrong choices; `sameListedMeaning` decides which other entries are also right. Neither is stored.
+

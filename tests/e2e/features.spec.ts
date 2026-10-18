@@ -794,7 +794,7 @@ test('an exam ended from Today keeps the answers given, as answers of a sitting 
   }
   await expect(page.getByText('Card 3 of')).toBeVisible();
   expect(await count(page, 'events')).toBe(0);
-  await page.getByRole('button', { name: 'Leave' }).click();
+  await page.getByRole('button', { name: 'Leave', exact: true }).click();
   await page.getByRole('button', { name: 'Leave and resume later' }).click();
   await page.getByRole('button', { name: 'End it' }).click();
   await expect(page.getByText(/The 2 answers given so far are checked and saved/)).toBeVisible();
