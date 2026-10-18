@@ -596,3 +596,30 @@ test('real course: a whole ayah is translated both ways; each word is told only 
   expect(problems).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test('real course: Ayah Hunt on an ayah of the Qur’an fits a phone, credits its place, and marks the words not found', async ({ page }, info) => {
+  test.setTimeout(240_000);
+  const errors = collectErrors(page);
+  await firstLaunch(page);
+  // The first step's words are met: that is enough for ayahs to hold some of them.
+  await page.getByRole('button', { name: /Start today/ }).click();
+  await finishSession(page);
+  await page.goto('/play/');
+  await page.getByRole('button', { name: 'Play Ayah Hunt' }).click();
+  await expect(page.getByText(/ayahs? hold at least one of your words\./)).toBeVisible();
+  await page.getByRole('button', { name: 'Start' }).click();
+  const main = page.locator('main');
+  await expect(page.getByRole('timer')).toBeVisible();
+  await expect(main.locator('a[href^="https://tanzil.net/#"]')).toHaveText(/^Qur’an \d+:\d+$/);
+  const problems = await phoneProblems(page, 'hunt, real ayah');
+  await shot(page, info.project.name, 'hunt-real-ayah');
+  await main.getByRole('button', { name: 'I have found them all' }).click();
+  await expect(main.locator('.ayah-token[data-state="missed"]').first()).toBeVisible();
+  problems.push(...(await phoneProblems(page, 'hunt, real ayah ended')));
+  await shot(page, info.project.name, 'hunt-real-ended');
+  const saved = (await rows<{ stage?: string; format?: string; outcome: string; scored: boolean }>(page, 'events')).filter((e) => e.stage === 'game');
+  expect(saved.length).toBeGreaterThan(0);
+  expect(saved.every((e) => e.format === 'game-find' && e.outcome === 'incorrect' && !e.scored)).toBe(true);
+  expect(problems).toEqual([]);
+  expect(errors).toEqual([]);
+});

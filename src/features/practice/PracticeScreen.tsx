@@ -173,6 +173,14 @@ export function PracticeScreen() {
         </LinkButton>
       </Panel>
 
+      <Panel className="mt-3">
+        <h2 className="font-semibold">Games</h2>
+        <p className="mt-1 text-sm text-ink-soft">Word Rush and Ayah Hunt: quick rounds with the words you have met, for points. They count as study time and never change when a word comes up for review.</p>
+        <LinkButton href="/play/" className="mt-3">
+          Play a game
+        </LinkButton>
+      </Panel>
+
       {pathEvents ? (
         <Panel className="mt-3" aria-label="Weekly mix">
           <h2 className="font-semibold">Weekly mix</h2>

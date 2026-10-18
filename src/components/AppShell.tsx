@@ -1,6 +1,6 @@
 'use client';
 
-import { BookA, BookOpen, ChartColumn, Ellipsis, FileText, House, Languages, Layers, Library, Route, Search, Settings, Target, WifiOff, Wrench } from 'lucide-react';
+import { BookA, BookOpen, ChartColumn, Ellipsis, FileText, Gamepad2, House, Languages, Layers, Library, Route, Search, Settings, Target, WifiOff, Wrench } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -17,6 +17,7 @@ import { logError } from '@/services/logs';
 import { filesAreRunning, refreshPrivateFiles } from '@/services/private-files';
 import { currentSyncCode, syncIsRunning } from '@/services/sync';
 import { describeStorageError } from '@/storage/db';
+import { somethingOnScreen } from '@/lib/on-screen';
 import { useLive } from '@/lib/use-live';
 
 const TABS = [
@@ -31,6 +32,7 @@ const MORE = [
   { href: '/plan/', label: 'Study plan', hint: 'Minutes, days, class date', Icon: Target },
   { href: '/ayahs/', label: 'Words in ayahs', hint: 'Ayahs open up as you learn', Icon: BookOpen },
   { href: '/translate/', label: 'Translate ayahs', hint: 'Whole ayahs, both ways', Icon: Languages },
+  { href: '/play/', label: 'Games', hint: 'Word Rush and Ayah Hunt, for points', Icon: Gamepad2 },
   { href: '/library/', label: 'Library', hint: 'Your reference PDFs', Icon: Library },
   { href: '/report/', label: 'Weekly report', hint: 'Print or export', Icon: FileText },
   { href: '/settings/', label: 'Settings', hint: 'Display, scheduling, backup', Icon: Settings },
@@ -60,7 +62,7 @@ function useOnline(): boolean {
 /**
  * Keeps an open copy of the app current (src/lib/keep-current.ts). When the app
  * comes to the front and the server publishes a newer build, the page loads
- * itself again, once. It waits while a session is on screen, a sync is under
+ * itself again, once. It waits while a session or a game round is on screen, a sync is under
  * way, a dialog is open or typed text is still on screen, and goes as soon as
  * that is over.
  * It asks only when brought to the front, never while loading, so it cannot loop.
@@ -93,7 +95,8 @@ function useLatestBuild(studying: boolean): void {
     let looking = false;
     let looks = 0;
     const go = async () => {
-      if (done || looking || syncIsRunning() || filesAreRunning() || somethingUnsavedOnScreen()) return;
+      // A game round under way waits too: reloading would end it.
+      if (done || looking || syncIsRunning() || filesAreRunning() || somethingUnsavedOnScreen() || somethingOnScreen()) return;
       // Only once the server is really sending the new page; otherwise the old build would come straight back.
       // A few looks that still see the old page are enough waiting: after them it loads itself again regardless.
       looking = true;
@@ -102,7 +105,7 @@ function useLatestBuild(studying: boolean): void {
       looks += 1;
       if (done || (!served && looks < PAGE_LOOKS_BEFORE_LOADING_ANYWAY)) return;
       // What was true before the look may have changed while it was under way.
-      if (syncIsRunning() || filesAreRunning() || somethingUnsavedOnScreen()) return;
+      if (syncIsRunning() || filesAreRunning() || somethingUnsavedOnScreen() || somethingOnScreen()) return;
       done = true;
       window.location.reload();
     };

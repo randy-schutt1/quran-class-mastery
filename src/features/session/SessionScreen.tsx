@@ -1,6 +1,7 @@
 'use client';
 
 import { Pause, Play, X } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AyahSource, AyahText, WordArabic } from '@/components/arabic';
@@ -750,6 +751,9 @@ function Summary({ session, data }: { session: SessionRow; data: StudyData }) {
               <dt className="text-ink-soft">Points</dt>
               <dd className="text-xl font-bold">{xp}</dd>
               <dd className="text-xs text-ink-soft">effort only; repeats capped at {XP.repeat * XP.repeatCapPerCardPerDay} a card</dd>
+              <dd className="text-xs">
+                <Link className="underline underline-offset-2" href="/play/">Your level, and the games</Link>
+              </dd>
             </div>
           ) : null}
         </dl>

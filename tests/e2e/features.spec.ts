@@ -776,3 +776,32 @@ test('words introduced before steps: one placement check confirms what is still 
   await expect(page.getByText('Placement check offered')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('an exam ended from Today keeps the answers given, as answers of a sitting left unfinished', async ({ page }) => {
+  const errors = collectErrors(page);
+  await setUp(page);
+  await page.goto('/practice/');
+  await page.getByText('Typed recall', { exact: true }).click();
+  await page.getByRole('switch', { name: 'Include words I have not started' }).click();
+  await page.getByRole('switch', { name: 'Exam mode' }).click();
+  await page.getByRole('button', { name: 'Start exam' }).click();
+  const vocab = await rows<{ arabic: string; meanings: string[] }>(page, 'vocab');
+  for (let i = 0; i < 2; i += 1) {
+    await expect(page.getByText(`Card ${i + 1} of`)).toBeVisible();
+    const prompt = (await page.locator('.arabic-prompt').textContent()) as string;
+    await page.getByLabel('Meaning in English').fill(i === 0 ? vocab.find((v) => v.arabic === prompt)!.meanings[0] : 'not it');
+    await page.getByRole('button', { name: 'Save answer and go on' }).click();
+  }
+  await expect(page.getByText('Card 3 of')).toBeVisible();
+  expect(await count(page, 'events')).toBe(0);
+  await page.getByRole('button', { name: 'Leave' }).click();
+  await page.getByRole('button', { name: 'Leave and resume later' }).click();
+  await page.getByRole('button', { name: 'End it' }).click();
+  await expect(page.getByText(/The 2 answers given so far are checked and saved/)).toBeVisible();
+  await page.getByRole('button', { name: 'End session' }).click();
+  await expect(page.getByRole('button', { name: /Start today|Start another session/ })).toBeVisible();
+  const saved = await rows<{ exam: boolean; partial?: boolean; outcome: string; scored: boolean }>(page, 'events');
+  expect(saved.map((e) => [e.exam, e.partial, e.outcome, e.scored])).toEqual(expect.arrayContaining([[true, true, 'correct', true], [true, true, 'incorrect', true]]));
+  expect(saved).toHaveLength(2);
+  expect(errors).toEqual([]);
+});

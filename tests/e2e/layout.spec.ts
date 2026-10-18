@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { answerCard, collectErrors, currentCard, finishSession, flashLesson, flipCard, meetAndRecall, nextStage, openFlashcards, phoneProblems, rows, setUp, shot, smallTargets, type CurrentCard } from './helpers';
 
-const ROUTES = ['/', '/ayahs/', '/translate/', '/path/', '/lesson/?id=syn-l01', '/practice/', '/words/', '/word/?id=syn-syn-l01-001', '/progress/', '/report/', '/plan/', '/library/', '/settings/', '/admin/'];
+const ROUTES = ['/', '/ayahs/', '/translate/', '/play/', '/path/', '/lesson/?id=syn-l01', '/practice/', '/words/', '/word/?id=syn-syn-l01-001', '/progress/', '/report/', '/plan/', '/library/', '/settings/', '/admin/'];
 const WIDTHS = [360, 390, 430, 1440];
 
 async function prepare(page: Page): Promise<void> {
@@ -112,7 +112,7 @@ test('at twice the text size nothing is cut off sideways, every control is still
     const off = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('main button, main a[class*="min-h-"], main summary, main input, main select')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !el.closest('details:not([open]) > :not(summary)') && !el.closest('.overflow-x-auto') && (r.left < -1 || r.right > window.innerWidth + 1); }).map((el) => (el.textContent ?? el.getAttribute('aria-label') ?? el.tagName).trim().slice(0, 30)));
     for (const o of off) problems.push(`${label}: control off the side: ${o}`);
   };
-  for (const route of ['/', '/path/', '/lesson/?id=syn-l01', '/progress/', '/ayahs/', '/translate/', '/words/', '/word/?id=syn-syn-l01-001', '/settings/', '/report/']) {
+  for (const route of ['/', '/path/', '/lesson/?id=syn-l01', '/progress/', '/ayahs/', '/translate/', '/play/', '/words/', '/word/?id=syn-syn-l01-001', '/settings/', '/report/']) {
     await page.goto(route);
     await expect(page.locator('h1')).toHaveCount(1);
     await look(route);
@@ -186,7 +186,7 @@ for (const theme of ['light', 'dark'] as const) {
     await scan('session answer');
     // The detail that is folded away on Progress, opened: its colours and structure are checked too.
     await page.goto('/progress/');
-    for (const title of ['By kind of practice', 'By exercise', 'Is the practice working?', 'Where your words are', 'Consistency', 'Milestones']) await page.getByRole('heading', { name: title }).click();
+    for (const title of ['By kind of practice', 'Translating ayahs', 'By exercise', 'Is the practice working?', 'Where your words are', 'Consistency', 'Milestones', 'Points and levels']) await page.getByRole('heading', { name: title }).click();
     await page.waitForTimeout(300);
     await scan('progress, every section open');
     if (theme === 'dark') await shot(page, info.project.name, 'dark-session-answer');

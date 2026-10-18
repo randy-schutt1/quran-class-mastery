@@ -498,3 +498,58 @@ export async function openProfile(page: Page, passphrase = PASSPHRASE): Promise<
   await page.getByRole('button', { name: 'Open my profile' }).click();
   await expect(page.getByText(/^Your profile is open on this device\./)).toBeVisible();
 }
+
+/**
+ * Words ready for Word Rush: one lesson of six put on a schedule by flashcard on
+ * `day1`, then reviewed on `day2`, after which none of them is due that day.
+ * Leaves the clock fixed on `day2`.
+ */
+export async function wordsForGames(page: Page, day1: Date, day2: Date): Promise<void> {
+  await page.clock.setFixedTime(day1);
+  await setUp(page);
+  await flashLesson(page, 'Part 1: Synthetic lesson 1');
+  await page.clock.setFixedTime(day2);
+  await flashLesson(page, 'Part 1: Synthetic lesson 1');
+}
+
+const exactly = (text: string) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
+
+/** Answer the Word Rush card on screen, rightly or not, and wait until its result has been shown and the next card is up. */
+export async function answerRush(page: Page, right: boolean, whileShown?: () => Promise<void>): Promise<void> {
+  const vocab = await rows<{ id: string; arabic: string; meanings: string[] }>(page, 'vocab');
+  const group = page.getByRole('group', { name: /^Possible (meanings|words)$/ });
+  const meaningWay = (await group.getAttribute('aria-label')) === 'Possible meanings';
+  // Arabic to meaning shows the word; meaning to Arabic shows the meaning.
+  const shown = ((await page.locator(meaningWay ? 'main .arabic-prompt' : 'main [data-rush-prompt]').textContent()) ?? '').trim();
+  const asked = vocab.find((v) => (meaningWay ? v.arabic === shown : v.meanings.join(' / ') === shown));
+  if (!asked) throw new Error(`No word is "${shown}"`);
+  const label = exactly(meaningWay ? asked.meanings.join(' / ') : asked.arabic);
+  const options = group.getByRole('button');
+  await (right ? options.filter({ hasText: label }) : options.filter({ hasNotText: label }).first()).click();
+  // Its result is on screen while the choices are closed; then the next card opens them again.
+  await expect(options.first()).toBeDisabled();
+  await whileShown?.();
+  await expect(options.first()).toBeEnabled({ timeout: 5_000 });
+}
+
+/**
+ * The learner's words in the Ayah Hunt ayah on screen, worked out from the
+ * course and the answers as the game does: for each, where its first token
+ * starts (a token's `data-at`).
+ */
+export async function huntTargets(page: Page): Promise<number[]> {
+  const text = ((await page.locator('main p.arabic-ayah').textContent()) ?? '').trim();
+  const examples = await rows<{ arabicText: string; segments: { vocabularyId: string; text: string; at?: number; linkStatus: string }[] }>(page, 'examples');
+  const example = examples.find((e) => e.arabicText === text);
+  if (!example) throw new Error('The ayah on screen is not one of the course examples');
+  const met = new Set([...(await rows<{ vocabId: string }>(page, 'schedules')).map((s) => s.vocabId), ...(await rows<{ vocabId: string; taskType: string }>(page, 'events')).filter((e) => e.taskType === 'teach').map((e) => e.vocabId)]);
+  const starts: number[] = [];
+  for (const s of example.segments) {
+    if ((s.linkStatus !== 'source-provided' && s.linkStatus !== 'source-checked') || !met.has(s.vocabularyId)) continue;
+    const at = s.at ?? example.arabicText.indexOf(s.text);
+    // The token the segment starts in.
+    const before = example.arabicText.lastIndexOf(' ', at - 1) + 1;
+    if (!starts.includes(before)) starts.push(before);
+  }
+  return starts.sort((a, b) => a - b);
+}

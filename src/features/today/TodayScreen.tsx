@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, Dialog, EmptyState, LinkButton, Loading, Notice, Panel, Ring } from '@/components/ui';
 import { classReadiness, observedSeconds } from '@/domain/reports';
 import { computeStreaks, summarizeWeek } from '@/domain/streaks';
+import { gameRounds, personalBests, totalXp } from '@/domain/xp';
 import type { ItemReason, MilestoneRow } from '@/domain/types';
 import { useLive, useNow } from '@/lib/use-live';
 import { diffDays, formatDateLong, formatMinutes, formatRelativeDue, studyDateOf } from '@/lib/time';
@@ -13,7 +14,8 @@ import { markMilestonesSeen } from '@/services/plans';
 import { ActiveSessionExistsError, endSession, policyOf } from '@/services/study';
 import { syncStatus } from '@/services/sync';
 import { describeStorageError, getDb } from '@/storage/db';
-import { usePathEvents, useStudyData } from '../data';
+import { useEvents, usePathEvents, useStudyData } from '../data';
+import { LevelBar } from '../play/LevelBar';
 import { ContinuePath } from '../path/StepParts';
 import { dailyPlanFor, pathOf, startDaily, startExtra, syncMilestones, weeklyDue } from '../session-start';
 import { ImportPanel } from '../shared/ImportPanel';
@@ -51,6 +53,8 @@ export function TodayScreen() {
   const meta = useLive(async () => ({ lastBackupAt: (await getDb().meta.get('lastBackupAt'))?.value as string | undefined, events: await getDb().events.count(), classSessions: await getDb().sessions.where('status').equals('completed').toArray() }), []).data;
 
   const pace = useMemo(() => (recent ? observedSeconds([...recent].reverse()) : null), [recent]);
+  const allEvents = useEvents();
+  const points = useMemo(() => (allEvents && data ? { total: totalXp(allEvents, data.days).total, bests: personalBests(gameRounds(allEvents).rounds) } : null), [allEvents, data]);
   const path = useMemo(() => (data && pathEvents && data.vocab.length > 0 ? pathOf(data, pathEvents, now) : null), [data, pathEvents, now]);
   const plan = useMemo(() => (data && path && pathEvents && !data.openSession ? dailyPlanFor(data, now, pace, minutes ?? undefined, '', path, pathEvents) : null), [data, path, pathEvents, now, pace, minutes]);
 
@@ -317,6 +321,19 @@ export function TodayScreen() {
         ) : null}
       </Panel>
 
+      {data.settings.showXp && points ? (
+        <Panel className="mt-3" aria-label="Points and games">
+          <LevelBar total={points.total} compact />
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-ink-soft">
+              {points.bests.rush || points.bests.hunt
+                ? `Best: ${[points.bests.rush ? `Word Rush ${points.bests.rush.score}` : '', points.bests.hunt ? `Ayah Hunt ${points.bests.hunt.score}` : ''].filter(Boolean).join(', ')}.`
+                : 'Word Rush and Ayah Hunt earn points with the words you have met.'}
+            </p>
+            <LinkButton href="/play/">Play a game</LinkButton>
+          </div>
+        </Panel>
+      ) : null}
 
       {profile?.available ? (
         // A device with the profile open needs no reminder: what is done here is kept in the owner's database.
