@@ -4,11 +4,11 @@ import { useMemo, useState } from 'react';
 import { Button, EmptyState, LinkButton, Loading, PageTitle, percent, Segmented } from '@/components/ui';
 import { isVocabEligible } from '@/domain/content';
 import { FRESH_HOURS, tierOf } from '@/domain/evidence';
-import { isIntroduction } from '@/domain/formats';
+import { isAyahCard, isGameAnswer, isIntroduction } from '@/domain/formats';
 import { STAGE_LABEL, stageOf } from '@/domain/mastery';
-import { delayedEvidence, exposureOf, splitTries, tryCounts } from '@/domain/reports';
+import { delayedEvidence, exposureOf, splitTries, translatingFigures, tryCounts } from '@/domain/reports';
 import { summarizeWeek } from '@/domain/streaks';
-import { xpForEvents } from '@/domain/xp';
+import { gameRounds, XP, xpForEvents } from '@/domain/xp';
 import type { EventRow, Skill } from '@/domain/types';
 import { toCsv } from '@/lib/csv';
 import { useNow } from '@/lib/use-live';
@@ -47,7 +47,7 @@ export function ReportScreen() {
     const missedIds = new Map<string, number>();
     for (const e of weekEvents) if (e.scored && e.outcome !== 'correct') missedIds.set(e.vocabId, (missedIds.get(e.vocabId) ?? 0) + 1);
     const weak = [...missedIds.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
-    const xp = [...xpForEvents(weekEvents).values()].reduce((a, b) => a + b, 0) + week.goalDays * 20;
+    const xp = [...xpForEvents(weekEvents).values()].reduce((a, b) => a + b, 0) + week.goalDays * XP.dailyGoal;
     // When each word was last on record is read from the whole log, not only this week's part of it.
     const exposure = exposureOf(events);
     return { tz, today, start, end, weekEvents, week, introduced, met, weak, xp, exposure };
@@ -66,12 +66,18 @@ export function ReportScreen() {
   }
 
   const { tz, start, end, weekEvents, week } = view;
-  const attempts = weekEvents.filter((e) => e.taskType !== 'teach');
+  // Game answers are counted on their own line: they never move a schedule and say nothing about recall.
+  const attempts = weekEvents.filter((e) => e.taskType !== 'teach' && !isGameAnswer(e));
+  const games = weekEvents.filter((e) => isGameAnswer(e));
+  const rounds = gameRounds(games).rounds.length;
+  const inAyahs = attempts.filter((e) => isAyahCard(e));
+  const single = attempts.filter((e) => !isAyahCard(e));
+  const translating = translatingFigures(attempts);
   const policy = policyOf(data.settings);
   const held = data.vocab.filter((v) => !isVocabEligible(v)).length;
   const missingSlots = data.pack?.outline.flatMap((p) => p.slots).filter((s) => s.status === 'not-in-pack') ?? [];
   const dueNow = data.schedules.filter((s) => new Date(s.due).getTime() <= now.getTime()).length;
-  const recognition = attempts.filter((e) => e.taskType === 'recognition');
+  const recognition = single.filter((e) => e.taskType === 'recognition');
   const chosen = tryCounts(recognition);
 
   // Worked out over the whole log, so that a week's export says the same of an answer as the full one.
@@ -84,9 +90,9 @@ export function ReportScreen() {
       // earlier export still lines up.
       const seen = view.exposure.get(e.id);
       return [e.happenedAt, e.studyDate, e.timezone, e.vocabId, v?.arabic ?? '', v?.meanings.join(' / ') ?? '', e.skill, e.taskType, e.outcome, e.rating ?? '', e.unaided, e.hintCount, e.repeatInSession, e.afterTeach, e.exam, e.gapDays ?? '', Math.round(e.activeMs / 1000), e.response ?? '',
-        e.format ?? '', e.taskType === 'teach' ? '' : tierOf(e) === 'checked' ? 'app' : tierOf(e) === 'self' ? 'you' : 'you, correcting the app', e.manualOverride, firstTries.has(e.id), seen?.lastSeenAt ?? '', seen?.hoursSince == null ? '' : seen.hoursSince.toFixed(1), seen?.recent ?? false, seen?.cardsBefore ?? 0, e.revealed, !!e.restored, !!e.closed, e.guard !== undefined];
+        e.format ?? '', e.taskType === 'teach' ? '' : tierOf(e) === 'checked' ? 'app' : tierOf(e) === 'self' ? 'you' : 'you, correcting the app', e.manualOverride, firstTries.has(e.id), seen?.lastSeenAt ?? '', seen?.hoursSince == null ? '' : seen.hoursSince.toFixed(1), seen?.recent ?? false, seen?.cardsBefore ?? 0, e.revealed, !!e.restored, !!e.closed, e.guard !== undefined, isGameAnswer(e)];
     });
-    const csv = toCsv(['happened_at_utc', 'study_date', 'timezone', 'word_id', 'arabic', 'meaning', 'skill', 'task', 'outcome', 'rating', 'unaided', 'hints', 'same_session_repeat', 'after_reading', 'exam', 'gap_days', 'active_seconds', 'typed_response', 'exercise', 'marked_by', 'corrected_by_hand', 'first_try_in_session', 'last_card_about_word_utc', 'hours_since_last_card', 'seen_same_day_or_within_12h', 'cards_about_word_before', 'answer_shown', 'card_restored_after_interruption', 'saved_when_session_ended', 'first_response_protected'], rows);
+    const csv = toCsv(['happened_at_utc', 'study_date', 'timezone', 'word_id', 'arabic', 'meaning', 'skill', 'task', 'outcome', 'rating', 'unaided', 'hints', 'same_session_repeat', 'after_reading', 'exam', 'gap_days', 'active_seconds', 'typed_response', 'exercise', 'marked_by', 'corrected_by_hand', 'first_try_in_session', 'last_card_about_word_utc', 'hours_since_last_card', 'seen_same_day_or_within_12h', 'cards_about_word_before', 'answer_shown', 'card_restored_after_interruption', 'saved_when_session_ended', 'first_response_protected', 'game'], rows);
     downloadText(`quran-class-mastery-attempts-${all ? 'all' : start}.csv`, csv, 'text/csv');
     void audit('export.csv', 'attempts', 'ok', `${rows.length} rows`);
   };
@@ -144,11 +150,35 @@ export function ReportScreen() {
 
         <h3 className="mt-5 font-semibold">Work done</h3>
         <ul className="mt-1 list-disc pl-5 text-sm">
-          <li>{attempts.length} attempts ({attempts.filter((e) => e.scored).length} recall, {recognition.length} multiple choice).</li>
+          <li>
+            {attempts.length} attempts: {single.filter((e) => e.scored).length} moved a review date, {single.filter((e) => !e.scored && e.taskType !== 'recognition').length} were practice that moved none, {recognition.length} multiple choice, and {inAyahs.length} {inAyahs.length === 1 ? 'word' : 'words'} in whole ayahs.
+          </li>
           <li>{view.met} new {view.met === 1 ? 'word' : 'words'} met (shown as new); {view.introduced} started recall (first answered from memory).</li>
           <li>{attempts.filter((e) => e.hintCount > 0).length} answers used a hint; {attempts.filter((e) => e.scored && (e.repeatInSession || e.afterTeach)).length} were same-session practice.</li>
+          {games.length > 0 ? <li>{games.length} game {games.length === 1 ? 'answer' : 'answers'} in {rounds} {rounds === 1 ? 'round' : 'rounds'}. They count as study time and never move a review date.</li> : null}
           {data.settings.showXp ? <li>{view.xp} points (effort only).</li> : null}
         </ul>
+
+        <h3 className="mt-5 font-semibold">Translating ayahs</h3>
+        {inAyahs.length === 0 ? (
+          <p className="text-sm">No whole ayah was translated this week.</p>
+        ) : (
+          <ul className="mt-1 list-disc pl-5 text-sm">
+            {(
+              [
+                ['ar', 'Arabic to English'],
+                ['en', 'English to Arabic'],
+              ] as const
+            ).map(([way, label]) => {
+              const t = translating[way];
+              return (
+                <li key={way}>
+                  {label}: {t.ayahs} {t.ayahs === 1 ? 'ayah' : 'ayahs'}, {t.right} of {t.words} words right{t.practice > 0 ? ` (${t.practice} practice)` : ''}.
+                </li>
+              );
+            })}
+          </ul>
+        )}
 
         <h3 className="mt-5 font-semibold">Recall after a gap, this week</h3>
         <div className="mt-2 overflow-x-auto" role="region" aria-label="Recall on a later study date, table" tabIndex={0}>

@@ -182,14 +182,20 @@ export type Format =
   | 'ayah-self'
   | 'ayah-chosen'
   | 'ayah-fill'
-  | 'ayah-fill-chosen';
+  | 'ayah-fill-chosen'
+  | 'game-meaning'
+  | 'game-arabic'
+  | 'game-find';
 /**
  * The seven stages of a Path step. `st` is translating whole ayahs; it was
  * added after the other six and sits between `s4` and `s5`.
  */
 export type StageId = 's1' | 's2' | 's3' | 's4' | 'st' | 's5' | 's6';
-/** Where an answer was given: a stage, or one of the other kinds of practice the Path starts. `translate` is the Translate section, outside any step. */
-export type StageTag = StageId | 's6r' | 'repair' | 'warmup' | 'review' | 'lesson-check' | 'part-check' | 'weekly' | 'placement' | 'translate';
+/**
+ * Where an answer was given: a stage, or one of the other kinds of practice the Path starts. `translate` is the
+ * Translate section, outside any step; `game` is a round of one of the games, which never moves a schedule.
+ */
+export type StageTag = StageId | 's6r' | 'repair' | 'warmup' | 'review' | 'lesson-check' | 'part-check' | 'weekly' | 'placement' | 'translate' | 'game';
 export type Rating = 'again' | 'hard' | 'good' | 'easy';
 export type Outcome = 'correct' | 'incorrect' | 'revealed' | 'viewed';
 

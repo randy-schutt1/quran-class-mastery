@@ -7,6 +7,7 @@ import { Suspense, useState } from 'react';
 import { ayahRef, AyahText, WordArabic } from '@/components/arabic';
 import { Button, EmptyState, inputClass, LinkButton, Loading, Notice, Panel, StageBadge, StatusBadge } from '@/components/ui';
 import { isVocabEligible, usableSegmentIndex } from '@/domain/content';
+import { formatOf, FORMATS, isGameAnswer } from '@/domain/formats';
 import { needsAnotherApproach, STAGE_HELP, stageOf } from '@/domain/mastery';
 import { PATH } from '@/domain/path-config';
 import { lookAlikes, sameSpelling } from '@/domain/planner';
@@ -174,7 +175,7 @@ function WordDetail({ v, data }: { v: VocabRow; data: StudyData }) {
             <ul className="divide-y divide-line">
               {recent.map((e) => (
                 <li key={e.id} className="flex justify-between gap-3 py-1.5">
-                  <span>{formatDateShort(e.studyDate)}, {TASK_LABEL[e.taskType]}{e.exam ? ' (exam)' : ''}</span>
+                  <span>{formatDateShort(e.studyDate)}, {isGameAnswer(e) ? FORMATS[formatOf(e)].label : TASK_LABEL[e.taskType]}{e.exam ? ' (exam)' : isGameAnswer(e) ? ' (game)' : ''}</span>
                   <span className="text-ink-soft">{outcomeText(e)}</span>
                 </li>
               ))}

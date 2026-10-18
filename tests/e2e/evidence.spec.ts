@@ -222,9 +222,10 @@ test('an answer seen in one session is not a clean first try in the next: ending
     await expect.poll(async () => (await currentCard(page))?.key ?? 'done').not.toBe(card?.key);
   }
   await expect(page.getByRole('heading', { name: 'Session complete' })).toBeVisible();
-  // Four first tries. The fifth right answer had been shown earlier today, and is counted apart.
+  // Four first tries. The fifth right answer had been shown earlier today, and moved no schedule: it is practice, counted apart.
   await expect(figure(page, 'Unaided correct')).toHaveText('4');
-  await expect(figure(page, 'Correct, seen recently')).toHaveText('1');
+  await expect(figure(page, 'Recall attempts')).toHaveText('4');
+  await expect(figure(page, 'Practice')).toHaveText('1 of 1');
   await shot(page, info.project.name, 'ev-07-summary-seen-earlier-today');
   const later = (await saved(page)).find((e) => e.vocabId === shown?.word.id && e.outcome === 'correct');
   expect(later).toMatchObject({ scored: false, practice: true, rating: null, lastSeenAt: first[0].happenedAt });

@@ -224,7 +224,12 @@ export function StepRow({ data, path, events, step, total, current, s, asSteps =
                         {step.stageCarried[stage].length} carried into the next stage
                       </span>
                     ) : null}
-                    {st === 'open' && step.unmet[stage].length > 0 && step.unmet[stage].length < step.words.length ? (
+                    {st === 'open' && stage === 'st' && step.translate.size !== null && step.translate.done > 0 && step.translate.done < step.translate.size ? (
+                      <span className="ml-2 font-normal text-ink-soft">
+                        in progress, {step.translate.done} of {step.translate.size}
+                      </span>
+                    ) : null}
+                    {st === 'open' && stage !== 'st' && step.unmet[stage].length > 0 && step.unmet[stage].length < step.words.length ? (
                       <span className="ml-2 font-normal text-ink-soft">
                         in progress, {step.words.length - step.unmet[stage].length} of {step.words.length}
                       </span>

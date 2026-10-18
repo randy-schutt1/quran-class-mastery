@@ -1,13 +1,14 @@
 import { addDays, diffDays, studyDateOf, weekStartOf, weekdayOf } from '@/lib/time';
 import { isVocabEligible } from './content';
 import { recentlySeen, tierOf } from './evidence';
-import { formatOf, FORMATS, isIntroduction } from './formats';
+import { formatOf, FORMATS, isAyahCard, isGameAnswer, isIntroduction } from './formats';
 import { isScoringTask } from './grading';
 import { emptyStageCounts, isWeak, overdueDays, stageOf, type Stage, type StageCounts } from './mastery';
 import { isDue, type MasteryPolicy } from './scheduler';
 import { computeStreaks, isPlannedDay, studyStart, summarizeWeek, type StreakSummary, type WeekSummary } from './streaks';
+import { inOrder, isReturn } from './order';
 import type { DayRow, EventRow, Format, LessonRow, PlanRow, ScheduleRow, SessionRow, Skill, VocabRow } from './types';
-import { totalXp, xpByDate } from './xp';
+import { gameRounds, totalXp, xpByDate } from './xp';
 
 // Progress reporting. Every figure is a count over recorded events with its
 // denominator; nothing is estimated from views, XP or predicted intervals.
@@ -35,32 +36,6 @@ export interface Ratio {
 export const ratio = (correct: number, attempts: number): Ratio => ({ correct, attempts, rate: attempts > 0 ? correct / attempts : null, smallSample: attempts > 0 && attempts < SMALL_SAMPLE });
 
 export const isDelayedEligible = (e: EventRow): boolean => e.scored && !e.repeatInSession && !e.afterTeach && e.gapDays !== null && e.gapDays >= 1;
-
-/**
- * The card an answer was given on, read from its command id, which the session
- * screen makes from the session and the card: `session:i12` for the session's
- * thirteenth card, `session:i12r1` for that card coming back, with `#word`
- * added for the other words answered on the same card. Answers saved any other
- * way have no card to read, and are told apart by time alone.
- */
-function cardOf(e: Pick<EventRow, 'commandId'>): { index: number; returned: boolean } | null {
-  const own = e.commandId.split('#')[0];
-  const m = /^[a-z](\d+)(r\d+)?$/.exec(own.slice(own.lastIndexOf(':') + 1));
-  return m ? { index: Number(m[1]), returned: !!m[2] } : null;
-}
-
-/** A card that came back in its session: recorded on the answer, or read from its card for answers saved before that was. */
-const isReturn = (e: EventRow): boolean => !!e.returned || !!cardOf(e)?.returned;
-
-/**
- * Answers in the order they were given. Two answers can carry the same time
- * (the words of one card always do), so the card's place in its session breaks
- * the tie, and the id only after that.
- */
-function inOrder(events: EventRow[]): EventRow[] {
-  const place = (e: EventRow) => cardOf(e)?.index ?? Number.MAX_SAFE_INTEGER;
-  return [...events].sort((a, b) => a.happenedAt.localeCompare(b.happenedAt) || Number(isReturn(a)) - Number(isReturn(b)) || place(a) - place(b) || a.id.localeCompare(b.id));
-}
 
 export interface Exposure {
   /** When a card about the word was last saved before this one, by the whole log; null when none was. */
@@ -386,10 +361,45 @@ export interface ProgressReport {
   week: WeekSummary;
   /** The last 30 days, or the days since the learner started when that is fewer. `from` is the first day counted. */
   goalDays30: { met: number; studied: number; planned: number; from: string; days: number; sinceStart: boolean };
-  xp: { total: number; fromAttempts: number; fromGoals: number; week: number };
+  xp: { total: number; fromAttempts: number; fromGoals: number; fromGames: number; week: number };
   weak: WeakItem[];
   observedSecondsPerAttempt: number | null;
-  totals: { attempts: number; activeMs: number; teachMs: number; sessions: number; studyDays: number };
+  /** `attempts` leaves out game answers, which are counted on their own. */
+  totals: { attempts: number; activeMs: number; teachMs: number; sessions: number; studyDays: number; gameAnswers: number; rounds: number };
+  /** Whole ayahs translated, this week and in all, each way. */
+  translating: { week: Translating; allTime: Translating };
+}
+
+/** One direction of translating whole ayahs. */
+export interface TranslatingLine {
+  /** Ayah cards answered: each ayah once per session. */
+  ayahs: number;
+  /** Different ayahs among them. */
+  different: number;
+  /** Words asked on those cards, and how many were answered right. */
+  words: number;
+  right: number;
+  /** Of the words, how many moved no schedule (practice: no person has confirmed the link yet). */
+  practice: number;
+}
+
+/** `ar`: the Arabic read and the meanings given. `en`: the translation read and the Arabic filled in. */
+export interface Translating {
+  ar: TranslatingLine;
+  en: TranslatingLine;
+}
+
+/** What has been translated on whole-ayah cards, in the Translate section and in the Path's translating stage. */
+export function translatingFigures(events: EventRow[], sinceDate: string | null = null): Translating {
+  const line = (list: EventRow[]): TranslatingLine => ({
+    ayahs: new Set(list.map((e) => `${e.sessionId ?? ''}|${e.exampleId ?? e.id}`)).size,
+    different: new Set(list.map((e) => e.exampleId ?? e.id)).size,
+    words: list.length,
+    right: list.filter((e) => e.outcome === 'correct').length,
+    practice: list.filter((e) => !e.scored).length,
+  });
+  const cards = events.filter((e) => isAyahCard(e) && (!sinceDate || e.studyDate >= sinceDate));
+  return { ar: line(cards.filter((e) => e.skill !== 'produce')), en: line(cards.filter((e) => e.skill === 'produce')) };
 }
 
 export function observedSeconds(events: EventRow[]): number | null {
@@ -417,7 +427,11 @@ export interface ReportInput {
 }
 
 export function buildProgressReport(input: ReportInput): ProgressReport {
-  const { now, tz, policy, vocab, schedules, events, days, plans } = input;
+  const { now, tz, policy, vocab, schedules, days, plans } = input;
+  // Game answers are played against a clock and never move a schedule. They count as study time and earn points; they
+  // are kept out of every figure about what the answers show, except that a word met in a game counts as seen recently.
+  const all = input.events;
+  const events = all.filter((e) => !isGameAnswer(e));
   const today = studyDateOf(now, tz);
   const eligible = vocab.filter(isVocabEligible);
   const eligibleIds = new Set(eligible.map((v) => v.id));
@@ -428,7 +442,7 @@ export function buildProgressReport(input: ReportInput): ProgressReport {
   const byVocab = new Map(recall.map((s) => [s.vocabId, s]));
   const metIds = new Set<string>([...(input.met ?? []), ...byVocab.keys()].filter((id) => eligibleIds.has(id)));
   for (const v of eligible) stages[stageOf(byVocab.get(v.id), now, tz, policy, metIds.has(v.id))] += 1;
-  const exposure = exposureOf(events);
+  const exposure = exposureOf(all);
 
   const dueRows = live.filter((s) => isDue(s, now));
   const endOfToday = addDays(today, 1);
@@ -460,9 +474,9 @@ export function buildProgressReport(input: ReportInput): ProgressReport {
 
   // Recall answers given again in the same session or straight after the word was shown. They are practice whether or not they moved a schedule.
   const repeats = events.filter((e) => isScoringTask(e.taskType) && (e.repeatInSession || e.afterTeach));
-  const xp = totalXp(events, days);
+  const xp = totalXp(all, days);
   const weekStart = weekStartOf(today);
-  const perDate = xpByDate(events, days);
+  const perDate = xpByDate(all, days);
   let weekXp = 0;
   for (let i = 0; i < 7; i += 1) weekXp += perDate.get(addDays(weekStart, i)) ?? 0;
 
@@ -484,7 +498,8 @@ export function buildProgressReport(input: ReportInput): ProgressReport {
     },
     recall: { allTime: delayedEvidence(events, 'recall', null, exposure), last30: delayedEvidence(events, 'recall', d30, exposure), last7: delayedEvidence(events, 'recall', d7, exposure) },
     bySkill: { recall: skillStats('recall'), produce: skillStats('produce'), context: skillStats('context') },
-    recognition: recognitionAccuracy(events, null),
+    // Words chosen on a whole-ayah card are counted with translating, not here.
+    recognition: recognitionAccuracy(events.filter((e) => !isAyahCard(e)), null),
     sameSession: ratio(repeats.filter((e) => e.unaided).length, repeats.length),
     firstLater: firstLaterRecall(events),
     byExercise: byExercise(events),
@@ -504,7 +519,10 @@ export function buildProgressReport(input: ReportInput): ProgressReport {
       teachMs: days.reduce((n, d) => n + d.teachMs, 0),
       sessions: input.sessions.filter((s) => s.status === 'completed').length,
       studyDays: studyDates.length,
+      gameAnswers: all.length - events.length,
+      rounds: gameRounds(all).rounds.length,
     },
+    translating: { week: translatingFigures(events, weekStart), allTime: translatingFigures(events) },
   };
 }
 

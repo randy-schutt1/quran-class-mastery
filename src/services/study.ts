@@ -165,7 +165,7 @@ function nextPendingIndex(items: SessionItem[], from: number): number {
   return -1;
 }
 
-async function bumpDays(db: AppDb, event: EventRow, plans: PlanRow[]): Promise<boolean> {
+export async function bumpDays(db: AppDb, event: EventRow, plans: PlanRow[]): Promise<boolean> {
   let goalJustMet = false;
   for (const [date, ms] of Object.entries(event.activeByDate)) {
     const plan = planForDate(plans, date);
@@ -383,7 +383,7 @@ async function recordAttempt(db: AppDb, d: EventDraft, plans: PlanRow[]): Promis
 }
 
 /** When a card about this word was last saved before `before`, by the answers on this device. */
-async function lastSavedCardAt(db: AppDb, vocabId: string, before: string): Promise<string | null> {
+export async function lastSavedCardAt(db: AppDb, vocabId: string, before: string): Promise<string | null> {
   let last: string | null = null;
   await db.events
     .where('vocabId')
