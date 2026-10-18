@@ -884,3 +884,12 @@ The owner: "I'm trying to move on to prepositions module but there's no way for 
 - The owner's own devices: which hold applied at Prepositions.
 
 Next, for the owner: say whether to merge and publish 0.12.1, and whether to bring the copy on port 3036 up to it.
+
+## 2026-10-18, later America/New_York — 0.12.1 merged and published
+
+The owner: "Merge and deploy".
+
+- [Pull request 14](https://github.com/randy-schutt1/quran-class-mastery/pull/14): the host's preview build of `76aff84` passed. Squash-merged as `fd16f4e`; the host reports the production deployment of `fd16f4e` as completed.
+- Not checked from here: this cloud container's network policy refuses `quran-class-mastery.vercel.app`, so `health.json`, `npm run scan:hosted` and `npm run e2e:hosted` were not run against the live site. Run them on the Mac.
+- WebKit has still not run on 0.12.1 (see the entry above).
+- The copy on port 3036 was not asked about and was not touched. No database change, no upload.
