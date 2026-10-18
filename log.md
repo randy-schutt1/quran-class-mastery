@@ -867,3 +867,20 @@ The owner, shown the checks and the choices made in building: "Merge and publish
 
 Next, for the owner: on the phone, bring the app to the front (Settings should say 0.12.0), then open More → Translate ayahs, or go on with the current step as far as "Translate".
 
+
+## 2026-10-18 America/New_York — 0.12.1 on the branch `path-hold-actions`: a held step always has a way on
+
+The owner: "I'm trying to move on to prepositions module but there's no way for me to unlock it ... There's no button to take this course. Look into the issue and ensure it doesn't happen to me in the future."
+
+- Cause, from the code (the owner's own answers were not read: this cloud session holds no sync code): a new step held back by one of the Path's guards showed only a note, on the lesson page, the Path, Today and the end of a session. The one way past a hold, "Open it now for class", is shown only on a locked lesson. Prepositions was open (Question words ready) but held, so it had no button. With three lessons met in a few days, the cap of 15 words waiting for a later-day recall is the likeliest hold; which one applied on the owner's devices was not seen.
+- Fix: `HoldNotice` (`src/features/path/StepParts.tsx`) everywhere a hold is shown: "Review N due", "Take a lesson check: …", "Change the daily limit" / "Change the limit", and always "Meet N new words anyway". Nothing new is stored. `PathHold` carries `due` and `nextDue`. Today's two-card row gets `grid-cols-1` (it was 2px wider than a phone at 200% text with the notice in it). Decision-log row of 2026-10-18; CHANGELOG 0.12.1.
+- Checks, in a cloud container, in a scratch copy of the tree: typecheck and lint clean; unit tests **419 passed, 2 skipped** (one new: a held step reports what is due and when, and starting it anyway begins it and lifts the hold); build clean, scan clean; `npm run scan -- --git` clean.
+- Browser tests, Chromium only (desktop and phone setups; this container has no WebKit, and its Chromium is a different revision, so the runs used a scratch config pointing at it): layout, core, features and evidence, **68 passed, 0 failed**; the new held-step test (lesson page, Path and Today at 390px with fit, finger-size and accessibility checks and at 200% text, then "Meet 3 new words anyway" through to a begun step) passed again on the final build.
+- Not merged, not published. No database change, no upload. The copy on port 3036 and `./out` were not touched.
+
+**Not done, not seen**
+
+- WebKit (phone-webkit), including the 200% text check there. Run `npx playwright test layout` on the Mac before merging.
+- The owner's own devices: which hold applied at Prepositions.
+
+Next, for the owner: say whether to merge and publish 0.12.1, and whether to bring the copy on port 3036 up to it.

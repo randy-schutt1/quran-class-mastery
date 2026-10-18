@@ -354,3 +354,44 @@ test('a lesson introduced before steps can be worked in steps: the choice, the l
   expect(problems).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test('a held step always has a way on: what clears the hold, and starting it anyway, at phone size and at twice the text size', async ({ page }, info) => {
+  // Found 2026-10-18: a lesson whose earlier lessons were ready showed only "This step is waiting", with no button.
+  test.setTimeout(180_000);
+  const errors = collectErrors(page);
+  await setUp(page);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/settings/');
+  await page.getByLabel('Words waiting for a later-day recall').selectOption('10');
+  // Twelve words met the old way and none yet recalled on a later day: the first step of lesson 3 waits.
+  await flashLesson(page, 'Part 1: Synthetic lesson 1');
+  await flashLesson(page, 'Part 1: Synthetic lesson 2');
+  const anyway = () => page.getByRole('button', { name: /^Meet \d+ new words anyway$/ });
+  const problems: string[] = [];
+  for (const [route, title] of [['/lesson/?id=syn-l03', 'This step is waiting'], ['/path/', 'The next step is waiting'], ['/', 'The next step is waiting']] as const) {
+    await page.goto(route);
+    await expect(page.getByText(title, { exact: true })).toBeVisible();
+    await expect(page.getByText(/12 words are waiting for their first recall on a later day/).last()).toBeVisible();
+    await expect(anyway()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Change the limit' })).toBeVisible();
+    problems.push(...(await phoneProblems(page, route)));
+    await shot(page, info.project.name, `held-${route.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'today'}`);
+    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    await page.waitForTimeout(250);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (overflow > 1) problems.push(`${route} at 200%: ${overflow}px wider than the screen`);
+    for (const t of await smallTargets(page)) problems.push(`${route} at 200%: small target ${t}`);
+  }
+  expect(problems).toEqual([]);
+  // Starting anyway opens the step's first stage. Once its cards are answered the step is begun, and nothing holds it.
+  await page.goto('/lesson/?id=syn-l03');
+  await anyway().click();
+  await expect(page).toHaveURL(/\/session\/$/);
+  await finishSession(page);
+  expect((await rows<{ unitId?: string | null }>(page, 'events')).some((e) => e.unitId === 'syn-l03#1')).toBe(true);
+  await page.goto('/lesson/?id=syn-l03');
+  await expect(page.getByText('Working on this', { exact: true })).toBeVisible();
+  await expect(page.getByText('This step is waiting', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Start · / }).first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
