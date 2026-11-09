@@ -561,3 +561,10 @@ export async function huntTargets(page: Page): Promise<number[]> {
   }
   return starts.sort((a, b) => a - b);
 }
+
+/**
+ * The owner's built-in course, told by its id rather than its size: from 2026.11.09-1 it holds the workbook's 467
+ * entries in 35 lessons and, after them, the common words and phrases of the Top 500 lists.
+ */
+export const OWNERS_COURSE = { id: 'htu85-parts-1-3', words: 1028, usable: 1027, lessons: 92, workbookWords: 467, workbookLessons: 35 } as const;
+export const isOwnersCourse = (m: { id?: string } | null | undefined): boolean => m?.id === OWNERS_COURSE.id;

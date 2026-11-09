@@ -203,8 +203,14 @@ function LinkReview({ example, index, data, onClose }: { example: ExampleRow; in
 
 function CourseTab({ data }: { data: StudyData }) {
   const summary = useMemo(() => (data.pack ? summarizePack({ pack: data.pack, lessons: data.lessons, vocabulary: data.vocab, examples: data.examples }) : null), [data]);
-  const agent = data.vocab.filter((v) => v.evidence.some((e) => e.checkedBy === 'agent-visual')).length;
-  const automated = data.vocab.filter((v) => v.evidence.filter((e) => e.checkedBy === 'agent-automated').length >= 2 && v.evidence.filter((e) => e.checkedBy === 'agent-automated').every((e) => e.outcome === 'match')).length;
+  // The workbook's checks are counted over the workbook's entries; the entries added from the Top 500 lists have their own line.
+  const workbook = data.vocab.filter((v) => !v.linkAs);
+  const added = data.vocab.filter((v) => v.linkAs);
+  const agent = workbook.filter((v) => v.evidence.some((e) => e.checkedBy === 'agent-visual')).length;
+  const automated = workbook.filter((v) => v.evidence.filter((e) => e.checkedBy === 'agent-automated').length >= 2 && v.evidence.filter((e) => e.checkedBy === 'agent-automated').every((e) => e.outcome === 'match')).length;
+  const transliterated = data.vocab.filter((v) => v.transliteration).length;
+  const counted = data.vocab.filter((v) => v.frequency?.book != null).length;
+  const withForms = data.vocab.filter((v) => v.forms).length;
   return (
     <div className="space-y-4">
       {data.pack && summary ? (
@@ -256,7 +262,12 @@ function CourseTab({ data }: { data: StudyData }) {
             <li>
               Ayah examples: {summary.examples.eligible} of {summary.examples.total} have wording checked against a published text. {summary.segments.usable} of {summary.segments.total} highlighted-word links are usable, giving context practice for {summary.wordsWithContext} words.
             </li>
-            <li>The pack has no transliteration, audio, frequency counts or ayah translations, so the app shows none.</li>
+            {added.length > 0 ? (
+              <li>
+                Common words and phrases: {added.length} entries from the Top 500 Words and Top 500 Phrases lists, each found in the Qur&rsquo;an text or its grammar file by the build agent&rsquo;s script, none reviewed by you. {transliterated} entries carry a list&rsquo;s transliteration, {counted} its count, and {withForms} verbs their forms.
+              </li>
+            ) : null}
+            <li>{added.length > 0 ? 'The workbook has no transliteration, audio, frequency counts or ayah translations. The Top 500 lists give a transliteration and a count for the entries they list, and nothing else of these.' : 'The pack has no transliteration, audio, frequency counts or ayah translations, so the app shows none.'}</li>
           </ul>
         </Panel>
       ) : (

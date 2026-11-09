@@ -111,10 +111,10 @@ export function TranslateScreen() {
               What counts: a meaning you type or an Arabic word you write moves that word&rsquo;s schedule only where you have confirmed, in Owner tools, that the word carries its course meaning in that ayah. The links from the text to your course were made by rule and have not been reviewed, so every other answer is saved as practice, and the card says which is which. Anything chosen from a list is practice too.
             </p>
           </Panel>
-          <RepeatedAyahs data={data} events={events} s={s} count={count} />
-          {data.quran ? <QuranCredit className="mt-4" /> : null}
         </>
       )}
+      <RepeatedAyahs data={data} events={events} s={s} count={count} />
+      {data.quran ? <QuranCredit className="mt-4" /> : null}
     </div>
   );
 }

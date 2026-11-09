@@ -915,3 +915,29 @@ Checkpoint 4 (commit `93bbfc8`): the Games page with Word Rush and Ayah Hunt, th
 - Found by the browser tests and fixed: a round's best was worked out with the round itself in it, so "A new best" could never show.
 - 0.12.0's own code, run over a log holding game answers (a script in the session scratchpad): schedules identical with and without them; it counts them as "Choose the meaning" and gives its own points (known issue L87).
 - Whole browser suite in a scratch build (`mvduqzax` and later), three configurations: 159 passed, 8 failed, 1 skipped, 32 minutes. The 8: three were mistakes in the new tests (a reload before the result was on screen, an ambiguous button name); three were the old usable-entry counts on Words in ayahs (50,527 and 57,737, now 50,524 and 57,734 after the link rule); one was the PDF test, because the scratch copy had been made without the reference PDFs; one was an older test that could pick a missed card's return as its second word.
+
+## 2026-11-09 — Yaqeen lists (0.14.0, branch `yaqeen-content`)
+
+- The owner moved three PDFs into the project and chose: built in like the course; only new words; Parts IV and V of the Path; verb forms stored and drilled.
+- `scripts/extract-yaqeen.mjs`: reads the PDFs page by page, keeping each page in `work/yaqeen/pages/`. Every item's Arabic is found in Tanzil's text or the grammar file. Two runs give byte-identical output.
+  - verses: 50 of 50
+  - phrases: 492 of 500
+  - words: 566 read, 421 already in the workbook, 107 new and found
+- `scripts/course-merge-yaqeen.mjs`: course 2026.11.09-1, 92 lessons and 1,028 entries.
+  - `linkAs` after/over: not one of the workbook's links changed. Workbook coverage is still 50,605 and 57,796 words.
+- App: link kind `over`; the verb-form card; repeated ayahs in Translate; the Words sort and filter; list data on word pages; Owner tools.
+- Checks:
+  - unit tests 463 pass
+  - typecheck, lint and the Git scan clean
+  - the merge `--check` and the link `--check` pass
+  - scratch build clean
+  - the new browser tests pass in desktop Chromium
+- Commits: `fe2460c`, `210cc70`, `69eae3b`, `597587b`, and the docs commit after them.
+- Browser tests in a scratch build (never `./out`):
+  - six spec files on three setups (desktop Chromium, phone Chromium, phone WebKit): 115 passed, 7 failed, 4 skipped.
+  - the 7 failures:
+    - long phrases in Words rows and the verb-forms table ran off the side at 200% text; both are fixed
+    - the reach panel test expected the workbook-only figures; it now checks both
+    - the Library test failed because the scratch copy had no `private-materials/`; it now expects the two smaller list PDFs on this Mac
+  - re-run of those three tests: 7 of 7 pass.
+- The Next.js build printed a "SecurityFatalError" naming an upgrade command and stopped once. A second run built. The upgrade was not run; it is left to the owner.

@@ -293,11 +293,11 @@ function FromTheLists({ v }: { v: VocabRow }) {
       {forms.length > 0 ? (
         <>
           <p className="mt-2 font-semibold">Forms of this verb</p>
-          <dl className="mt-1 grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-1">
+          <dl className="mt-1 grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] items-center gap-x-4 gap-y-1">
             {forms.map((x) => (
               <div key={x.name} className="contents">
-                <dt className="text-ink-soft">{VERB_FORM_LABEL[x.name]}</dt>
-                <dd className="flex items-center justify-end gap-2">
+                <dt className="min-w-0 text-ink-soft">{VERB_FORM_LABEL[x.name]}</dt>
+                <dd className="flex min-w-0 flex-wrap items-center justify-end gap-x-2">
                   <WordArabic text={x.arabic} size="row" />
                   {x.place ? (
                     <a className="inline-flex min-h-11 min-w-11 items-center justify-center text-xs text-emerald-strong underline underline-offset-2" href={`https://tanzil.net/#${x.place}`} target="_blank" rel="noreferrer">

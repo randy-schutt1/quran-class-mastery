@@ -297,7 +297,8 @@ function WordRow({ v, favorite, lesson, stage, due }: { v: VocabRow; favorite: b
           </span>
           <span className="mt-0.5 flex flex-wrap gap-1.5">{isVocabEligible(v) ? <StageBadge stage={stage} /> : <StatusBadge status={v.status} />}</span>
         </span>
-        <WordArabic text={v.arabic} size="row" className="shrink-0" />
+        {/* A phrase of several words may wrap; a single word keeps its width. */}
+        <WordArabic text={v.arabic} size="row" className={/\s/.test(v.arabic.trim()) ? 'inline-block min-w-0 max-w-[60%] text-right' : 'shrink-0'} />
       </Link>
     </li>
   );

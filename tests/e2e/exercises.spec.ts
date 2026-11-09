@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { mkdirSync } from 'node:fs';
-import { answerCard, ayahWord, collectErrors, currentCard, finishSession, flipCard, nextStage, ownFiles, phoneProblems, rows, shot, smallTargets, type CurrentCard } from './helpers';
+import { answerCard, ayahWord, collectErrors, currentCard, finishSession, flipCard, isOwnersCourse, nextStage, ownFiles, phoneProblems, rows, shot, smallTargets, type CurrentCard } from './helpers';
 
 // The exercise screens that only the real course brings up: an entry listed
 // in parts, words that share a meaning, and, once the verse translation is on
@@ -19,7 +19,7 @@ import { answerCard, ayahWord, collectErrors, currentCard, finishSession, flipCa
 
 test.use({ builtInCourse: true });
 
-interface Manifest { counts?: { vocabulary: number }; translation?: { sha256: string }; translationPinned?: { sha256: string } }
+interface Manifest { id?: string; counts?: { vocabulary: number }; translation?: { sha256: string }; translationPinned?: { sha256: string } }
 async function manifest(baseURL: string | undefined): Promise<Manifest | null> {
   try {
     const res = await fetch(`${baseURL}/course/manifest.json`);
@@ -30,7 +30,7 @@ async function manifest(baseURL: string | undefined): Promise<Manifest | null> {
 }
 
 test.beforeEach(async ({ baseURL }, info) => {
-  test.skip((await manifest(baseURL))?.counts?.vocabulary !== 467, 'This build does not have the owner\u2019s course built in.');
+  test.skip(!isOwnersCourse(await manifest(baseURL)), 'This build does not have the owner\u2019s course built in.');
   mkdirSync(info.outputDir, { recursive: true });
 });
 
@@ -620,6 +620,130 @@ test('real course: Ayah Hunt on an ayah of the Qur’an fits a phone, credits it
   const saved = (await rows<{ stage?: string; format?: string; outcome: string; scored: boolean }>(page, 'events')).filter((e) => e.stage === 'game');
   expect(saved.length).toBeGreaterThan(0);
   expect(saved.every((e) => e.format === 'game-find' && e.outcome === 'incorrect' && !e.scored)).toBe(true);
+  expect(problems).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+// ---------- The common words and phrases of the Top 500 lists (2026.11.09-1) ----------
+
+/** What a reader sees with the browser's text size at 200%: nothing may run off the side. Lasts until the next page. */
+async function atDoubleText(page: Page, label: string): Promise<string[]> {
+  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  await page.waitForTimeout(300);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  return overflow > 1 ? [`${label}: ${overflow}px wider than the screen at 200% text`] : [];
+}
+
+test('real course: a step of common phrases runs from meeting them to finding them in ayahs; a long phrase is built from tiles and never typed letter by letter; every kind of card fits a phone and passes the accessibility checks', async ({ page }) => {
+  test.setTimeout(360_000);
+  const errors = collectErrors(page);
+  await firstLaunch(page);
+  // The first lesson of Part V waits for no lesson of the workbook.
+  await page.goto('/lesson/?id=part-5-l01');
+  const steps = page.getByRole('region', { name: 'Steps' });
+  await expect(steps).toBeVisible();
+  const { seen, problems, before } = checker(page, (card, tiles) => (tiles ? 'bank-arabic-tiles' : card.format), ['teach', 'mc-meaning', 'typed-meaning', 'bank-arabic-tiles', 'spot-form', 'cloze-ar']);
+  await steps.getByRole('button', { name: /^Start/ }).first().click();
+  await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
+  await finishSession(page, () => 'Good', before);
+  // Recall, Arabic from meaning, In the Qur'an.
+  for (let stage = 0; stage < 3; stage += 1) await nextStage(page, () => 'Good', before);
+  console.log(`MEASURE phrase-step kinds: ${[...seen].sort().join(', ')}`);
+  for (const kind of ['bank-arabic-tiles', 'spot-form']) expect([...seen], `a ${kind} card was seen`).toContain(kind);
+  expect(problems).toEqual([]);
+
+  const vocab = new Map((await rows<{ id: string; arabic: string }>(page, 'vocab')).map((v) => [v.id, v]));
+  const events = await rows<{ vocabId: string; format?: string }>(page, 'events');
+  expect(events.length).toBeGreaterThan(0);
+  expect(events.every((e) => e.vocabId.startsWith('yq-'))).toBe(true);
+  const typedLong = events.filter((e) => e.format === 'typed-arabic' && vocab.get(e.vocabId)!.arabic.trim().split(/\s+/).length > 2);
+  expect(typedLong).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('real course: a verb form is named in Practice; reloaded after its feedback it comes back as it was, fits a phone, and is saved once, as practice', async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const errors = collectErrors(page);
+  await firstLaunch(page);
+  await page.goto('/practice/');
+  await page.getByRole('group', { name: 'How' }).getByText('Verb forms', { exact: true }).click();
+  await page.getByRole('switch', { name: 'Include words I have not started' }).click();
+  const available = Number(((await page.getByText(/cards will be drawn from \d+ available/).textContent()) ?? '').match(/from (\d+) available/)?.[1]);
+  expect(available).toBeGreaterThan(100);
+  await page.getByLabel('How many cards').selectOption('25');
+  await page.getByRole('button', { name: 'Start practice' }).click();
+  await expect(page.getByText('Which form of the verb is this?')).toBeVisible();
+  const card = (await currentCard(page))!;
+  expect(card.format).toBe('verb-form');
+  const problems = await phoneProblems(page, 'verb-form');
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  for (const v of results.violations) problems.push(`verb-form: ${v.id} (${v.impact}) x${v.nodes.length}`);
+  await shot(page, info.project.name, 'verb-form');
+
+  const forms = page.getByRole('group', { name: 'Forms' });
+  expect(await forms.getByRole('button').count()).toBeGreaterThanOrEqual(3);
+  await forms.getByRole('button').first().click();
+  await expect(page.locator('main').getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
+  const before = await rows(page, 'events');
+  await page.reload();
+  await expect(page.getByText('Picked up where it was left')).toBeVisible();
+  expect((await currentCard(page))?.key).toBe(card.key);
+  expect(await rows(page, 'events')).toHaveLength(before.length);
+  await expect(page.getByRole('group', { name: 'Forms' }).getByRole('button').first()).toBeDisabled();
+  problems.push(...(await phoneProblems(page, 'verb-form restored')));
+  await shot(page, info.project.name, 'verb-form-restored');
+  problems.push(...(await atDoubleText(page, 'verb-form restored')));
+  await shot(page, info.project.name, 'verb-form-restored-200');
+  await page.locator('main').getByRole('button', { name: 'Continue', exact: true }).click();
+
+  type Saved = { key?: string; format?: string; scored: boolean; restored?: boolean; taskType: string };
+  await expect.poll(async () => (await rows<Saved>(page, 'events')).filter((e) => e.format === 'verb-form').length).toBe(1);
+  const saved = (await rows<Saved>(page, 'events')).find((e) => e.format === 'verb-form')!;
+  expect(saved.taskType).toBe('recognition');
+  expect(saved.scored).toBe(false);
+  expect(saved.restored).toBe(true);
+  expect(problems).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('real course: the repeated ayahs, the word list by frequency and a verb’s forms fit a phone and pass the accessibility checks', async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const errors = collectErrors(page);
+  await firstLaunch(page);
+  const problems: string[] = [];
+  const check = async (label: string) => {
+    problems.push(...(await phoneProblems(page, label)));
+    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    for (const v of results.violations) problems.push(`${label}: ${v.id} (${v.impact}) x${v.nodes.length}: ${v.nodes[0].target.join(' ')}`);
+    await shot(page, info.project.name, label);
+    problems.push(...(await atDoubleText(page, label)));
+    await shot(page, info.project.name, `${label}-200`);
+  };
+
+  await page.goto('/translate/');
+  const repeated = page.getByRole('heading', { name: 'Ayahs the Qur’an repeats' });
+  await expect(repeated).toBeVisible();
+  const panel = page.locator('section, div').filter({ has: repeated }).last();
+  await expect(panel.locator('ol > li')).toHaveCount(10);
+  // Nothing studied yet: nothing to translate, and no word is "yours".
+  await expect(page.getByRole('button', { name: 'Translate repeated ayahs' })).toBeDisabled();
+  await expect(panel.locator('ol > li').first().locator('a[href^="https://tanzil.net/#"]').first()).toBeVisible();
+  await check('repeated-ayahs');
+
+  await page.goto('/words/');
+  await page.getByLabel('Sort').selectOption('frequency');
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await page.getByLabel('On a list').selectOption({ label: 'Top 500 Phrases' });
+  await expect(page.getByText(/^\d+ of \d+ words$/)).toBeVisible();
+  const shown = Number(((await page.getByText(/^\d+ of \d+ words$/).textContent()) ?? '').split(' ')[0]);
+  expect(shown).toBeGreaterThan(480);
+  await check('words-phrases-by-frequency');
+
+  const vocab = await rows<{ id: string; forms?: Record<string, unknown> }>(page, 'vocab');
+  const verb = vocab.find((v) => v.forms && Object.keys(v.forms).length >= 4)!;
+  await page.goto(`/word/?id=${encodeURIComponent(verb.id)}`);
+  await expect(page.getByText('Forms of this verb')).toBeVisible();
+  await check('word-verb-forms');
   expect(problems).toEqual([]);
   expect(errors).toEqual([]);
 });

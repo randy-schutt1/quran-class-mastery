@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { CLOUD_PORT } from './global-setup';
-import { collectErrors, openProfile, phoneProblems, rows, shot, startProfile } from './helpers';
+import { collectErrors, isOwnersCourse, openProfile, phoneProblems, rows, shot, startProfile } from './helpers';
 
 // The verse translation reaching a device from the owner's private storage,
 // with the real course, which every build carries built in.
@@ -16,7 +16,7 @@ import { collectErrors, openProfile, phoneProblems, rows, shot, startProfile } f
 const CLOUD = `http://localhost:${CLOUD_PORT}`;
 const HOSTED = !!process.env.E2E_BASE_URL;
 
-interface Manifest {
+interface Manifest { id?: string;
   counts?: { vocabulary: number };
   translation?: { sha256: string };
   translationPinned?: { sha256: string; version: string };
@@ -32,7 +32,7 @@ async function manifest(baseURL: string | undefined): Promise<Manifest | null> {
 
 test.beforeEach(async ({ baseURL }, info) => {
   const m = await manifest(baseURL);
-  test.skip(m?.counts?.vocabulary !== 467, 'This build does not have the owner’s course built in.');
+  test.skip(!isOwnersCourse(m), 'This build does not have the owner’s course built in.');
   test.skip(!!m?.translation, 'This build carries the translation itself (a build for the Mac only), so nothing has to reach it.');
   test.skip(!m?.translationPinned, 'This build names no verse translation.');
   mkdirSync(info.outputDir, { recursive: true });
