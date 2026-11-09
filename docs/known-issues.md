@@ -1,6 +1,6 @@
 # Known issues and verification boundaries
 
-Release 0.11.1 is published (2026-10-12). The last two sections came with 0.11.0 and 0.11.1. Entries up to L35 date from 0.2.0 to 0.6.1; later sections say which release they came with. "Local-ready" and "phone-ready" are separate; only the first is claimed. Severity is the impact on the owner's study if left as is.
+Release 0.12.0 is published (2026-10-12); 0.13.0 is on the branch `games-and-fixes`, not merged. The last sections came with 0.11.0, 0.11.1, 0.12.0 and 0.13.0. Entries up to L35 date from 0.2.0 to 0.6.1; later sections say which release they came with. "Local-ready" and "phone-ready" are separate; only the first is claimed. Severity is the impact on the owner's study if left as is.
 
 ## Not verified
 
@@ -47,7 +47,7 @@ Release 0.11.1 is published (2026-10-12). The last two sections came with 0.11.0
 | L27 | The sync code is the only protection on the cloud copy. Anyone who gets it can read the study history and add to it; it cannot be changed from the app. If every device loses it, the cloud copy must be reset by hand. | Medium | The code is 32 random bytes, stored hashed in the database, shown only on request | `supabase/README.md`, Resetting |
 | L28 | The single sync-code slot is first come, first served, and it is empty until the owner turns sync on. Until then anyone who found the address could take it. They would gain nothing, and the owner would see "already set up with a code from another device". | Low | Turn sync on on the Mac now | Reset as in L27 if it happens |
 | L29 | With sync on, a "replace" restore of a backup does not stay a replacement: the next sync brings back everything in the cloud copy. A reset turns sync off on that device and leaves the cloud copy alone. | Low | Turn sync off first if you want a device to differ from the cloud copy | By design |
-| L30 | Answers from other devices are fetched only when no study session is open on this device, so schedules never change under a session in progress. | Low | Finish or end the session, then it syncs | By design |
+| L30 | ~~Answers from other devices are fetched only when no study session is open on this device~~ Since 0.13.0: only while a session is on screen in this page or has a heartbeat under three minutes old. A session left open on another screen no longer holds them back. | Low | Leave the session screen, or wait three minutes | By design |
 | L31 | Two devices that each change the study plan before syncing both keep both plans; the same rule picks the winner on each (higher version, then newer). The losing edit is kept but not used. | Low | Change the plan on one device and let it sync | Accepted |
 | L32 | Links between the Qur'an's words and the course are made by rule and have not been checked by anyone. A link says the word is a form of the entry, not that it has the entry's meaning there. Words with several senses will sometimes show a meaning that does not fit the ayah. | Medium for accuracy | The method, the numbers and every judgment call are in [ayah-links.md](ayah-links.md); the app says this wherever ayahs are shown | Owner or teacher review of `course/link-rules.json` and of a sample of ayahs |
 | L33 | The word-by-word grammar file used for matching is one person's revision of the Quranic Arabic Corpus and states no licence; the corpus itself is GPL. Only the links made from it ship in the app, not the file. | Low | Recorded in `quran/README.md` | Replace with the official corpus file if it matters |
@@ -75,7 +75,7 @@ Release 0.11.1 is published (2026-10-12). The last two sections came with 0.11.0
 | L49 | `npm run translation:align` loads the app's TypeScript directly and needs Node 22.18 or newer. It is only ever run on the Mac that holds the translation | Low | Without the proposals file the review screen works the same proposals out itself | Accepted |
 | L50 | A written Arabic answer that leaves out a small alef the text writes is accepted. In one pair of course entries that makes a word of the text, written that way, read like the other entry | Low | None needed: course entries are compared in the course's spelling, where the two differ | Measured by `tests/unit/arabic-forms.test.ts` |
 | L43 | The copy served on this Mac at port 3036 is an older build than the hosted copy (0.9.0 against 0.10.0 on 2026-10-11; it was 0.5.0 against 0.7.0 when this was written). If both are used on the same history, the older one keeps every answer but shows the older Path, which opens lessons on coverage | Low | `./start.sh` rebuilds the local copy from `main` (see L46); or study only in the hosted copy | Owner's step |
-| L44 | Seventeen groups of entries share a listed meaning (for example two entries glossed the same way) and the course gives no note to tell them apart. The app asks for all of them together rather than guess | Low | A note per entry could be added in Owner tools | Needs someone who knows the Arabic |
+| L44 | Eighteen pairs of entries share a whole listed meaning (for example two entries glossed the same way) and the course gives no note to tell them apart. The app asks for all of them together rather than guess. Since 0.13.0 only these count as "also right"; entries that share only part of a gloss are kept out of each other's wrong choices instead | Low | A note per entry could be added in Owner tools | Needs someone who knows the Arabic |
 | L45 | ~~The "First study day" milestone can be earned from chosen answers alone, before any recall~~ It still can, and since 0.11.0 it says so: "your first practice", and "your first recall attempt" only when a recall was made. A milestone already awarded keeps the words it was awarded with | Low | None | Fixed on the branch; not merged |
 | L46 | `./start.sh` rebuilds `./out` when sources are newer. Run on this branch, it replaces the copy served on port 3036 with 0.7.0, against the real study history in that browser | Medium | Download a backup first (Settings → Your data) | Owner's step |
 | L47 | The Path reads every step-tagged answer each time a screen opens. Fine for thousands; not measured for tens of thousands | Low | None needed yet | Revisit after a year of use |
@@ -151,3 +151,24 @@ Log new issues here with an id, impact, steps, workaround and status. Do not rep
 | L83 | The verse shown beside an ayah may not use the course's meaning for the word: the translators word each verse as a whole. Nothing in it is marked unless the owner confirmed that link. | Low | Confirm or mark links in the owner tools | Inherent |
 | L84 | The ayah shown once a meaning is chosen may be one a later card of the same step asks about. | Low | None | Accepted: answers given with the word seen the same day are already kept out of recall after a gap |
 | V14 | Not seen on a physical phone: the new ayah block, the footnote marks in a verse inside it, and "Stuck?" and "Reveal" on one line. The browser tests cover them at phone size in Chromium and WebKit. | Low | n/a | Needs the owner's device |
+
+## Added with 0.12.0 (2026-10-12)
+
+| # | Limit | Severity | Workaround | State |
+|---|---|---|---|---|
+| L85 | With no link confirmed in Owner tools, nearly every answer on a whole-ayah card is practice and moves no review date. | Low | Confirm links in Owner tools | By design (owner, "Keep the rule") |
+| L86 | English to Arabic needs the verse translation on the device; without it the stage gives four ayahs in Arabic. | Low | Open the profile on the device | By design |
+| V15 | Not seen: a whole-ayah card on a physical phone, and on the owner's history, where an ayah holds many studied words. | — | — | Needs the owner's device |
+
+## Added with 0.13.0 (branch `games-and-fixes`)
+
+| # | Limit | Severity | Workaround | State |
+|---|---|---|---|---|
+| L87 | A copy of the app still on 0.12.0 reads game answers as multiple choice: it gives them its own points (2 right, 1 missed) with no daily limit, and counts them under "Choose the meaning" on Progress, until it moves to the new build by itself. It moves no schedule from them (checked by running 0.12.0's own code over a log with game answers). | Low | Bring the copy to the front so it updates | Accepted |
+| L88 | Word Rush leaves out words due for review today. Straight after studying new words, most are due again later the same day, so the game may have too few words until reviews are kept up. | Low | Do the day's reviews first, or play Ayah Hunt | A choice made in building; the owner may change it |
+| L89 | Words met in a game count as seen: a review answered soon after is reported as "seen recently", apart from recall after a gap. | Low | None needed | By design |
+| L90 | A check or exam ended or finished with questions unanswered saves its answers as `partial`. They move schedules but never count toward passing, so "Finish and see results" part-way no longer lets a step pass on its typed questions alone. | Low | Answer every question, or sit the check again | By design |
+| L91 | Translation links the owner confirmed for later words of three ayahs (5:95, 25:49, 36:71) no longer apply: those ayahs lost a link to the "yes" entry, which moves the place of the words after it. They fail safe and can be confirmed again. | Low | Owner tools → Translation | Open |
+| L92 | Game rounds are not sessions: Progress counts "finished sessions" without them, and they appear only as answers. A round left by a reload or by closing the app keeps what was answered; nothing marks it as ended. | Low | None needed | By design |
+| L93 | The game timers were tested with a fixed clock in the browser tests and by hand in a desktop browser; a phone's own throttling of a page in the background was not seen. A round pauses itself when the page is hidden. | Low | Pause before switching apps | Needs the owner's device |
+| V16 | Not seen on a physical phone: both games, the level bar on Today, and the Progress sections on the owner's history. | — | — | Needs the owner's device |

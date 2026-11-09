@@ -13,15 +13,15 @@ Since 0.5.0 the app links the course's words to the whole Qur'an, not only to th
 | Ayahs in which at least half the words are course entries | 5,286 |
 | Ayahs in which every word is a course entry | 218 |
 | Words in the text | 77,433 |
-| Words that are themselves a form of a course entry | 50,608 (65.4%) |
-| Words with any link, counting particles written onto them ("and", "in", "for") | 57,799 (74.6%) |
-| The same two, for usable entries only (one entry is held back) | 50,527 (65.3%) and 57,737 (74.6%) |
+| Words that are themselves a form of a course entry | 50,605 (65.4%) |
+| Words with any link, counting particles written onto them ("and", "in", "for") | 57,796 (74.6%) |
+| The same two, for usable entries only (one entry is held back) | 50,524 (65.2%) and 57,734 (74.6%) |
 | Course entries linked to at least one ayah | 465 of 467 |
 | Ayahs per linked entry, median | 39 |
 
 The two entries with no ayah are verbs the grammar file does not record in that pattern anywhere in the Qur'an ("to return" in pattern IV, "to become green"). Twelve entries have fewer than five ayahs.
 
-Links by kind: 34,437 by the written form, 15,190 by dictionary form, 18,591 attached particles, 770 parts of a phrase, 422 where the course lists one spelling under several entries.
+Links by kind: 34,436 by the written form, 15,188 by dictionary form, 18,591 attached particles, 770 parts of a phrase, 422 where the course lists one spelling under several entries.
 
 ## How a word is matched
 
@@ -36,11 +36,12 @@ Links by kind: 34,437 by the written form, 15,190 by dictionary form, 18,591 att
 
 ## Judgment calls, all in `course/link-rules.json`
 
-Thirty-two rules, each with its reason. The ones that are opinion rather than bookkeeping:
+Thirty-three rules, each with its reason. The ones that are opinion rather than bookkeeping:
 
 - **"What?" and "who?"** are also linked where the same word means "that which" or "the one who", or "whatever" and "whoever". That is 1,287 of the 1,390 words linked to "what?" and 789 of the 823 linked to "who?"; only 103 and 34 are questions. Remove `REL` and `COND` from those two rules to undo it.
 - **"Not" (ma)** only where the grammar file marks a negative; **"if" (in)** only where it marks a condition; **"which?"** only as a question.
 - **Salih and Hud** only where the grammar file marks a proper name, since the first is also the ordinary word "righteous".
+- **"Yes"** only where the grammar file marks an answer particle (added 2026-10-18). Its letters also spell a noun for livestock, which had been linked three times by spelling and dictionary form.
 - **Four entries are spelled in the course differently from the Qur'an text** ("but", "every", "father", "enemy"). They are matched against the text's spelling. The entries themselves were not changed, and each is worth a look in the workbook.
 
 ## Known weaknesses

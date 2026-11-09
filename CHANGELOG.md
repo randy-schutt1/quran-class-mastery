@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.13.0 — 2026-10-18
+
+Asked for by the owner on 2026-10-17 in six requests, with the choices they made when asked (`docs/decision-log.md`, 2026-10-18), built on the branch `games-and-fixes` and merged on the owner's "Merge and publish, and update the copy on port 3036". No database change, no upload, no new dependency.
+
+- **Practice: How many cards** offers 25, 50, 75, 100 or All, 25 by default (5 to 30 before). It is chosen each time and not saved.
+- **"Also right" only for the same meaning.** A choose-the-Arabic card wanted a second word as "also right" because the check for a shared meaning split every gloss at a slash, and one gloss uses a slash inside a phrase rather than between two meanings. There are now two checks (`src/domain/grading.ts`):
+  - `meaningsOverlap`, broad, keeps a word out of the wrong choices when it could be taken for the right one. It now also reads every step of an arrow and the head of a comma phrase, which catches three pairs that could both be offered before.
+  - `sameListedMeaning`, narrow, decides what else is right: a whole listed meaning the same, ignoring case, dots and an attached plural. A slash is never split; a qualifier in brackets written apart, a comma, a leading "to" and a question mark keep two senses apart.
+  - Over the built-in course 91 pairs had been "also right"; 18 are now, the ones the course glosses identically. Typed answers are checked exactly as before.
+- **One link rule:** the "yes" entry is linked only where the grammar file marks an answer particle. Three ayahs in which the same letters spell a noun for livestock are no longer linked to it (`course/link-rules.json`; counts in `docs/ayah-links.md`).
+- **No explanation under "Correct"** on choose-the-Arabic, word-tile, tap-every-one and write-the-Arabic cards. Cards with an ayah keep their lines. An empty notice body is no longer drawn.
+- **Checks and exams ended early keep their answers.** Ending one from Today, from its results page, or by starting another session now saves the answers given, checked as the results page would. A sitting with questions unanswered marks its answers `partial`: study that moves schedules, never a check passed (step, placement, part checkpoint). Answers saved before carry no mark and count as they did.
+- **Numbers from other devices arrive.** Sync waits only while a session is on screen or has a heartbeat under three minutes old, not for any session ever left open, and runs every two minutes while the app is on screen. Today shows milestones that arrive by sync without being opened again.
+- **Analytics that add up.**
+  - Progress: a "Translating ayahs" section (each way: ayahs, different ayahs, words right, this week and all time, and how many were practice) and a "Points and levels" section. Words chosen on whole-ayah cards are no longer mixed into the multiple-choice figure.
+  - Weekly report: the work line says what moved a review date, what was practice, what was chosen and how many words were in whole ayahs; a Translating part; game answers on a line of their own; a `game` column at the end of the attempts CSV.
+  - Session summary: "Recall attempts" and the figures under it count only answers that moved a schedule, as Progress does; answers that moved none are a "Practice" figure of their own.
+  - A step's translating stage shows "in progress, X of Y".
+- **Games** (More → Games, `/play/`), the owner's choice of two:
+  - **Word Rush:** one minute; a word's meaning chosen for its Arabic, or the other way, or both in turn. 2 points a word, twice that from the sixth right answer in a row, three times from the eleventh. Uses words met that are not due for review today and not waiting in an open session.
+  - **Ayah Hunt:** five ayahs, 20 to 45 seconds each by length; tap every word you have studied. 3 points a word found and 5 more for all of an ayah; a tap on any other word costs 4 seconds and saves nothing.
+  - Each answer is saved before its result shows, under three new formats within the existing task types (`game-meaning`, `game-arabic`, `game-find`), stage `game`, unscored, with no rating: no copy of the app moves a schedule from it. A round is not a session; its answers carry the round's id.
+  - Game time counts toward the day's minutes, the study day and the streak. Game answers are kept out of every figure about what the answers show.
+  - The games earn at most 200 points a day. A round pauses itself in the background, holds back sync and the app's own update while it runs, and cannot start while an exam is open.
+- **Levels.** Study and game points form one total, worked out from the answers and never stored, shown as a level with a bar to the next on Today, Games and Progress (level 2 at 100 points, 3 at 250, 5 at 700, 10 at 2,700). Hidden with "Show points" off; a game then still shows its round score.
+- The answer order shared by reports, points and games is in `src/domain/order.ts`.
 ## 0.12.1 — 2026-10-18
 
 Asked for by the owner on 2026-10-18: "I'm trying to move on to prepositions module but there's no way for me to unlock it ... There's no button to take this course. Look into the issue and ensure it doesn't happen to me in the future." Built on the branch `path-hold-actions`. No database change, no upload, no new dependency.

@@ -4,6 +4,7 @@ import type { EventRow, PlanRow } from '@/domain/types';
 import { getDb } from '@/storage/db';
 import { eventSchema, rebuildDays } from './backup';
 import { CloudError, cloudTransport, type CloudProblem, type CloudTransport } from './cloud';
+import { somethingOnScreen } from '@/lib/on-screen';
 import { hashOfKey, keyFromPassphrase, passphraseProblem } from '@/lib/passphrase';
 import { audit } from './logs';
 import { applyDocs, forgetDocsSent, markDocsSent, stampUnversioned, unsentDocs, type ProfileDoc } from './profile-docs';
@@ -84,7 +85,7 @@ export interface SyncResult {
   pushed: number;
   pulled: number;
   pending: number;
-  /** Other devices' answers were left for later because a study session is open here. */
+  /** Other devices' answers were left for later because a study session or a game is under way here. */
   pullDeferred: boolean;
   /** Decisions about translation links sent and received. */
   decisionsPushed: number;
@@ -411,7 +412,7 @@ const decisionSchema = z.union([
 /**
  * Send the decisions about translation links made here, and fetch the ones made
  * elsewhere. Every decision is kept by the database; for one link, each device
- * keeps the newest. Fetching waits while a study session is open, like answers.
+ * keeps the newest. Fetching waits while a study session or a game is under way, like answers.
  */
 async function syncDecisions(transport: CloudTransport, code: string, pull: boolean): Promise<{ pushed: number; pulled: number }> {
   const db = getDb();
@@ -520,9 +521,13 @@ async function run(now: Date): Promise<SyncResult> {
   if (!transport || !code) return NOTHING_DONE;
   try {
     const pushed = await pushEvents(transport, code);
-    // Schedules are not rebuilt under a session that is in progress here: the
-    // other devices' answers are fetched once it is finished.
-    const pullDeferred = (await db.sessions.where('status').anyOf('active', 'grading').count()) > 0;
+    // Schedules, plans and settings are not changed under a session someone is
+    // working in: one on screen in this page, or one whose heartbeat is recent
+    // (another tab). A session left open and not touched since does not hold
+    // them back for good: its cards are fixed, and each answer reads the
+    // schedule as it stands when it is saved.
+    const open = await db.sessions.where('status').anyOf('active', 'grading').toArray();
+    const pullDeferred = somethingOnScreen() || open.some((s) => now.getTime() - Date.parse(s.heartbeatAt) < SYNC_WAITS_FOR_SESSION_MS);
     await syncPlans(transport, code, !pullDeferred);
     const pulled = pullDeferred ? 0 : await pullEvents(transport, code);
     if (!pullDeferred) await rebuildIfNeeded();
@@ -544,6 +549,9 @@ async function run(now: Date): Promise<SyncResult> {
     throw err;
   }
 }
+
+/** How long after its last heartbeat an open session still holds back what other devices send. */
+export const SYNC_WAITS_FOR_SESSION_MS = 180_000;
 
 let running: Promise<SyncResult> | null = null;
 

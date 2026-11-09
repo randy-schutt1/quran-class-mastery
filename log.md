@@ -893,3 +893,25 @@ The owner: "Merge and deploy".
 - Not checked from here: this cloud container's network policy refuses `quran-class-mastery.vercel.app`, so `health.json`, `npm run scan:hosted` and `npm run e2e:hosted` were not run against the live site. Run them on the Mac.
 - WebKit has still not run on 0.12.1 (see the entry above).
 - The copy on port 3036 was not asked about and was not touched. No database change, no upload.
+## 2026-10-18, from about 08:30 America/New_York — branch `games-and-fixes`: six requests after using 0.12.0
+
+The owner asked for six things: practice sizes of 25, 50, 75, 100 or all; a look at a choose-the-Arabic card that wanted a word with another meaning as "also right"; no explanations under "Correct"; a game with points; analytics that accumulate; numbers that refresh. Asked to choose, the owner picked Word Rush and Ayah Hunt, game answers that never move a schedule, game time counting as study, one point total shown as levels, the three sets of lines under "Correct", and all four analytics fixes (decision log, 2026-10-18). Plan: `~/.claude/plans/there-are-few-updates-humming-meadow.md`.
+
+Checkpoint 1 (commit `840f1b2`):
+- Practice: How many cards is 25, 50, 75, 100 or All, default 25.
+- The card's fault was in code, not the course: the check for "the same meaning" split every gloss at a slash, so an entry whose gloss joins two words with a slash was read as also meaning the first of them. Two relations now: a broad one keeps a plausibly right word out of the wrong choices; a narrow one (a whole listed meaning the same; a spaced qualifier or a question mark keeps senses apart) decides what is also right. Over the built-in course, 91 pairs that were "also right" became the 18 the course glosses identically, 7 pairs are newly kept apart as choices, and every entry still gets at least 10 clash-free wrong choices. Typed answers are checked exactly as before.
+- One link rule added: the "yes" entry is linked only where the grammar file marks an answer particle. Three ayahs where its letters spell a noun for livestock are no longer linked (`node scripts/link-ayahs.mjs --check` passes; counts in `docs/ayah-links.md`; `course/pack.json` unchanged).
+- No line under "Correct" on choice, word-tile, tap-every-one and typed-Arabic cards outside an ayah.
+- A course gloss written into a code comment was caught by `npm run scan -- --git` after the commit had been made locally (the scan's failure was hidden behind a pipe); the commit was amended before anything left the Mac. Run the scan on its own, never piped.
+
+Checkpoint 2:
+- A check or exam ended from Today, replaced by another session, or ended from its results page saves the answers given. A sitting with questions unanswered marks them `partial`: they count as study and move schedules, and never toward passing a step, a placement or a part check. Answers saved before carry no mark and count as before.
+- Sync no longer waits for good on a session left open: only while one is on screen or its heartbeat is under three minutes old. It also runs every two minutes while the app is on screen. Today reads unseen milestones live.
+- `npm run typecheck`, `npm run lint`, `npm run test` (432 tests) pass in the repository. Nothing built in the repository; `./out` and port 3036 untouched. Commit `494ebea`.
+
+Checkpoint 3 (commit `5772cc2`): translating on Progress and in the weekly report; points and levels; the session summary counting recall as Progress does; the translating stage's progress on a step; the game data model (formats, stage `game`, `saveGameAnswers`, points with a daily limit, levels). Unit tests 441.
+
+Checkpoint 4 (commit `93bbfc8`): the Games page with Word Rush and Ayah Hunt, the level bar on Today, a Games panel on Practice; browser tests for both games at phone size and at twice the text size, a reload in a round, a real-course Ayah Hunt, an exam ended from Today, translating on Progress.
+- Found by the browser tests and fixed: a round's best was worked out with the round itself in it, so "A new best" could never show.
+- 0.12.0's own code, run over a log holding game answers (a script in the session scratchpad): schedules identical with and without them; it counts them as "Choose the meaning" and gives its own points (known issue L87).
+- Whole browser suite in a scratch build (`mvduqzax` and later), three configurations: 159 passed, 8 failed, 1 skipped, 32 minutes. The 8: three were mistakes in the new tests (a reload before the result was on screen, an ambiguous button name); three were the old usable-entry counts on Words in ayahs (50,527 and 57,737, now 50,524 and 57,734 after the link rule); one was the PDF test, because the scratch copy had been made without the reference PDFs; one was an older test that could pick a missed card's return as its second word.

@@ -16,7 +16,7 @@ type Message = { tone: 'good' | 'error' | 'info' | 'warn'; text: string };
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 function summary(r: SyncResult): string {
-  const waiting = r.pullDeferred ? ' What your other devices did will be fetched when the open study session is finished.' : '';
+  const waiting = r.pullDeferred ? ' What your other devices did will be fetched when you are not in the middle of a session or a game.' : '';
   const links = r.decisionsPushed + r.decisionsPulled > 0 ? ` Decisions about translation links: ${r.decisionsPushed} sent, ${r.decisionsPulled} received.` : '';
   const docs = r.docsPushed + r.docsPulled > 0 ? ` Settings and notes: ${r.docsPushed} sent, ${r.docsPulled} changed here.` : '';
   return `Synced: ${count(r.pushed, 'answer', 'answers')} sent, ${r.pulled} received.${docs}${links}${waiting}`;

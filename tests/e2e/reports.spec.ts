@@ -152,7 +152,7 @@ test('recall after a gap keeps app-checked answers, a correction by hand and a w
   await page.clock.setFixedTime(new Date('2026-10-08T15:00:00Z'));
   await page.goto('/practice/');
   await page.getByText('Typed recall', { exact: true }).click();
-  await page.getByLabel('How many cards').selectOption('5');
+  await page.getByLabel('How many cards').selectOption('25');
   await page.getByRole('button', { name: 'Start practice' }).click();
   const input = page.getByLabel('Meaning in English');
   for (let i = 0; i < 3; i += 1) {
@@ -244,7 +244,8 @@ test('Today offers one next action in each state (first day, session open, more 
   for (const name of [/Study plan/, /Words in ayahs/, /Library/, /Weekly report/, /Settings/, /Owner tools/]) await expect(rest.getByRole('link', { name }).first()).toBeVisible();
   if (onPhone) await page.keyboard.press('Escape');
   await page.goto('/progress/');
-  await expect(page.getByRole('link', { name: 'Weekly report' })).toBeVisible();
+  // The page's own link: on a wide screen the side list has one too.
+  await expect(page.locator('main').getByRole('link', { name: 'Weekly report' })).toBeVisible();
   for (const title of ['Where you stand', 'Recall after a gap', 'Words that need attention', 'By kind of practice', 'First recall on a later day', 'By exercise', 'Is the practice working?', 'Where your words are', 'Reviews', 'Consistency', 'Milestones']) await expect(page.getByRole('heading', { name: title, exact: true })).toHaveCount(1);
   // On the Path the way on comes first.
   await page.goto('/path/');
@@ -302,8 +303,8 @@ test.describe('the built-in course', () => {
     // The whole course against the whole text, with its denominator stated.
     await page.getByRole('heading', { name: 'How far the course’s words reach' }).click();
     await expect(page.getByText(/Out of 77,433 words: every word of all 6,236 ayahs/)).toBeVisible();
-    await expect(page.getByText('50,527 (65%)')).toBeVisible();
-    await expect(page.getByText('57,737 (75%)')).toBeVisible();
+    await expect(page.getByText('50,524 (65%)')).toBeVisible();
+    await expect(page.getByText('57,734 (75%)')).toBeVisible();
     await expect(page.getByText(/Neither is a share of the Qur’an that is understood/)).toBeVisible();
     await shot(page, info.project.name, 'rp-10-ayahs-coverage-definition');
     if (phone(info.project.name)) expect(await phoneProblems(page, 'Words in ayahs, coverage open')).toEqual([]);
@@ -318,7 +319,7 @@ test.describe('the built-in course', () => {
     await page.clock.setFixedTime(new Date('2026-10-08T15:00:00Z'));
     await page.goto('/practice/');
     await page.getByText('Typed recall', { exact: true }).click();
-    await page.getByLabel('How many cards').selectOption('5');
+    await page.getByLabel('How many cards').selectOption('25');
     await page.getByRole('button', { name: 'Start practice' }).click();
     await finishSession(page);
     const held = (await rows<{ stats: { delayedCorrect: number; lastResult: string } }>(page, 'schedules')).filter((s) => s.stats.delayedCorrect >= 1 && s.stats.lastResult === 'success').length;
@@ -335,7 +336,7 @@ test.describe('the built-in course', () => {
     await page.clock.setFixedTime(new Date('2026-10-09T15:00:00Z'));
     await page.goto('/practice/');
     await page.getByText('Typed recall', { exact: true }).click();
-    await page.getByLabel('How many cards').selectOption('5');
+    await page.getByLabel('How many cards').selectOption('25');
     await page.getByRole('button', { name: 'Start practice' }).click();
     await finishSession(page, () => 'Missed it');
     await page.goto('/ayahs/');

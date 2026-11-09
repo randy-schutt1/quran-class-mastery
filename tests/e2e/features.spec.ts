@@ -3,7 +3,7 @@ import { expect, test } from './fixtures';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { syntheticToken } from '../shared/synthetic-pack';
-import { collectErrors, count, currentCard, finishSession, flashLesson, flipCard, importPack, meetAndRecall, nextStage, openFlashcards, packFile, rows, setUp, shot, smallTargets } from './helpers';
+import { answerCard, collectErrors, count, currentCard, finishSession, GONE_UNDER_CORRECT, flashLesson, flipCard, importPack, meetAndRecall, nextStage, openFlashcards, packFile, rows, setUp, shot, smallTargets } from './helpers';
 
 const stripMarks = (s: string) => s.replace(/[ً-ْ]/g, '');
 
@@ -158,6 +158,22 @@ test('path and lesson: coverage is separate from retention, and a class jump gra
   await expect(page.getByText('Available after 10 words of this part have a recall answer')).toHaveCount(2);
 });
 
+test('practice: how many cards offers 25, 50, 75, 100 or all of them', async ({ page }) => {
+  await setUp(page);
+  await page.goto('/practice/');
+  await page.getByRole('switch', { name: 'Include words I have not started' }).click();
+  const size = page.getByLabel('How many cards');
+  await expect(size).toHaveValue('25');
+  expect(await size.locator('option').allTextContents()).toEqual(['25', '50', '75', '100', 'All']);
+  const status = page.getByRole('status').filter({ hasText: /will be drawn/ });
+  await expect(status).toHaveText(/^18 cards will be drawn from 18 available\.$/);
+  await size.selectOption('all');
+  await expect(status).toHaveText('All 18 available cards will be drawn.');
+  await expect(page.getByText(/NaN|Infinity/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Start practice' }).click();
+  await expect(page.getByText('Card 1 of 18')).toBeVisible();
+});
+
 test('practice: typed quiz gives specific feedback and manual correction; exam delays feedback', async ({ page }, info) => {
   const errors = collectErrors(page);
   await setUp(page);
@@ -166,7 +182,9 @@ test('practice: typed quiz gives specific feedback and manual correction; exam d
   await expect(page.getByText(/No words in this selection have been started yet/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Start practice' })).toBeDisabled();
   await page.getByRole('switch', { name: 'Include words I have not started' }).click();
-  await page.getByLabel('How many cards').selectOption('5');
+  // One lesson of six words: the smallest choice, 25, draws all six.
+  await page.getByLabel('On what').selectOption({ label: 'Part 1: Synthetic lesson 1' });
+  await page.getByLabel('How many cards').selectOption('25');
   await page.getByRole('button', { name: 'Start practice' }).click();
 
   // Wrong answer: the approved meaning is shown and the learner may correct the check.
@@ -177,7 +195,7 @@ test('practice: typed quiz gives specific feedback and manual correction; exam d
   await shot(page, info.project.name, '14-typed-feedback');
   await page.getByRole('button', { name: 'My answer meant the same' }).click();
   // Second card: an answer that is another word's meaning is called out.
-  await expect(page.getByText('Card 2 of 5')).toBeVisible();
+  await expect(page.getByText('Card 2 of 6')).toBeVisible();
   const prompt = (await page.locator('.arabic-prompt').textContent()) as string;
   const all = await rows<{ arabic: string; meanings: string[] }>(page, 'vocab');
   const other = all.find((v) => v.arabic !== prompt)!;
@@ -187,7 +205,7 @@ test('practice: typed quiz gives specific feedback and manual correction; exam d
   await page.getByRole('button', { name: 'Continue' }).click();
   // Third card: correct.
   // The missed card was queued to return, so the session is now one card longer.
-  await expect(page.getByText('Card 3 of 6')).toBeVisible();
+  await expect(page.getByText('Card 3 of 7')).toBeVisible();
   const prompt3 = (await page.locator('.arabic-prompt').textContent()) as string;
   await page.getByLabel('Meaning in English').fill(all.find((v) => v.arabic === prompt3)!.meanings[0].toUpperCase());
   await page.getByRole('button', { name: 'Check' }).click();
@@ -204,13 +222,15 @@ test('practice: typed quiz gives specific feedback and manual correction; exam d
   await page.getByText('Mixed quiz', { exact: true }).click();
   await page.getByRole('switch', { name: 'Include words I have not started' }).click();
   await page.getByRole('switch', { name: 'Exam mode' }).click();
-  await page.getByLabel('How many cards').selectOption('5');
+  // One lesson of six words: the smallest choice, 25, draws all six.
+  await page.getByLabel('On what').selectOption({ label: 'Part 1: Synthetic lesson 1' });
+  await page.getByLabel('How many cards').selectOption('25');
   await page.getByRole('button', { name: 'Start exam' }).click();
   await expect(page.getByText('Exam: results come at the end.')).toBeVisible();
   await expect(page.getByText('Give me a hint')).toHaveCount(0);
   const before = await count(page, 'events');
-  for (let i = 0; i < 5; i += 1) {
-    await expect(page.getByText(`Card ${i + 1} of 5`)).toBeVisible();
+  for (let i = 0; i < 6; i += 1) {
+    await expect(page.getByText(`Card ${i + 1} of 6`)).toBeVisible();
     if (await page.getByLabel(/Meaning (in English|of the highlighted word)/).isVisible().catch(() => false)) {
       await page.getByLabel(/Meaning (in English|of the highlighted word)/).fill(i === 0 ? 'my own wording' : '');
       if (i === 0) await page.getByRole('button', { name: 'Save answer and go on' }).click();
@@ -232,7 +252,7 @@ test('practice: typed quiz gives specific feedback and manual correction; exam d
   await page.getByRole('button', { name: 'Save results' }).click();
   await expect(page.getByRole('heading', { name: 'Exam saved' })).toBeVisible();
   const examEvents = (await rows<{ exam: boolean; manualOverride: boolean; taskType: string; scored: boolean }>(page, 'events')).filter((e) => e.exam);
-  expect(examEvents.length).toBe(5);
+  expect(examEvents.length).toBe(6);
   expect(examEvents.filter((e) => e.manualOverride).length).toBe(1);
   expect(examEvents.filter((e) => e.taskType === 'recognition').every((e) => !e.scored)).toBe(true);
   expect(errors).toEqual([]);
@@ -579,11 +599,13 @@ test('multiple choice is recorded apart from recall; pause hides the card; weak 
   await page.goto('/practice/');
   await page.getByText('Multiple choice', { exact: true }).click();
   await page.getByRole('switch', { name: 'Include words I have not started' }).click();
-  await page.getByLabel('How many cards').selectOption('5');
+  // One lesson of six words: the smallest choice, 25, draws all six.
+  await page.getByLabel('On what').selectOption({ label: 'Part 1: Synthetic lesson 1' });
+  await page.getByLabel('How many cards').selectOption('25');
   await page.getByRole('button', { name: 'Start practice' }).click();
   const vocab = await rows<{ arabic: string; meanings: string[] }>(page, 'vocab');
-  for (let i = 0; i < 5; i += 1) {
-    await expect(page.getByText(`Card ${i + 1} of 5`)).toBeVisible();
+  for (let i = 0; i < 6; i += 1) {
+    await expect(page.getByText(`Card ${i + 1} of 6`)).toBeVisible();
     const prompt = (await page.locator('.arabic-prompt').textContent()) as string;
     const right = vocab.find((v) => v.arabic === prompt)!.meanings[0];
     const options = page.getByRole('group', { name: 'Possible meanings' }).getByRole('button');
@@ -604,7 +626,7 @@ test('multiple choice is recorded apart from recall; pause hides the card; weak 
     await page.getByRole('button', { name: 'Continue' }).click();
   }
   await expect(page.getByRole('heading', { name: 'Session complete' })).toBeVisible();
-  await expect(page.getByText('4 of 5')).toBeVisible();
+  await expect(page.getByText('5 of 6')).toBeVisible();
   await expect(page.getByText('not counted as recall')).toBeVisible();
   // Recognition created no schedule and counts as no recall attempt.
   expect(await count(page, 'schedules')).toBe(0);
@@ -612,7 +634,7 @@ test('multiple choice is recorded apart from recall; pause hides the card; weak 
   await page.goto('/progress/');
   // Detail is folded away until asked for.
   await page.getByRole('heading', { name: 'By kind of practice' }).click();
-  await expect(page.getByText('4 of 5').first()).toBeVisible();
+  await expect(page.getByText('5 of 6').first()).toBeVisible();
   await expect(page.getByText('0', { exact: true }).first()).toBeVisible();
 
   // Repair is offered only once words are actually weak.
@@ -753,4 +775,92 @@ test('words introduced before steps: one placement check confirms what is still 
   await page.goto('/path/');
   await expect(page.getByText('Placement check offered')).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('an exam ended from Today keeps the answers given, as answers of a sitting left unfinished', async ({ page }) => {
+  const errors = collectErrors(page);
+  await setUp(page);
+  await page.goto('/practice/');
+  await page.getByText('Typed recall', { exact: true }).click();
+  await page.getByRole('switch', { name: 'Include words I have not started' }).click();
+  await page.getByRole('switch', { name: 'Exam mode' }).click();
+  await page.getByRole('button', { name: 'Start exam' }).click();
+  const vocab = await rows<{ arabic: string; meanings: string[] }>(page, 'vocab');
+  for (let i = 0; i < 2; i += 1) {
+    await expect(page.getByText(`Card ${i + 1} of`)).toBeVisible();
+    const prompt = (await page.locator('.arabic-prompt').textContent()) as string;
+    await page.getByLabel('Meaning in English').fill(i === 0 ? vocab.find((v) => v.arabic === prompt)!.meanings[0] : 'not it');
+    await page.getByRole('button', { name: 'Save answer and go on' }).click();
+  }
+  await expect(page.getByText('Card 3 of')).toBeVisible();
+  expect(await count(page, 'events')).toBe(0);
+  await page.getByRole('button', { name: 'Leave', exact: true }).click();
+  await page.getByRole('button', { name: 'Leave and resume later' }).click();
+  await page.getByRole('button', { name: 'End it' }).click();
+  await expect(page.getByText(/The 2 answers given so far are checked and saved/)).toBeVisible();
+  await page.getByRole('button', { name: 'End session' }).click();
+  await expect(page.getByRole('button', { name: /Start today|Start another session/ })).toBeVisible();
+  const saved = await rows<{ exam: boolean; partial?: boolean; outcome: string; scored: boolean }>(page, 'events');
+  expect(saved.map((e) => [e.exam, e.partial, e.outcome, e.scored])).toEqual(expect.arrayContaining([[true, true, 'correct', true], [true, true, 'incorrect', true]]));
+  expect(saved).toHaveLength(2);
+  expect(errors).toEqual([]);
+});
+
+test('a word written rightly in Arabic says Correct and nothing more', async ({ page }) => {
+  test.setTimeout(180_000);
+  await setUp(page, { lessons: 1, wordsPerLesson: 5, withExamples: true });
+  await page.goto('/settings/');
+  await page.getByText('Choose it, then type it', { exact: true }).click();
+  await expect.poll(async () => (await rows<{ arabicInput: string }>(page, 'settings'))[0]?.arabicInput).toBe('keyboard');
+  const main = page.locator('main');
+  await page.goto('/');
+  await page.getByRole('button', { name: /Start today/ }).click();
+  let written = false;
+  for (let session = 0; session < 4 && !written; session += 1) {
+    await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
+    for (let i = 0; i < 120; i += 1) {
+      const card = await currentCard(page);
+      if (!card || card.status !== 'active') break;
+      if (card.format === 'typed-arabic' && !written) {
+        await page.locator('#write-arabic').fill(card.word.arabic);
+        await main.getByRole('button', { name: 'Check', exact: true }).click();
+        await expect(main.getByText('Correct', { exact: true })).toBeVisible();
+        await expect(main.getByText(GONE_UNDER_CORRECT)).toHaveCount(0);
+        await main.getByRole('button', { name: 'Continue', exact: true }).click();
+        written = true;
+      } else await answerCard(page, card, 'Good');
+      await expect.poll(async () => { const now = await currentCard(page); return !now || now.key !== card.key || now.sessionId !== card.sessionId; }).toBe(true);
+    }
+    if (!written) await page.getByRole('region', { name: 'Next on your Path' }).getByRole('button').first().click();
+  }
+  expect(written).toBe(true);
+});
+
+test('a step check ended from Today keeps the answers given, and the step still offers the check', async ({ page }) => {
+  test.setTimeout(300_000);
+  await setUp(page);
+  await page.getByRole('button', { name: /Start today/ }).click();
+  await finishSession(page);
+  // Recall, Arabic from meaning, In the Qur'an, Translate, Mixed practice: then the check is next.
+  for (let stage = 0; stage < 5; stage += 1) await nextStage(page);
+  await page.getByRole('region', { name: 'Next on your Path' }).getByRole('button').first().click();
+  await expect.poll(async () => (await currentCard(page))?.exam ?? false).toBe(true);
+  const before = await count(page, 'events');
+  for (let i = 0; i < 2; i += 1) {
+    const card = (await currentCard(page))!;
+    await answerCard(page, card, 'Good');
+    await expect.poll(async () => (await currentCard(page))?.key).not.toBe(card.key);
+  }
+  await page.getByRole('button', { name: 'Leave', exact: true }).click();
+  await page.getByRole('button', { name: 'Leave and resume later' }).click();
+  await page.getByRole('button', { name: 'End it' }).click();
+  await expect(page.getByText(/does not count toward passing/)).toBeVisible();
+  await page.getByRole('button', { name: 'End session' }).click();
+  expect(await count(page, 'events')).toBe(before + 2);
+  const saved = (await rows<{ exam: boolean; partial?: boolean; stage?: string }>(page, 'events')).filter((e) => e.stage === 's6');
+  expect(saved).toHaveLength(2);
+  expect(saved.every((e) => e.exam && e.partial && e.stage === 's6')).toBe(true);
+  await page.goto('/lesson/?id=syn-l01');
+  await expect(page.getByRole('button', { name: 'Take the step check' })).toBeVisible();
+  await expect(page.getByText('This step is ready')).toHaveCount(0);
 });

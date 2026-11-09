@@ -18,6 +18,7 @@ import { getDb } from '@/storage/db';
 import { useEvents, useSessions, useStudyData } from '../data';
 import { pathOf, startRepair } from '../session-start';
 import { StartFeedback } from '../shared/OpenSessionDialog';
+import { LevelBar } from '../play/LevelBar';
 import { useStart } from '../shared/useStart';
 
 function RatioLine({ label, r, note }: { label: string; r: Ratio; note?: string }) {
@@ -102,7 +103,7 @@ export function ProgressScreen() {
   // Days before the plan began (or before the first recorded study day, if that is earlier) were never planned.
   const started = studyStart(data.plans, data.days);
   const readiness = classReadiness(data.plan, data.vocab, data.recallByVocab, sessions, events, now, tz, policyOf(data.settings));
-  const noHistory = report.totals.attempts === 0;
+  const noHistory = report.totals.attempts === 0 && report.totals.gameAnswers === 0;
   const policy = policyOf(data.settings);
 
   return (
@@ -240,6 +241,39 @@ export function ProgressScreen() {
           <RatioLine label="Same-session practice" note="Repeats and first tries straight after reading. Useful practice, not evidence of retention." r={report.sameSession} />
         </div>
         {report.hinted > 0 ? <p className="mt-2 text-sm text-ink-soft">{report.hinted} answers used a hint and were saved as assisted.</p> : null}
+      </Disclosure>
+
+      <Disclosure id="p-translate" title="Translating ayahs" className="mt-3" hint="Whole ayahs, each way, in the Translate section and the Path.">
+        {report.translating.allTime.ar.words + report.translating.allTime.en.words === 0 ? (
+          <p className="text-sm text-ink-soft">
+            No whole ayah has been translated yet. <Link className="underline underline-offset-2" href="/translate/">Translate ayahs</Link> starts from the words you have met.
+          </p>
+        ) : (
+          <>
+            <div className="divide-y divide-line">
+              {(
+                [
+                  ['ar', 'Arabic to English', 'The ayah read, your words found and their meanings given'],
+                  ['en', 'English to Arabic', 'The translation read and the Arabic filled in'],
+                ] as const
+              ).map(([way, label, what]) => {
+                const all = report.translating.allTime[way];
+                const week = report.translating.week[way];
+                return (
+                  <RatioLine
+                    key={way}
+                    label={label}
+                    note={`${what}. ${all.ayahs} ${all.ayahs === 1 ? 'ayah' : 'ayahs'} (${all.different} different), ${week.ayahs} this week; words right this week: ${week.right} of ${week.words}.`}
+                    r={ratio(all.right, all.words)}
+                  />
+                );
+              })}
+            </div>
+            <p className="mt-2 text-sm text-ink-soft">
+              Words right, of the words asked, over all time. {report.translating.allTime.ar.practice + report.translating.allTime.en.practice} of {report.translating.allTime.ar.words + report.translating.allTime.en.words} were practice and moved no review date: that waits until a person confirms the word&rsquo;s link in an ayah.
+            </p>
+          </>
+        )}
       </Disclosure>
 
       <Disclosure id="p-first" title="First recall on a later day" className="mt-3" hint="The plainest sign of whether the practice before it worked.">
@@ -399,15 +433,25 @@ export function ProgressScreen() {
             ))}
           </ul>
         )}
-        {data.settings.showXp ? (
-          <p className="mt-3 text-sm">
-            Points: <strong>{report.xp.total}</strong> ({report.xp.week} this week). <span className="text-ink-soft">{XP.unaidedRecall} for an unaided recall, {XP.assistedOrMissed} for an assisted or missed try, {XP.dailyGoal} for a day&rsquo;s goal; immediate repeats of a card earn at most {XP.repeat * XP.repeatCapPerCardPerDay} a day. Points reward effort and are never turned into mastery.</span>
-          </p>
-        ) : null}
       </Disclosure>
 
+      {data.settings.showXp ? (
+        <Disclosure id="p-points" title="Points and levels" className="mt-3" hint="Effort, from study and the games. Never turned into mastery.">
+          <LevelBar total={report.xp.total} />
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Stat value={report.xp.week.toLocaleString()} label="This week" />
+            <Stat value={report.xp.fromAttempts.toLocaleString()} label="From study" />
+            <Stat value={report.xp.fromGames.toLocaleString()} label="From games" note={`${report.totals.rounds} ${report.totals.rounds === 1 ? 'round' : 'rounds'}`} />
+            <Stat value={report.xp.fromGoals.toLocaleString()} label="From daily goals" />
+          </div>
+          <p className="mt-3 text-sm text-ink-soft">
+            {XP.unaidedRecall} for an unaided recall, {XP.assistedOrMissed} for an assisted or missed try, {XP.dailyGoal} for a day&rsquo;s goal; immediate repeats of a card earn at most {XP.repeat * XP.repeatCapPerCardPerDay} a day. In the games, {XP.game.rushRight} a word in Word Rush (twice that after {XP.game.comboX2After} right in a row, three times after {XP.game.comboX3After}) and {XP.game.huntFound} a word found in Ayah Hunt, up to {XP.game.dailyCap} a day. <Link className="underline underline-offset-2" href="/play/">Games</Link>
+          </p>
+        </Disclosure>
+      ) : null}
+
       <p className="mt-4 text-sm text-ink-soft">
-        Totals: {report.totals.attempts} attempts in {report.totals.sessions} finished sessions; {formatMinutes(report.totals.activeMs)} of practice plus {formatMinutes(report.totals.teachMs)} reading new words. Month shown from {formatDateShort(`${month}-01`)} to {formatDateShort(addDays(`${new Date(Date.UTC(monthDate.getUTCFullYear(), monthDate.getUTCMonth() + 1, 1)).toISOString().slice(0, 10)}`, -1))}.
+        Totals: {report.totals.attempts} attempts in {report.totals.sessions} finished sessions{report.totals.gameAnswers > 0 ? `, and ${report.totals.gameAnswers} game answers in ${report.totals.rounds} ${report.totals.rounds === 1 ? 'round' : 'rounds'}` : ''}; {formatMinutes(report.totals.activeMs)} of practice plus {formatMinutes(report.totals.teachMs)} reading new words. Month shown from {formatDateShort(`${month}-01`)} to {formatDateShort(addDays(`${new Date(Date.UTC(monthDate.getUTCFullYear(), monthDate.getUTCMonth() + 1, 1)).toISOString().slice(0, 10)}`, -1))}.
       </p>
     </div>
   );

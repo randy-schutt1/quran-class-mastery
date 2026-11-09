@@ -8,7 +8,7 @@ import { rebuildSchedules } from '@/domain/scheduler';
 import { buildStage, spread, type StageKind } from '@/domain/stages';
 import type { EventRow, SessionItem, SessionRow, VocabRow } from '@/domain/types';
 import { compareWritten, sameLetters } from '@/lib/arabic-match';
-import { finalizeExam, policyOf, saveExamAnswer, startSession, submitAnswer } from '@/services/study';
+import { endSession, finalizeExam, policyOf, saveExamAnswer, startSession, submitAnswer } from '@/services/study';
 import { unlockLesson } from '@/services/plans';
 import type { AppDb } from '@/storage/db';
 import { studyDateOf } from '@/lib/time';
@@ -462,6 +462,44 @@ describe('the Path, read from the answers', () => {
     const step = stepsOf(await pathAt(new Date(now.getTime() + 180_000)))[0];
     expect(step.ready).toBe(false);
     expect(step.check.missed).toEqual([corrected.vocabId]);
+  });
+
+  it('a check left with questions unanswered is not a check taken: its answers are saved, but only a whole sitting makes the step ready', async () => {
+    let now = at('2026-10-09', '09:00:00');
+    for (const stage of ['s1', 's2', 's3', 's4', 's5'] as StageKind[]) {
+      await play((await build(await pathAt(now), 'syn-l01#1', stage, now)).items, now);
+      now = new Date(now.getTime() + 600_000);
+    }
+    const check = await build(await pathAt(now), 'syn-l01#1', 's6', now);
+    let live = await startSession({ kind: 'check', title: 'C', exam: true, items: check.items, budgetMinutes: null, scope: null }, TAB, now, true);
+    const byId = new Map((await db.vocab.toArray()).map((v) => [v.id, v] as [string, VocabRow]));
+    // Every typed question right, then the check is ended before the questions from the meaning.
+    while (live.status === 'active' && live.items[live.position].taskType !== 'recognition') {
+      const item = live.items[live.position];
+      const t = new Date(now.getTime() + live.position * 5000 + 5000);
+      live = await saveExamAnswer({ sessionId: live.id, itemKey: item.key, expectedRevision: live.revision, tabId: TAB, now: t, startedAt: new Date(t.getTime() - 4000), activeMs: 4000, text: byId.get(item.vocabId)!.meanings[0], choiceId: null });
+    }
+    expect(live.items.some((i) => !i.response)).toBe(true);
+    await endSession(live.id, new Date(now.getTime() + 60_000));
+    const saved = (await db.events.toArray()).filter((e) => e.sessionId === live.id);
+    expect(saved.length).toBeGreaterThan(0);
+    expect(saved.every((e) => e.partial && e.outcome === 'correct')).toBe(true);
+    let step = stepsOf(await pathAt(new Date(now.getTime() + 120_000)))[0];
+    expect([step.ready, step.check.runs]).toEqual([false, 0]);
+    expect(step.unmet.s6.length).toBe(step.words.length);
+
+    // Answers saved before 0.13.0 carry no such mark and keep counting as they always did: nothing ready goes back.
+    const unmarked = (await db.events.toArray()).map((e) => (e.partial ? { ...e, partial: undefined } : e));
+    const c = await course();
+    const [schedules, profile, settings, plans] = await Promise.all([db.schedules.toArray(), db.profile.get('local'), db.settings.get('local'), db.plans.toArray()]);
+    const older = buildPath({ lessons: c.lessons, vocab: c.vocab, events: unmarked, schedules, profile: profile!, settings: settings!, plan: plans.sort((a, b) => b.version - a.version)[0], now: new Date(now.getTime() + 120_000) });
+    expect(stepsOf(older)[0].unmet.s6).toEqual([]);
+
+    // A whole sitting passes.
+    now = new Date(now.getTime() + 600_000);
+    await sit((await build(await pathAt(now), 'syn-l01#1', 's6', now)).items, now);
+    step = stepsOf(await pathAt(new Date(now.getTime() + 600_000)))[0];
+    expect([step.ready, step.check.runs]).toEqual([true, 1]);
   });
 
   it('after three check runs a step goes forward with its missed words carried, rather than blocking for ever', async () => {

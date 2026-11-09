@@ -25,7 +25,7 @@ export function StartFeedback({ s }: { s: ReturnType<typeof useStart> }) {
           </>
         }
       >
-        <p>Only one session can be open at a time. Answers in the open session are already saved either way.</p>
+        <p>Only one session can be open at a time. Answers in the open session are saved either way: an exam&rsquo;s or a check&rsquo;s are checked and saved when it is ended, and a check ended before every question is answered does not count toward passing.</p>
         <p className="mt-2 text-sm text-ink-soft">If its current card has already shown its answer or a hint, ending it saves that card as it stands: a checked answer as checked, anything else as not recalled.</p>
       </Dialog>
     </>

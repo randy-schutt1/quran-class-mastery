@@ -82,6 +82,8 @@ export interface StepState {
   placement: 'unknown' | 'open' | 'confirmed' | null;
   /** Study date of the latest answer in this step. */
   lastDate: string | null;
+  /** How many whole-ayah cards the translating stage has had, of how many it was built with (null before its first). */
+  translate: { done: number; size: number | null };
   /** Study date of the latest answer given in each stage, so a stage finished today can be told from one finished earlier. */
   stageDate: Record<StageId, string | null>;
   /**
@@ -297,7 +299,7 @@ function earnedBy(words: string[], vocabById: Map<string, VocabRow>, events: Eve
 function evaluatePlacement(step: StepState, vocabById: Map<string, VocabRow>, events: EventRow[], tz: string, stuck: Set<string>): void {
   const which = earnedBy(step.words, vocabById, events);
   // As in a step check, an answer corrected by hand on the results page does not confirm a word.
-  const held = which((e) => e.stage === 'placement' && recallAnswer(e) && e.outcome === 'correct' && !e.manualOverride);
+  const held = which((e) => e.stage === 'placement' && recallAnswer(e) && e.outcome === 'correct' && !e.manualOverride && !e.partial);
   const left = step.words.filter((w) => !held.has(w));
   const complete = checkRuns(events.filter((e) => e.stage === 'placement')).filter((r) => r.complete);
   const lastRunAt = complete.length ? complete[complete.length - 1].at : null;
@@ -326,11 +328,14 @@ function evaluate(step: StepState, vocabById: Map<string, VocabRow>, events: Eve
   const mixed = which((e) => e.stage === 's5');
   // Translating is counted in ayahs, not words: it is done when as many whole-ayah cards have been answered as the
   // stage was built with. Until then every word of the step is still owed in it.
-  const translated = translateProgress(events.filter((e) => e.stage === 'st')).complete;
+  const translating = translateProgress(events.filter((e) => e.stage === 'st'));
+  const translated = translating.complete;
+  step.translate = { done: translating.done, size: translating.size };
   // An answer the learner corrected by hand on the results page is kept as correct in the log, but it does not pass a
   // check: the check is the one place where the app's own judgment has to stand. A wording that really is right can be
   // added to the word's accepted answers, after which it passes by itself.
-  const checked = which((e) => (e.stage === 's6' || e.stage === 's6r') && recallAnswer(e) && e.outcome === 'correct' && !e.manualOverride);
+  // An answer from a sitting left with questions unanswered (`partial`, since 0.13.0) is study, not a check taken.
+  const checked = which((e) => (e.stage === 's6' || e.stage === 's6r') && recallAnswer(e) && e.outcome === 'correct' && !e.manualOverride && !e.partial);
 
   // A check run is one sitting of the check, or of a re-check. It counts once every question in it was answered.
   const sittings = checkRuns(events.filter((e) => e.stage === 's6' || e.stage === 's6r'));
@@ -345,7 +350,7 @@ function evaluate(step: StepState, vocabById: Map<string, VocabRow>, events: Eve
   // re-check has them right. (Within the pass mark, a slip on one of those is let go.)
   const lowScore = lastFull && lastFull.correct / lastFull.answered < passShare ? lastFull.correct / lastFull.answered : null;
   const chosenWrong = new Set(lowScore === null || !lastFull ? [] : events.filter((e) => e.stage === 's6' && (e.sessionId ?? e.id) === lastFull.id && !recallAnswer(e) && e.outcome !== 'correct').map((e) => e.vocabId));
-  const chosenRight = which((e) => e.stage === 's6r' && !recallAnswer(e) && e.outcome === 'correct' && !!lastFull && e.happenedAt > lastFull.at);
+  const chosenRight = which((e) => e.stage === 's6r' && !recallAnswer(e) && e.outcome === 'correct' && !e.partial && !!lastFull && e.happenedAt > lastFull.at);
   const needTyped = words.filter((w) => !checked.has(w));
   const needArabic = words.filter((w) => chosenWrong.has(w) && !chosenRight.has(w));
 
@@ -477,7 +482,7 @@ export function buildPath(input: PathInput): PathState {
       const began = byUnit.get(unitId)?.[0]?.happenedAt ?? '';
       const known = stepWords.filter((id) => metBefore(id, began));
       if (known.length > 0) worked = true;
-      const step: StepState = { unitId, lessonId: l.id, index: Number(unitId.split('#')[1]) || steps.length + 1, kind: 'step', words: stepWords, started: true, again: known.length === stepWords.length, stages: blankStages('locked'), unmet: blankUnmet(stepWords), stageCarried: noStageCarry(), nextStage: 's1', ready: false, carried: [], check: noCheck(), placement: null, lastDate: null, stageDate: noDates(), reopened: false, holding: false, needRefresh: [] };
+      const step: StepState = { unitId, lessonId: l.id, index: Number(unitId.split('#')[1]) || steps.length + 1, kind: 'step', words: stepWords, started: true, again: known.length === stepWords.length, stages: blankStages('locked'), unmet: blankUnmet(stepWords), stageCarried: noStageCarry(), nextStage: 's1', ready: false, carried: [], check: noCheck(), placement: null, lastDate: null, stageDate: noDates(), reopened: false, holding: false, needRefresh: [], translate: { done: 0, size: null } };
       evaluate(step, vocabById, byUnit.get(unitId) ?? [], tz, stuck, passShare, today);
       steps.push(step);
     }
@@ -487,7 +492,7 @@ export function buildPath(input: PathInput): PathState {
     const earlier = eligible.filter((v) => !inStep.has(v.id) && recall.has(v.id)).map((v) => v.id);
     if (earlier.length > 0 && !worked) {
       const unitId = `${l.id}#${EARLIER}`;
-      const step: StepState = { unitId, lessonId: l.id, index: 0, kind: 'earlier', words: earlier, started: true, again: false, stages: blankStages('done'), unmet: { s1: [], s2: [], s3: [], s4: [], st: [], s5: [], s6: [] }, stageCarried: noStageCarry(), nextStage: null, ready: true, carried: [], check: noCheck(), placement: 'unknown', lastDate: null, stageDate: noDates(), reopened: false, holding: false, needRefresh: [] };
+      const step: StepState = { unitId, lessonId: l.id, index: 0, kind: 'earlier', words: earlier, started: true, again: false, stages: blankStages('done'), unmet: { s1: [], s2: [], s3: [], s4: [], st: [], s5: [], s6: [] }, stageCarried: noStageCarry(), nextStage: null, ready: true, carried: [], check: noCheck(), placement: 'unknown', lastDate: null, stageDate: noDates(), reopened: false, holding: false, needRefresh: [], translate: { done: 0, size: null } };
       evaluatePlacement(step, vocabById, byUnit.get(unitId) ?? [], tz, stuck);
       steps.unshift(step);
     }
@@ -509,7 +514,7 @@ export function buildPath(input: PathInput): PathState {
     for (const chunk of planSteps(rest, size)) {
       n += 1;
       const ids = chunk.map((v) => v.id);
-      steps.push({ unitId: unitIdOf(l.id, n), lessonId: l.id, index: n, kind: 'step', words: ids, started: false, again: ids.every((id) => recall.has(id)), stages: blankStages('locked'), unmet: blankUnmet(ids), stageCarried: noStageCarry(), nextStage: 's1', ready: false, carried: [], check: noCheck(), placement: null, lastDate: null, stageDate: noDates(), reopened: false, holding: false, needRefresh: [] });
+      steps.push({ unitId: unitIdOf(l.id, n), lessonId: l.id, index: n, kind: 'step', words: ids, started: false, again: ids.every((id) => recall.has(id)), stages: blankStages('locked'), unmet: blankUnmet(ids), stageCarried: noStageCarry(), nextStage: 's1', ready: false, carried: [], check: noCheck(), placement: null, lastDate: null, stageDate: noDates(), reopened: false, holding: false, needRefresh: [], translate: { done: 0, size: null } });
     }
     const prereqs = l.prerequisiteIds.filter((id) => out.has(id));
     const prereqsReady = prereqs.every((id) => out.get(id)?.opensNext);

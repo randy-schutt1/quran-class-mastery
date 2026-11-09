@@ -1,6 +1,12 @@
 {
   "note": "Hand-written rules for scripts/link-ayahs.mjs, for course entries that cannot be matched by spelling alone. Written by the build agent on 2026-10-10 from the entry's listed meaning and the roles the grammar file gives each word. They are judgment, not verification: every one should be read by the owner or a teacher. Role names are the grammar file's (NEG negative, INTG question, REL relative, COND conditional, P preposition, VOC calling).",
   "entries": {
+    "htu85-p1-l02-001": {
+      "requireRoles": [
+        "ANS"
+      ],
+      "why": "Listed as 'yes': only the answer particle. The same letters spell a noun for livestock, which is a different word."
+    },
     "htu85-p1-l02-004": {
       "requireLemma": [
         "إِلّا"

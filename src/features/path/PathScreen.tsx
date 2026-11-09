@@ -129,7 +129,8 @@ export function PathScreen() {
           const delayed = rows.reduce((n, r) => n + r.delayedTested, 0);
           const maintaining = rows.reduce((n, r) => n + r.maintaining, 0);
           const held = rows.reduce((n, r) => n + r.quarantined, 0);
-          const lastCheck = (sessions ?? []).filter((x) => x.kind === 'exam' && x.status === 'completed' && x.scope?.partId === part.id).sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''))[0];
+          // Only a sitting with every question answered counts as taken; one ended early saved its answers and nothing more.
+          const lastCheck = (sessions ?? []).filter((x) => x.kind === 'exam' && x.status === 'completed' && x.scope?.partId === part.id && x.items.every((i) => !!i.response)).sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''))[0];
           const checkEvents = lastCheck ? (events ?? []).filter((e) => e.sessionId === lastCheck.id) : [];
           const checkRight = checkEvents.filter((e) => e.outcome === 'correct').length;
           const checkPassed = checkEvents.length > 0 && checkRight / checkEvents.length >= data.settings.checkPassPct / 100;

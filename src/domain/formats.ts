@@ -47,7 +47,17 @@ export const FORMATS: Record<Format, FormatInfo> = {
   'ayah-chosen': { taskType: 'recognition', skill: 'context', scoring: false, label: 'Translate an ayah: meaning chosen' },
   'ayah-fill': { taskType: 'production', skill: 'produce', scoring: true, label: 'Fill in an ayah: Arabic written' },
   'ayah-fill-chosen': { taskType: 'recognition', skill: 'produce', scoring: false, label: 'Fill in an ayah: Arabic chosen' },
+  // The games. Played against a clock, so never evidence of recall: none of them moves a schedule, and an older copy
+  // of the app reads them as multiple choice.
+  'game-meaning': { taskType: 'recognition', skill: 'recall', scoring: false, label: 'Word Rush: meaning' },
+  'game-arabic': { taskType: 'recognition', skill: 'produce', scoring: false, label: 'Word Rush: Arabic' },
+  'game-find': { taskType: 'recognition', skill: 'context', scoring: false, label: 'Ayah Hunt' },
 };
+
+/** An answer given in a game round. */
+export function isGameAnswer(x: { format?: Format; taskType: TaskType; stage?: string | null }): boolean {
+  return x.stage === 'game' || formatOf(x).startsWith('game-');
+}
 
 /** A card that asks about a whole ayah, several words at once. */
 export function isAyahCard(x: { format?: Format; taskType: TaskType }): boolean {

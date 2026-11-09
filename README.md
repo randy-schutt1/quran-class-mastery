@@ -39,7 +39,8 @@ Other commands:
 - **Practice**: two-sided flashcards you turn over and back, typed recall, multiple choice, words in ayahs, meaning to Arabic, mixed quiz, exam mode, weak-word repair, class preparation.
 - **Words in ayahs**: ayahs open as you learn. Each appears once you know the first of its course words, and more of its words light up as you learn them.
 - **Words**: Arabic or English search (with or without vowel marks), seven filters, six sort orders, notes, favourites.
-- **Progress**: recall after a gap with real denominators, each kind of practice reported separately, stages, reviews due, calendar, milestones, weak words. Weekly printable report and CSV export.
+- **Progress**: recall after a gap with real denominators, each kind of practice reported separately, translating whole ayahs, stages, reviews due, calendar, milestones, weak words, points and levels. Weekly printable report and CSV export.
+- **Games** (under More): Word Rush, a minute of words answered by choosing, and Ayah Hunt, every studied word of an ayah found against the clock. They earn points toward one level with study, count as study time, and never move a review date.
 - **More**: study plan (5/10/15/20/30/custom minutes, days, scope, class date and assignment), library, settings, backup/restore/reset, owner tools (import preview, review queue, corrections with history, diagnostics, logs).
 
 ## How it treats learning honestly
@@ -90,7 +91,7 @@ Publishing happens from GitHub: merging into `main` deploys to the address above
 
 ## Ayahs from the whole Qur'an
 
-The course's words are linked to every ayah of the Qur'an (50,608 of 77,433 words, in 6,081 ayahs). Words in ayahs lists every ayah with a word you have started, the most readable first; each word's page shows where it occurs; practice can ask words in those ayahs. The text is Tanzil Project's Uthmani text, unchanged. The links are made by rule and are unreviewed: see [docs/ayah-links.md](docs/ayah-links.md). `npm run link:ayahs` remakes them.
+The course's words are linked to every ayah of the Qur'an (50,605 of 77,433 words, in 6,081 ayahs). Words in ayahs lists every ayah with a word you have started, the most readable first; each word's page shows where it occurs; practice can ask words in those ayahs. The text is Tanzil Project's Uthmani text, unchanged. The links are made by rule and are unreviewed: see [docs/ayah-links.md](docs/ayah-links.md). `npm run link:ayahs` remakes them.
 
 ## English beside the Arabic
 

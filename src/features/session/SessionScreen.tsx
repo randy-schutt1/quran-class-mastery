@@ -1,6 +1,7 @@
 'use client';
 
 import { Pause, Play, X } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AyahSource, AyahText, WordArabic } from '@/components/arabic';
@@ -11,6 +12,7 @@ import { isScoringTask } from '@/domain/grading';
 import { XP, xpForEvents } from '@/domain/xp';
 import type { EventRow, MilestoneRow, SessionItem, SessionRow, VocabRow } from '@/domain/types';
 import { sameSpelling } from '@/domain/planner';
+import { markOnScreen } from '@/lib/on-screen';
 import { useLive, tabId } from '@/lib/use-live';
 import { formatMinutes, formatRelativeDue, studyDateOf } from '@/lib/time';
 import { downloadText, exportBackup } from '@/services/backup';
@@ -70,6 +72,13 @@ export function SessionScreen() {
   if (resolved && openId && openId !== sessionId) setSessionId(openId);
 
   const session = useSessionRow(sessionId);
+  // While an open session is on screen, what other devices send waits (src/services/sync.ts).
+  const showingOpen = !!session && (session.status === 'active' || session.status === 'grading');
+  useEffect(() => {
+    if (!showingOpen) return;
+    markOnScreen('session', true);
+    return () => markOnScreen('session', false);
+  }, [showingOpen]);
 
   if (!data || !resolved || session === undefined) return <Loading label="Opening your session" />;
   if (!session) {
@@ -416,7 +425,7 @@ function Runner({ session, data }: { session: SessionRow; data: StudyData }) {
         <p>
           {done} of {session.items.length} cards are done and already saved. If you leave, Today will offer to resume from card {Math.min(done + 1, session.items.length)}.
         </p>
-        {session.exam ? <p className="mt-2 text-sm text-ink-soft">Finishing now grades only the questions you answered. Unanswered questions are not recorded as attempts.</p> : <p className="mt-2 text-sm text-ink-soft">Ending now closes the session and shows the summary. Cards you did not reach stay on their schedule.</p>}
+        {session.exam ? <p className="mt-2 text-sm text-ink-soft">Finishing now grades only the questions you answered. Unanswered questions are not recorded as attempts, and a check finished before every question is answered does not count toward passing.</p> : <p className="mt-2 text-sm text-ink-soft">Ending now closes the session and shows the summary. Cards you did not reach stay on their schedule.</p>}
         {closing ? (
           <p className="mt-2 text-sm">
             {closing === 'shown'
@@ -612,8 +621,11 @@ function Summary({ session, data }: { session: SessionRow; data: StudyData }) {
   if (!events) return <Loading label="Adding up your session" />;
 
   const attempts = events.filter((e) => e.taskType !== 'teach');
-  // Recall exercises, whether or not a given answer moved its schedule.
-  const scored = attempts.filter((e) => isScoringTask(e.taskType));
+  // Recall exercises. Only an answer that moved its schedule is counted as recall, as on Progress; one that moved
+  // none (a second go at a card the same day, or a word in an ayah whose link nobody has confirmed) is practice.
+  const recallType = attempts.filter((e) => isScoringTask(e.taskType));
+  const scored = recallType.filter((e) => e.scored);
+  const practice = recallType.filter((e) => !e.scored);
   // An answer given straight after the word was shown is reported apart: it is not recall yet.
   // So is one given after the word's answer was on screen earlier the same day, in whatever session that was.
   const firstTries = scored.filter((e) => e.unaided && !e.repeatInSession && !e.afterTeach);
@@ -633,8 +645,8 @@ function Summary({ session, data }: { session: SessionRow; data: StudyData }) {
   const teachMs = events.filter((e) => e.taskType === 'teach').reduce((n, e) => n + e.activeMs, 0);
   const notReached = session.items.filter((i) => i.state === 'pending').length;
   const stoppedEarly = notReached > 0;
-  const missedWords = [...new Set(missed.map((e) => e.vocabId))].map((id) => data.vocabById.get(id)).filter((v): v is VocabRow => !!v);
-  const cardIds = [...new Set(scored.filter((e) => e.scored).map((e) => e.cardId))];
+  const missedWords = [...new Set(recallType.filter((e) => e.outcome !== 'correct').map((e) => e.vocabId))].map((id) => data.vocabById.get(id)).filter((v): v is VocabRow => !!v);
+  const cardIds = [...new Set(scored.map((e) => e.cardId))];
   const nextDue = cardIds.map((id) => data.scheduleByCard.get(id)?.due).filter((d): d is string => !!d).sort()[0];
   const today = studyDateOf(now, tz);
   const day = data.days.find((d) => d.studyDate === today);
@@ -677,7 +689,7 @@ function Summary({ session, data }: { session: SessionRow; data: StudyData }) {
           <div>
             <dt className="text-ink-soft">Recall attempts</dt>
             <dd className="text-xl font-bold">{scored.length}</dd>
-            {repeats.length > 0 ? <dd className="text-xs text-ink-soft">{repeats.length} were same-session repeats</dd> : null}
+            <dd className="text-xs text-ink-soft">moved a review date{repeats.length > 0 ? `; ${repeats.length} were same-session repeats` : ''}</dd>
           </div>
           <div>
             <dt className="text-ink-soft">Unaided correct</dt>
@@ -711,6 +723,15 @@ function Summary({ session, data }: { session: SessionRow; data: StudyData }) {
             <dd className="text-xl font-bold">{metNow}</dd>
             {metNow > 0 ? <dd className="text-xs text-ink-soft">shown to you; not yet recalled</dd> : null}
           </div>
+          {practice.length > 0 ? (
+            <div>
+              <dt className="text-ink-soft">Practice</dt>
+              <dd className="text-xl font-bold">
+                {practice.filter((e) => e.outcome === 'correct').length} of {practice.length}
+              </dd>
+              <dd className="text-xs text-ink-soft">right; moved no review date (a second go the same day, or a word in an ayah whose link nobody has confirmed)</dd>
+            </div>
+          ) : null}
           {recognition.length > 0 ? (
             <div>
               <dt className="text-ink-soft">Chosen answers</dt>
@@ -730,6 +751,9 @@ function Summary({ session, data }: { session: SessionRow; data: StudyData }) {
               <dt className="text-ink-soft">Points</dt>
               <dd className="text-xl font-bold">{xp}</dd>
               <dd className="text-xs text-ink-soft">effort only; repeats capped at {XP.repeat * XP.repeatCapPerCardPerDay} a card</dd>
+              <dd className="text-xs">
+                <Link className="underline underline-offset-2" href="/play/">Your level, and the games</Link>
+              </dd>
             </div>
           ) : null}
         </dl>

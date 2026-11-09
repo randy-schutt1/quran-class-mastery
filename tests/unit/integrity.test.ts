@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { parsePack } from '@/domain/content';
-import { acceptedAnswers } from '@/domain/grading';
+import { acceptedAnswers, meaningsOverlap, sameListedMeaning } from '@/domain/grading';
 import { PATH } from '@/domain/path-config';
 import { cardMaker, entryParts, entryWords } from '@/domain/cards';
 import { buildDailyPlan, buildQuiz, pickDistractors, sameSpelling, spellingKey, type CourseData } from '@/domain/planner';
@@ -242,6 +242,8 @@ describe('one right answer, one card per spelling', () => {
           for (const o of options) {
             // Not a meaning the course lists for this spelling, and not written with its letters.
             expect([...acceptedAnswers(o.meanings)].some((a) => acceptable.has(a))).toBe(false);
+            // Nor one that could be taken for it: a step of an arrow, or the head of a comma phrase.
+            expect(meaningsOverlap(o.meanings, target.meanings)).toBe(false);
             expect(baseLetters(o.arabic)).not.toBe(baseLetters(target.arabic));
             // Shown as Arabic, it must not be written like any entry that carries the target's meaning.
             if (mode === 'arabic') expect(sharesMeaning.has(baseLetters(o.arabic))).toBe(false);
@@ -253,6 +255,22 @@ describe('one right answer, one card per spelling', () => {
       }
     }
     expect(checked).toBeGreaterThan(14000);
+  });
+
+  it('only entries the course lists with the same whole meaning are ever both right, and each of those is also kept out of the other\'s wrong choices', () => {
+    const course = real();
+    const usable = course.vocab.filter((v) => v.status !== 'needs-review' && v.status !== 'rejected');
+    let same = 0;
+    for (let i = 0; i < usable.length; i += 1) {
+      for (let j = i + 1; j < usable.length; j += 1) {
+        const [a, b] = [usable[i], usable[j]];
+        if (a.arabic === b.arabic || !sameListedMeaning(a.meanings, b.meanings)) continue;
+        same += 1;
+        expect(meaningsOverlap(a.meanings, b.meanings)).toBe(true);
+      }
+    }
+    // The pairs the course glosses identically (case, an attached plural and dots aside). A slash is never split here.
+    expect(same).toBe(18);
   });
 
   it('every entry the course lists in more than one word is built from word tiles in the word bank: its own words in order, and a couple that do not belong', () => {

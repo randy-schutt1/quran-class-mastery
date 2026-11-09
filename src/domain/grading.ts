@@ -73,13 +73,86 @@ export function gradeTyped(input: string, meanings: string[], extra: string[] = 
   return { matched: accepted.has(normalized) || accepted.has(stripped), normalized };
 }
 
-/** Do two entries share an accepted answer? Used to keep answer choices unambiguous. */
+// Two questions are asked of a pair of entries, and they need different answers.
+//
+// "Could this one also be taken for that one?" keeps a word out of the wrong
+// choices. Erring on the side of yes costs nothing: the word is simply not
+// offered. So it is broad: every accepted answer, every step of an arrow
+// ("A → B → C" also offers B and C), and the head of a comma phrase ("A, B"
+// also offers A).
+//
+// "Is this one also right?" names a second right answer on a card. Erring on
+// the side of yes marks a wrong word right. So it is narrow: one whole listed
+// meaning must be the same. A slash is not split, because in some glosses it
+// joins a phrase rather than offering a choice ("A/ no B" does not mean A). A
+// qualifier written apart in brackets keeps senses apart ("A (b)" is not "A"),
+// one attached to the word does not ("A(s)" is "A"). A question mark keeps a
+// question word apart from the same word that asks nothing ("A?" is not "A");
+// dots and exclamation marks do not count.
+
+function lenientParts(meaning: string): string[] {
+  const out: string[] = [];
+  const arrows = meaning.split(/→|->|←|<-/);
+  if (arrows.length > 1) for (const step of arrows) out.push(...step.split('/'));
+  const comma = meaning.split(',');
+  if (comma.length > 1) out.push(comma[0]);
+  return out;
+}
+
+const lenientCache = new Map<string, Set<string>>();
+
+function lenientForms(meanings: string[]): Set<string> {
+  const key = meanings.join('\u0001');
+  const kept = lenientCache.get(key);
+  if (kept) return kept;
+  const forms = new Set(acceptedAnswers(meanings));
+  for (const part of meanings.flatMap(lenientParts)) {
+    for (const variant of expandParentheses(part)) {
+      const n = normalizeAnswer(variant);
+      if (!n) continue;
+      forms.add(n);
+      const stripped = n.replace(/^(to|the|a|an) /, '');
+      if (stripped) forms.add(stripped);
+    }
+  }
+  if (lenientCache.size > 5000) lenientCache.clear();
+  lenientCache.set(key, forms);
+  return forms;
+}
+
+/** Could one entry be taken for the other? Keeps a plausibly right word out of the wrong choices. */
 export function meaningsOverlap(a: string[], b: string[]): boolean {
-  const sa = acceptedAnswers(a);
-  const sb = acceptedAnswers(b);
+  const sa = lenientForms(a);
+  const sb = lenientForms(b);
   const [small, large] = sa.size <= sb.size ? [sa, sb] : [sb, sa];
   for (const x of small) if (large.has(x)) return true;
   return false;
+}
+
+const ATTACHED = /(\S)\(([^()]*)\)/g;
+
+function strictKeys(meaning: string): string[] {
+  const folded = foldLatin(meaning);
+  const variants = [folded];
+  if (/\S\([^()]*\)/.test(folded)) variants.push(folded.replace(ATTACHED, '$1'), folded.replace(ATTACHED, '$1$2'));
+  return variants
+    .map((v) =>
+      v
+        .replace(/[.…!]/g, '')
+        .replace(/\s*\?/g, '?')
+        .replace(/\s*\/\s*/g, '/')
+        .replace(/\(\s+/g, '(')
+        .replace(/\s+\)/g, ')')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    )
+    .filter(Boolean);
+}
+
+/** Does the course list the two entries with the same meaning? Only then is one also right where the other is asked for. */
+export function sameListedMeaning(a: string[], b: string[]): boolean {
+  const keys = new Set(a.flatMap(strictKeys));
+  return b.some((m) => strictKeys(m).some((k) => keys.has(k)));
 }
 
 /** Only retrieval that the learner produced can move a schedule. */

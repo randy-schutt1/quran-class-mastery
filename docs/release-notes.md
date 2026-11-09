@@ -1,5 +1,31 @@
 # Release notes
 
+## 0.13.0 — 2026-10-18 — games, levels, and numbers that add up
+
+Built from your six requests of 2026-10-17 and the choices you made, and published on 2026-10-18 on your "Merge and publish, and update the copy on port 3036". Nothing was uploaded or changed in your database.
+
+**What changes for you**
+
+- **Practice:** "How many cards" offers 25, 50, 75, 100 or All.
+- **The card you reported** wanted the word for "yes" as "also right" on a card for a question word, and the other way round. Your course was right: the app's check for a shared meaning split a gloss that joins two words with a slash, and read it as also meaning the first of them. Only entries the course lists with the same whole meaning are now "also right". Typed answers are checked as before.
+- **No explanations under "Correct"** on choose-the-Arabic, word-tile, tap-every-one and write-the-Arabic cards. Cards with an ayah keep theirs.
+- **Games** (More → Games): **Word Rush**, a minute of words to answer by choosing, with more points for answers in a row; and **Ayah Hunt**, five ayahs in which to tap every word you have studied before the time runs out. They count as study time and never change when a word comes up for review.
+- **Levels:** your study points and game points make one total, shown as a level on Today, on the Games page and on Progress.
+- **Progress** has a "Translating ayahs" section and a "Points and levels" section. The weekly report counts translating and games on their own lines. The end-of-session summary counts recall the way Progress does, with practice shown apart.
+- **A check or exam you end early** keeps the answers you gave. It does not count as a check passed.
+- **Your other devices' answers** arrive even when a session was left open, and every two minutes while the app is on screen.
+
+**Good to know**
+
+- Word Rush leaves out words due for review today, so it never shows the answer to a review still to come. Right after learning new words it may have few words to use; Ayah Hunt has no such limit.
+- The games earn at most 200 points a day.
+- With "Show points" off, levels and totals are hidden; a game still shows its round score.
+- Three ayahs where the letters of "yes" spell a noun for livestock are no longer linked to that entry.
+
+**Not seen, and why**
+
+A physical phone, and your own history: no test holds your passphrase.
+
 ## 0.12.0 — 2026-10-12 — translating whole ayahs
 
 Published on 2026-10-12, on your "Merge and publish, and update the copy on port 3036". The copy on port 3036 was brought up to it the same day. Nothing was uploaded or changed in your database.

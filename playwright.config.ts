@@ -51,7 +51,7 @@ export default defineConfig({
       },
   projects: [
     { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
-    { name: 'phone-chromium', use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } }, testMatch: /(core|evidence|reports|layout|updates|exercises|files|own-files)\.spec\.ts/ },
-    { name: 'phone-webkit', use: { ...devices['iPhone 14'] }, testMatch: /(core|evidence|reports|layout|updates|profile|exercises|files|own-files)\.spec\.ts/ },
+    { name: 'phone-chromium', use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } }, testMatch: /(core|evidence|reports|layout|updates|exercises|files|own-files|games)\.spec\.ts/ },
+    { name: 'phone-webkit', use: { ...devices['iPhone 14'] }, testMatch: /(core|evidence|reports|layout|updates|profile|exercises|files|own-files|games)\.spec\.ts/ },
   ],
 });

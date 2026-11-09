@@ -5,10 +5,11 @@ import { FRESH_HOURS, recentlySeen, tierOf } from '@/domain/evidence';
 import { itemShape } from '@/domain/formats';
 import { stageOf } from '@/domain/mastery';
 import { buildQuranIndex, corpusCoverage, heldSet, LINK_KIND, quranOverview, readAyah, startedSet, type LinksFile } from '@/domain/quran';
-import { buildProgressReport, byExercise, delayedEvidence, exposureOf, learningMeasures, lessonProgress, recognitionAccuracy, splitTries, tryCounts } from '@/domain/reports';
+import { buildProgressReport, byExercise, delayedEvidence, exposureOf, learningMeasures, lessonProgress, recognitionAccuracy, splitTries, translatingFigures, tryCounts } from '@/domain/reports';
 import { applyAttempt } from '@/domain/scheduler';
 import { studyStart, summarizeWeek } from '@/domain/streaks';
 import type { DayRow, EventRow, Format, PlanRow, ScheduleRow, SessionItem, SessionRow, VocabRow } from '@/domain/types';
+import { saveGameAnswers } from '@/services/games';
 import { firstDayDetail, refreshMilestones } from '@/services/plans';
 import { policyOf, startSession, submitAnswer } from '@/services/study';
 import type { AppDb } from '@/storage/db';
@@ -400,7 +401,7 @@ describe('links into the Qur’an are links, not knowledge', () => {
     const all = corpusCoverage(real);
     // One denominator: every word of the text as shown, the ayahs the linker left out included.
     expect(file.counts).toMatchObject({ textWords: all.words, textWordsWholeLinked: all.wholeLinked, textWordsAnyLinked: all.anyLinked, ayahsWholeLinked: all.ayahsWholeLinked, ayahsEveryWordLinked: all.ayahsEveryWordLinked });
-    expect(all).toMatchObject({ ayahs: 6236, words: 77433, wholeLinked: 50608, anyLinked: 57799, ayahsWholeLinked: 6081, ayahsEveryWordLinked: 218 });
+    expect(all).toMatchObject({ ayahs: 6236, words: 77433, wholeLinked: 50605, anyLinked: 57796, ayahsWholeLinked: 6081, ayahsEveryWordLinked: 218 });
     expect(file.counts.textWords! - file.counts.textWordsInSkippedAyahs!).toBe(file.counts.words);
     expect(all.wordsInUnlinkedAyahs).toBeGreaterThanOrEqual(file.counts.textWordsInSkippedAyahs!);
     // Neither figure is the 80 to 85 percent of the workbook's title. That is a statement about these files, not about the workbook.
@@ -412,7 +413,37 @@ describe('links into the Qur’an are links, not knowledge', () => {
     const usable = corpusCoverage(real, (id) => usableIds.has(id));
     expect(pack.vocabulary.length - usableIds.size).toBe(1);
     expect(usable.words).toBe(all.words);
-    expect(usable).toMatchObject({ wholeLinked: 50527, anyLinked: 57737 });
+    expect(usable).toMatchObject({ wholeLinked: 50524, anyLinked: 57734 });
     expect(usable.wholeLinked).toBeLessThan(all.wholeLinked);
+  });
+});
+
+describe('games and translating in the reports', () => {
+  it('game answers count as study time and points, never in a figure about what the answers show; translating is counted on its own', async () => {
+    const ids = words.slice(0, 4).map((v) => v.id);
+    await play(meet(ids), at('2026-10-11', '10:00:00'));
+    const before = await reportAt(at('2026-10-11', '18:00:00'), await shownAsNew());
+    const when = at('2026-10-11', '12:00:00');
+    await saveGameAnswers(ids.map((vocabId, n) => ({ roundId: 'game-r1', n, format: 'game-meaning' as const, vocabId, outcome: n === 0 ? ('incorrect' as const) : ('correct' as const), response: null, again: false, startedAt: when, happenedAt: when, activeMs: 2000 })));
+    const after = await reportAt(at('2026-10-11', '18:00:00'), await shownAsNew());
+    expect(after.totals).toMatchObject({ attempts: before.totals.attempts, gameAnswers: 4, rounds: 1, activeMs: before.totals.activeMs + 8000 });
+    expect(after.recognition).toEqual(before.recognition);
+    expect(after.byExercise).toEqual(before.byExercise);
+    expect(after.coverage).toEqual(before.coverage);
+    expect(after.xp.fromGames).toBe(3 * 2);
+    expect(after.xp.total).toBe(before.xp.total + 6);
+    expect(after.translating.allTime.ar.words + after.translating.allTime.en.words).toBe(0);
+
+    const ayah = (id: string, vocabId: string, format: Format, outcome: EventRow['outcome'], sessionId: string, exampleId: string, scored = false): EventRow =>
+      ({ id, commandId: id, sessionId, vocabId, cardId: `${vocabId}|context`, skill: itemShape(vocabId, format).skill, taskType: itemShape(vocabId, format).taskType, format, outcome, scored, exampleId, happenedAt: '2026-10-11T15:00:00.000Z', studyDate: '2026-10-11', timezone: TZ }) as EventRow;
+    const t = translatingFigures([
+      ayah('a1', 'w1', 'ayah-typed', 'correct', 's1', 'quran:1:1'),
+      ayah('a2', 'w2', 'ayah-typed', 'incorrect', 's1', 'quran:1:1'),
+      ayah('a3', 'w1', 'ayah-typed', 'correct', 's2', 'quran:1:1', true),
+      ayah('a4', 'w3', 'ayah-fill', 'correct', 's2', 'quran:2:5'),
+      ayah('x1', 'w3', 'mc-meaning', 'correct', 's2', 'quran:2:5'),
+    ]);
+    expect(t.ar).toEqual({ ayahs: 2, different: 1, words: 3, right: 2, practice: 2 });
+    expect(t.en).toEqual({ ayahs: 1, different: 1, words: 1, right: 1, practice: 1 });
   });
 });

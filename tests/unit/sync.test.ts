@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { planForDate } from '@/domain/streaks';
+import { markOnScreen } from '@/lib/on-screen';
 import type { SessionItem, SessionRow } from '@/domain/types';
 import { exportBackup, inspectBackup, resetData, restoreBackup } from '@/services/backup';
 import { CloudError, setCloudTransportForTest, type CloudTransport } from '@/services/cloud';
@@ -215,12 +216,44 @@ describe('sync when things go wrong', () => {
     const open = await study(phone, '2026-10-02', 'phone', 3, { finish: false });
     expect(open.status).toBe('active');
     const schedulesBefore = JSON.stringify((await picture(phone)).schedules);
-    expect(await syncNow()).toMatchObject({ pushed: 2, pulled: 0, pullDeferred: true });
+    // A minute after its last answer the session is being worked in.
+    expect(await syncNow(at('2026-10-02', '12:03:00'))).toMatchObject({ pushed: 2, pulled: 0, pullDeferred: true });
     expect(JSON.stringify((await picture(phone)).schedules)).toBe(schedulesBefore);
 
-    const now = at('2026-10-02', '12:30:00');
+    const now = at('2026-10-02', '12:04:00');
     await submitAnswer({ commandId: 'phone-last', sessionId: open.id, itemKey: open.items[open.position].key, expectedRevision: open.revision, tabId: 'tab', now, startedAt: new Date(now.getTime() - 5000), activeMs: 5000, outcome: 'correct', hintCount: 0, revealed: false, selfRating: 'good' });
-    expect(await syncNow()).toMatchObject({ pushed: 1, pulled: 3, pullDeferred: false });
+    expect(await syncNow(at('2026-10-02', '12:05:00'))).toMatchObject({ pushed: 1, pulled: 3, pullDeferred: false });
+    switchTo(mac);
+    await syncNow();
+    expect(await picture(phone)).toEqual(await picture(mac));
+  });
+
+  it('a session left open and not touched for minutes no longer holds back what other devices did; one on screen still does', async () => {
+    await study(mac, '2026-10-01', 'mac');
+    const code = await turnOnSync();
+    switchTo(phone);
+    await linkDevice(code);
+    await study(mac, '2026-10-02', 'mac');
+    switchTo(mac);
+    await syncNow();
+
+    const open = await study(phone, '2026-10-02', 'phone', 3, { finish: false });
+    expect(open.status).toBe('active');
+    // On screen in this page: it waits, however long ago the last heartbeat was.
+    markOnScreen('session', true);
+    try {
+      expect(await syncNow(at('2026-10-03', '09:00:00'))).toMatchObject({ pullDeferred: true, pulled: 0 });
+    } finally {
+      markOnScreen('session', false);
+    }
+    // Left open on another screen, last touched the day before: what the Mac did arrives.
+    expect(await syncNow(at('2026-10-03', '09:00:00'))).toMatchObject({ pullDeferred: false, pulled: 3 });
+    expect((await phone.sessions.get(open.id))?.status).toBe('active');
+    // The session can still be finished afterwards, against the schedules as they now stand.
+    const now = at('2026-10-03', '09:05:00');
+    const s = (await phone.sessions.get(open.id))!;
+    await submitAnswer({ commandId: 'phone-later', sessionId: s.id, itemKey: s.items[s.position].key, expectedRevision: s.revision, tabId: 'tab', now, startedAt: new Date(now.getTime() - 5000), activeMs: 5000, outcome: 'correct', hintCount: 0, revealed: false, selfRating: 'good' });
+    await syncNow(at('2026-10-03', '09:10:00'));
     switchTo(mac);
     await syncNow();
     expect(await picture(phone)).toEqual(await picture(mac));

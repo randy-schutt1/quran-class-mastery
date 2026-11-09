@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { answerCard, ayahWord, collectErrors, count, currentCard, flipCard, openFlashcards, phoneProblems, rows, setUp, shot, smallTargets } from './helpers';
+import { answerCard, answerRush, ayahWord, collectErrors, count, currentCard, flipCard, openFlashcards, phoneProblems, rows, setUp, shot, smallTargets, wordsForGames } from './helpers';
 
 // First-response protection, on the screens themselves. What a card has shown
 // (feedback, a hint, the answer) is saved before it is shown, so a reload, a
@@ -52,7 +52,7 @@ async function typedQuiz(page: Page): Promise<void> {
   await page.goto('/practice/');
   await page.getByText('Typed recall', { exact: true }).click();
   await page.getByRole('switch', { name: 'Include words I have not started' }).click();
-  await page.getByLabel('How many cards').selectOption('5');
+  await page.getByLabel('How many cards').selectOption('25');
   await page.getByRole('button', { name: 'Start practice' }).click();
   await expect(input(page)).toBeVisible();
 }
@@ -222,9 +222,10 @@ test('an answer seen in one session is not a clean first try in the next: ending
     await expect.poll(async () => (await currentCard(page))?.key ?? 'done').not.toBe(card?.key);
   }
   await expect(page.getByRole('heading', { name: 'Session complete' })).toBeVisible();
-  // Four first tries. The fifth right answer had been shown earlier today, and is counted apart.
+  // Four first tries. The fifth right answer had been shown earlier today, and moved no schedule: it is practice, counted apart.
   await expect(figure(page, 'Unaided correct')).toHaveText('4');
-  await expect(figure(page, 'Correct, seen recently')).toHaveText('1');
+  await expect(figure(page, 'Recall attempts')).toHaveText('4');
+  await expect(figure(page, 'Practice')).toHaveText('1 of 1');
   await shot(page, info.project.name, 'ev-07-summary-seen-earlier-today');
   const later = (await saved(page)).find((e) => e.vocabId === shown?.word.id && e.outcome === 'correct');
   expect(later).toMatchObject({ scored: false, practice: true, rating: null, lastSeenAt: first[0].happenedAt });
@@ -364,12 +365,14 @@ test('written Arabic: a word built wrongly from its letters, and a word asked to
   await page.goto('/');
   await page.getByRole('button', { name: /Start today/ }).click();
   const done: string[] = [];
+  // Two different words: a missed card comes back the same day, and a second miss of one card that day moves no schedule.
+  const words: string[] = [];
   for (let session = 0; session < 4 && done.length < 2; session += 1) {
     await expect.poll(async () => (await currentCard(page)) !== null).toBe(true);
     for (let i = 0; i < 120; i += 1) {
       const card = await currentCard(page);
       if (!card || card.status !== 'active') break;
-      if (card.format === 'typed-arabic' && done.length < 2) {
+      if (card.format === 'typed-arabic' && done.length < 2 && !words.includes(card.word.id)) {
         const letters = main.getByRole('button', { name: /^Letter / });
         await expect(letters.first()).toBeVisible();
         if (done.length === 0) {
@@ -392,6 +395,7 @@ test('written Arabic: a word built wrongly from its letters, and a word asked to
         await shot(page, info.project.name, `ev-11-written-arabic-after-reload-${done.length}`);
         await main.getByRole('button', { name: 'Continue', exact: true }).click();
         done.push(card.key);
+        words.push(card.word.id);
       } else await answerCard(page, card, 'Good');
       await expect.poll(async () => { const now = await currentCard(page); return !now || now.key !== card.key || now.sessionId !== card.sessionId; }).toBe(true);
     }
@@ -564,6 +568,41 @@ test('a whole ayah to translate: each word is told only once it is saved, a relo
   expect(events).toHaveLength(before + 3);
   expect(new Set(events.map((e) => e.commandId)).size).toBe(events.length);
   expect((await rows<{ cardId: string }>(page, 'schedules')).every((r) => r.cardId.endsWith('|recall'))).toBe(true);
+
+  // The session summary says these were practice, and Progress counts them under translating.
+  await expect(page.getByText('Recall attempts', { exact: true }).locator('xpath=following-sibling::dd[1]')).toHaveText('0');
+  await page.goto('/progress/');
+  await page.getByRole('heading', { name: 'Translating ayahs' }).click();
+  const translating = page.locator('details').filter({ has: page.getByRole('heading', { name: 'Translating ayahs' }) });
+  await expect(translating.getByText(/^The ayah read, your words found and their meanings given\. 3 ayahs \(3 different\), 3 this week; words right this week: 1 of 3\.$/)).toBeVisible();
+  await expect(translating.getByText(/3 of 3 were practice/)).toBeVisible();
+  problems.push(...(await phoneProblems(page, 'progress, translating')));
   expect(problems).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test('a game answer is saved before its result is shown: a reload ends the round, and what was answered stays, once and unscored', async ({ page }) => {
+  const day1 = new Date('2026-10-05T15:00:00Z');
+  const day2 = new Date('2026-10-06T15:00:00Z');
+  await wordsForGames(page, day1, day2);
+  const schedules = async () => JSON.stringify((await rows<{ cardId: string }>(page, 'schedules')).sort((a, b) => a.cardId.localeCompare(b.cardId)));
+  const before = await schedules();
+  const all = await count(page, 'events');
+  await page.goto('/play/');
+  await page.getByRole('button', { name: 'Play Word Rush' }).click();
+  await page.getByRole('button', { name: 'Start' }).click();
+  await answerRush(page, true);
+  // The second answer: reloaded while its result is on screen.
+  const group = page.getByRole('group', { name: /^Possible (meanings|words)$/ });
+  await group.getByRole('button').first().click();
+  // Its result is on screen, so it has been saved.
+  await expect(page.locator('main').getByText(/^(Right|Not this one; the right answer is marked)$/)).toBeAttached();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Play Word Rush' })).toBeVisible();
+  const games = (await rows<{ stage?: string; scored: boolean; rating: string | null; commandId: string }>(page, 'events')).filter((e) => e.stage === 'game');
+  expect(games).toHaveLength(2);
+  expect(games.every((e) => !e.scored && e.rating === null)).toBe(true);
+  expect(new Set(games.map((e) => e.commandId)).size).toBe(2);
+  expect(await count(page, 'events')).toBe(all + 2);
+  expect(await schedules()).toBe(before);
 });
