@@ -64,7 +64,8 @@ export function pageText(book, n) {
 const RUN = /‫([^‬]*)‬/g;
 const ARABIC = /[؀-ۿ࣓-ࣿ]/;
 
-const LETTER = /[\u0621-\u064a\u0671-\u06d3\u06fa-\u06ff]/;
+// Letters, and the Arabic comma, which stands on its own between words like a letter.
+const LETTER = /[\u060c\u0621-\u064a\u0671-\u06d3\u06fa-\u06ff]/;
 
 /** One run of the PDF's Arabic: each letter's marks are stored in front of it. */
 function runText(run) {
@@ -134,6 +135,7 @@ const quranSha = sha(quranText);
 export function findSpan(y, target, maxDistance) {
   let best = null;
   for (let i = y.skip; i < y.tokens.length; i += 1) {
+    if (!y.tokenLetters[i]) continue; // a pause mark is not a word
     let joined = '';
     for (let j = i; j < y.tokens.length && joined.length < target.length + maxDistance + 1; j += 1) {
       if (!y.tokenLetters[j]) continue;
@@ -349,11 +351,18 @@ function lemmasFor(text) {
 /** Vowels agree; the last letter's vowel may differ (a case ending), except on a word of one or two letters, where it is the word. */
 const agreesWord = (a, b) => agrees(a, b, a.length > 2);
 
-function quranForm(text, lemmas) {
+function quranForm(text, lemmas, preferLemma = false) {
   const want = shape(text);
-  // A form as written in the text first: it can be shown with the place it comes from.
-  for (const e of lemmas.values()) for (const f of e.forms.values()) if (agreesWord(shape(f.text), want)) return { text: f.text, kind: 'form', ref: f.ref };
-  for (const lem of lemmas.keys()) if (agreesWord(shape(lem), want)) return { text: lem, kind: 'lemma' };
+  // A word is listed by its dictionary form (for a verb, the past tense of "he"): that before a form from one ayah.
+  void preferLemma;
+  for (const lem of lemmas.keys()) if (agrees(shape(lem), want)) return { text: lem, kind: 'lemma' };
+  // A form as written in the text first, since it can be shown with the place it comes from; one whose last vowel
+  // agrees too before one that differs only there.
+  for (const strict of [true, false]) {
+    const ok = (sh) => (strict ? agrees(sh, want) : agreesWord(sh, want));
+    for (const e of lemmas.values()) for (const f of e.forms.values()) if (ok(shape(f.text))) return { text: f.text, kind: 'form', ref: f.ref };
+    for (const lem of lemmas.keys()) if (ok(shape(lem))) return { text: lem, kind: 'lemma' };
+  }
   return null;
 }
 
@@ -403,6 +412,26 @@ function courseMatches(arabic, meaning) {
 
 // ---------------------------------------------------------------- Top 500 Words
 
+// The Latin letters a transliteration may start with, for the first letter of a word. Letters that are read as a
+// vowel or a glottal stop at the start of a word (alef, hamza, ayn, waw, ya) are not checked.
+const INITIAL = {
+  ب: ['b'], ت: ['t'], ث: ['th', 's'], ج: ['j', 'g'], ح: ['h'], خ: ['kh', 'k'], د: ['d'], ذ: ['dh', 'th', 'z', 'd'], ر: ['r'], ز: ['z'],
+  س: ['s'], ش: ['sh'], ص: ['s'], ض: ['d', 'dh', 'z'], ط: ['t'], ظ: ['z', 'dh', 'th'], غ: ['gh', 'g'], ف: ['f'], ق: ['q', 'k'], ك: ['k'],
+  ل: ['l'], م: ['m'], ن: ['n'], ه: ['h'],
+};
+
+/** Does the transliteration the book prints start the way the Arabic does? A cross-check only; it decides nothing alone. */
+export function initialAgrees(arabic, transliteration) {
+  const first = baseLetters(arabic.split(' ')[0])[0];
+  const want = INITIAL[first];
+  if (!want) return true;
+  return transliteration
+    .toLowerCase()
+    .split(/[,/]/)
+    .map((t) => t.trim().replace(/^[`'’‘ʿ]+/, ''))
+    .some((t) => want.some((w) => t.startsWith(w)));
+}
+
 /** Words written twice in a row, once per half of the page's mirror image, kept once: "A A B B" and "A B A B" both give "A B". */
 function collapse(text) {
   const parts = clean(text).split(' ').filter(Boolean);
@@ -449,6 +478,28 @@ function headwordCandidates(arabicLines) {
   return [...out].filter((t) => baseLetters(t)).sort((a, b) => baseLetters(b).length - baseLetters(a).length);
 }
 
+/**
+ * The headword and the verb's forms line, read from where the letters stand on the page: the headword beside the
+ * "Meaning" (or, for a verb, "English") label, the forms on the row with the Arabic commas.
+ */
+function boxReadings(n, isVerb) {
+  const boxes = pageBoxes('words', n);
+  const mid = (b) => (b.y + b.y2) / 2;
+  const label = boxes.find((b) => b.t === (isVerb ? 'English' : 'Meaning')) ?? boxes.find((b) => b.t === 'Meaning' || b.t === 'English');
+  if (!label) return { headword: null, forms: null };
+  const arabic = boxes.filter((b) => ARABIC.test(b.t));
+  const commaRows = arabic.filter((b) => b.t.includes('\u060c'));
+  const formsRow = isVerb ? commaRows.find((b) => mid(b) - mid(label) > 120) : null;
+  const near = arabic.filter((b) => Math.abs(mid(b) - mid(label)) < 150 && !(formsRow && Math.abs(mid(b) - mid(formsRow)) < 60));
+  let forms = null;
+  if (formsRow) {
+    const row = arabic.filter((b) => Math.abs(mid(b) - mid(formsRow)) < 60);
+    const parts = arabicOf(row).split('\u060c').map((x) => clean(x)).filter(Boolean);
+    if (parts.length === 4 || parts.length === 5) forms = parts;
+  }
+  return { headword: near.length ? collapse(arabicOf(near)) : null, forms };
+}
+
 function parseWordPage(n) {
   const lines = pageText('words', n).split('\n').map((l) => l.trim()).filter(Boolean);
   const all = lines.join(' ');
@@ -492,11 +543,22 @@ function parseWordPage(n) {
       .map(clean)
       .join(' ');
   }
+  // Where the letters stand is the better reading; what the text layer gives is kept as a fallback.
+  const fromBoxes = boxReadings(n, isVerb);
+  const candidates = headwordCandidates(arabicLines);
+  let own = [];
+  if (fromBoxes.headword) {
+    const parts = fromBoxes.headword.split(/[،,]/).map((t) => clean(t));
+    own = [fromBoxes.headword, ...parts, ...parts.flatMap((t) => t.split(' '))].filter((t, i, a) => baseLetters(t) && a.indexOf(t) === i);
+  }
+  if (fromBoxes.forms) forms = fromBoxes.forms;
   return {
     n,
     number,
     kind: isVerb ? 'verb' : 'noun',
-    candidates: headwordCandidates(arabicLines),
+    // Readings from where the letters stand come first, longest first; the text layer's only if none of them is a word.
+    candidates: [...own.sort((a, b) => baseLetters(b).length - baseLetters(a).length), ...candidates.filter((t) => !own.includes(t))],
+    fromBoxes: own.length,
     transliteration: transliteration.replace(/\s*No No.*$/, ''),
     meaning: clean(meaning).replace(/[,;:]\s*$/, ''),
     bookCount: count ? Number(count[1]) : null,
@@ -509,12 +571,12 @@ function parseWordPage(n) {
 function resolveHeadword(page, meanings) {
   const wantVerb = page.kind === 'verb';
   let fallback = null;
-  for (const text of page.candidates) {
+  for (const [index, text] of page.candidates.entries()) {
     const course = courseMatches(text, meanings);
     const lemmas = lemmasFor(text);
     const fitting = new Map([...lemmas].filter(([, e]) => (wantVerb ? e.tag === 'V' : e.tag !== 'V')));
     const pool = fitting.size ? fitting : lemmas;
-    let quran = quranForm(text, pool);
+    let quran = quranForm(text, pool, wantVerb);
     if (!quran && text.includes(' ')) {
       // A headword of several words: a run of words of the text with the same letters.
       const hit = occurrences(baseLetters(text))[0];
@@ -523,7 +585,12 @@ function resolveHeadword(page, meanings) {
         quran = { text: y.tokens.slice(hit.at, hit.at + hit.length).join(' '), kind: 'phrase', ref: hit.ref };
       }
     }
-    const found = { text, course, pool, quran };
+    // A new verb is taken only by its dictionary form; a reading that is a piece of a longer headword is not taken alone.
+    if (quran && wantVerb && quran.kind !== 'lemma' && !course.vowels.length) quran = null;
+    const longest = baseLetters(page.candidates[0] ?? '').length;
+    const listed = page.candidates.some((c) => /[،,]/.test(c));
+    if (!listed && baseLetters(text).length < Math.min(3, longest)) quran = null;
+    const found = { text, course, pool, quran, textLayer: index >= page.fromBoxes && page.fromBoxes > 0 };
     if (course.vowels.length || quran) {
       // The other readings that are words too: the variants the page lists.
       found.variants = page.candidates.filter((t) => t !== text && !t.includes(' ') && quranForm(t, lemmasFor(t)));
@@ -587,7 +654,8 @@ function words() {
     if (pool.size) {
       // The dictionary form most used in the Qur'an, for the count.
       const [lem, e] = [...pool].sort((x, y) => y[1].refs.size - x[1].refs.size)[0];
-      record.lemma = { text: lem, root: e.root, tag: e.tag, by: e.by };
+      const vf = [...e.forms.values()].flatMap((f) => f.feats).find((f) => f.startsWith('VF:'));
+      record.lemma = { text: lem, root: e.root, tag: e.tag, by: e.by, ...(vf ? { verbForm: Number(vf.slice(3)) } : {}) };
       // Verbs are counted by dictionary form (every tense and person); other words by the written form, which is
       // how the book counts them (a relative pronoun's forms are counted apart).
       const letters_ = baseLetters(found.quran?.text ?? found.text);
@@ -616,7 +684,12 @@ function words() {
       );
     } else if (page.kind === 'verb') ev('forms', 'forms-line', 'not-found', `${page.forms?.length ?? 0} forms read`);
 
-    if (!record.arabic && !record.course.length) record.status = 'needs-review';
+    const shownArabic = record.arabic ?? found.text;
+    if (!record.course.length && !initialAgrees(shownArabic, page.transliteration)) ev('arabic-letters', 'first-letter-against-transliteration', 'discrepancy', page.transliteration);
+    if (/\+/.test(page.candidates[0] ?? '') || /\+/.test(page.transliteration)) ev('arabic-letters', 'pattern-not-word', 'discrepancy', 'the page shows a pattern with a placeholder');
+    if (found.textLayer) ev('arabic-letters', 'text-layer-reading', 'discrepancy', 'read from the text layer, not from where the letters stand');
+    const doubtful = record.evidence.some((e) => ['first-letter-against-transliteration', 'pattern-not-word'].includes(e.method));
+    if ((!record.arabic && !record.course.length) || !meanings.length || (found.textLayer && !record.course.length) || (doubtful && !record.course.length)) record.status = 'needs-review';
     items.push(record);
     if (n % 25 === 0) writeJson('work/yaqeen/words.json', { source, items, skipped });
   }
@@ -682,13 +755,22 @@ function arabicOf(boxes) {
   // Letters drawn one box each stand at different heights (an alef wasla above, a waw below), so a line is
   // told by where a box's middle falls, with room for the tallest of them.
   const mid = (b) => (b.y + b.y2) / 2;
+  const heights = boxes.map((b) => b.y2 - b.y).sort((a, c) => a - c);
+  const tolerance = Math.max(25, 0.4 * (heights[Math.floor(heights.length / 2)] ?? 0));
   const lines = [];
   for (const b of [...boxes].sort((a, c) => mid(a) - mid(c))) {
-    const line = lines.find((l) => Math.abs(l.y - mid(b)) < 40);
+    const line = lines.find((l) => Math.abs(l.y - mid(b)) < tolerance);
     if (line) line.boxes.push(b);
     else lines.push({ y: mid(b), boxes: [b] });
   }
-  return lines.map((l) => l.boxes.sort((a, c) => c.x - a.x).map((b) => boxWord(b.t)).join(' ')).join(' ');
+  // Boxes that touch belong to one word: letters drawn apart are boxes of their own.
+  return lines
+    .map((l) => {
+      const bs = l.boxes.sort((a, c) => c.x - a.x);
+      const gap = Math.max(12, 0.15 * tolerance / 0.4);
+      return bs.map((b, i) => (i > 0 && bs[i - 1].x - b.x2 > gap ? ' ' : '') + boxWord(b.t)).join('');
+    })
+    .join(' ');
 }
 
 const latinText = (boxes) => {
