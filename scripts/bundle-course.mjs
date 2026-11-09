@@ -50,6 +50,17 @@ if (process.env.QCM_BUNDLE_COURSE === '0') {
     }
     writeFileSync(join(TARGET, 'ayah-links.json'), links);
     writeFileSync(join(TARGET, 'quran-uthmani.txt'), quran);
+    // The ayahs the Qur'an repeats word for word, by place only (scripts/course-merge-yaqeen.mjs).
+    const REPEATED = join(ROOT, 'course', 'repeated-ayahs.json');
+    if (existsSync(REPEATED)) {
+      const repeated = readFileSync(REPEATED);
+      if (JSON.parse(repeated.toString('utf8')).quran.sha256 !== quranSha) {
+        console.error('course/repeated-ayahs.json was made from a different Qur\'an text. Run: node scripts/course-merge-yaqeen.mjs');
+        process.exit(1);
+      }
+      writeFileSync(join(TARGET, 'repeated-ayahs.json'), repeated);
+      manifest.repeatedAyahs = { sha256: createHash('sha256').update(repeated).digest('hex'), count: JSON.parse(repeated.toString('utf8')).items.length };
+    }
     manifest.quran = { linksSha256: createHash('sha256').update(links).digest('hex'), textSha256: quranSha, counts: described.counts };
     console.log(`Qur'an built in: ${described.counts.ayahs} ayahs, ${described.counts.wordsLinked} of ${described.counts.words} words linked to ${described.counts.entriesLinked} course entries.`);
   }

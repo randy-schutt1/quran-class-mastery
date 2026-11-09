@@ -401,20 +401,27 @@ describe('links into the Qur’an are links, not knowledge', () => {
     const all = corpusCoverage(real);
     // One denominator: every word of the text as shown, the ayahs the linker left out included.
     expect(file.counts).toMatchObject({ textWords: all.words, textWordsWholeLinked: all.wholeLinked, textWordsAnyLinked: all.anyLinked, ayahsWholeLinked: all.ayahsWholeLinked, ayahsEveryWordLinked: all.ayahsEveryWordLinked });
-    expect(all).toMatchObject({ ayahs: 6236, words: 77433, wholeLinked: 50605, anyLinked: 57796, ayahsWholeLinked: 6081, ayahsEveryWordLinked: 218 });
+    expect(all).toMatchObject({ ayahs: 6236, words: 77433, wholeLinked: 55341, anyLinked: 60158, ayahsWholeLinked: 6105, ayahsEveryWordLinked: 361 });
     expect(file.counts.textWords! - file.counts.textWordsInSkippedAyahs!).toBe(file.counts.words);
     expect(all.wordsInUnlinkedAyahs).toBeGreaterThanOrEqual(file.counts.textWordsInSkippedAyahs!);
+
+    // The workbook's own entries give exactly what they gave before the common words and phrases were added
+    // (2026.11.09-1): those are linked only to words the workbook's entries leave, or laid over them.
+    const workbookIds = new Set(pack.vocabulary.filter((v) => !v.linkAs).map((v) => v.id));
+    const workbook = corpusCoverage(real, (id) => workbookIds.has(id));
+    expect(workbookIds.size).toBe(467);
+    expect(workbook).toMatchObject({ wholeLinked: 50605, anyLinked: 57796, ayahsWholeLinked: 6081, ayahsEveryWordLinked: 218 });
     // Neither figure is the 80 to 85 percent of the workbook's title. That is a statement about these files, not about the workbook.
-    expect(all.wholeLinked / all.words).toBeLessThan(0.66);
-    expect(all.anyLinked / all.words).toBeLessThan(0.75);
+    expect(workbook.wholeLinked / workbook.words).toBeLessThan(0.66);
+    expect(workbook.anyLinked / workbook.words).toBeLessThan(0.75);
 
     // Usable entries only: the entry held back for review is left out, so the count can only be lower.
     const usableIds = new Set(pack.vocabulary.filter(isVocabEligible).map((v) => v.id));
-    const usable = corpusCoverage(real, (id) => usableIds.has(id));
+    const usable = corpusCoverage(real, (id) => usableIds.has(id) && workbookIds.has(id));
     expect(pack.vocabulary.length - usableIds.size).toBe(1);
     expect(usable.words).toBe(all.words);
     expect(usable).toMatchObject({ wholeLinked: 50524, anyLinked: 57734 });
-    expect(usable.wholeLinked).toBeLessThan(all.wholeLinked);
+    expect(usable.wholeLinked).toBeLessThan(workbook.wholeLinked);
   });
 });
 

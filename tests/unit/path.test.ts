@@ -1118,7 +1118,7 @@ describe('the Path, read from the answers', () => {
   it('in the ayah stage of the built-in course: the gap-fill is in a different ayah and names the word by its meaning; shorter ayahs come first; a joined-on particle is known', async () => {
     const { readFileSync } = await import('node:fs');
     const { parsePack } = await import('@/domain/content');
-    const { attachedAt, buildQuranIndex, MARK_ONLY } = await import('@/domain/quran');
+    const { attachedAt, buildQuranIndex, mainLinks, MARK_ONLY } = await import('@/domain/quran');
     const { cardMaker, exampleOf } = await import('@/domain/cards');
     const parsed = parsePack(JSON.parse(readFileSync('course/pack.json', 'utf8'))).parsed!;
     const quran = buildQuranIndex(readFileSync('quran/text/quran-uthmani.txt', 'utf8'), JSON.parse(readFileSync('course/ayah-links.json', 'utf8')));
@@ -1184,7 +1184,7 @@ describe('the Path, read from the answers', () => {
     // Where the links say a particle is written onto the word, it can be named; a course example carries none.
     let named = 0;
     for (const y of quran.ayahs.slice(0, 300)) {
-      const main = y.links.filter((l) => l.kind !== 3);
+      const main = mainLinks(y);
       main.forEach((l, n) => {
         const parts = attachedAt(quran, `quran:${y.surah}:${y.ayah}`, n);
         const expected = [...new Set(y.links.filter((x) => x.kind === 3 && x.token === l.token).map((x) => x.vocabId))];
@@ -1355,7 +1355,9 @@ describe('the Path, read from the answers', () => {
     const path = buildPath({ lessons: real.lessons, vocab: real.vocab, events: [], schedules: [], profile: { unlocks: [], timezone: TZ }, settings: testSettings(), plan: { assignmentLessonIds: [], newPerDay: 8, dailyMinutes: 10 }, now });
     const steps = stepsOf(path);
     expect(path.stepsTotal).toBe(steps.length);
-    expect(steps.flatMap((s) => s.words).length).toBe(466);
+    // The workbook's 466 usable words, and from 2026.11.09-1 the common words (80) and phrases (486).
+    expect(steps.flatMap((s) => s.words).length).toBe(1032);
+    expect(steps.flatMap((s) => s.words).filter((id) => !id.startsWith('yq-')).length).toBe(466);
     expect(Math.max(...steps.map((s) => s.words.length))).toBeLessThanOrEqual(PATH.stepSize);
     expect(steps.filter((s) => s.words.length < 2).length).toBe(0);
     for (const step of steps) {
@@ -1376,7 +1378,7 @@ describe('the Path, read from the answers', () => {
         for (const w of step.words) expect([...asked].some((a) => spelled(a) === spelled(w))).toBe(true);
       }
     }
-  });
+  }, 240_000);
 });
 
 describe('comparing written Arabic', () => {

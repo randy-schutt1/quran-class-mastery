@@ -78,6 +78,14 @@ const v2Schema = z.object({
       status: statusSchema,
       spellingNotes: z.array(z.object({ code: z.string(), basis: z.string(), note: z.string() })).optional(),
       evidence: z.array(evidenceSchema),
+      // From 2026.11.09-1, from the Yaqeen Books lists (scripts/course-merge-yaqeen.mjs). All optional.
+      lists: z.array(z.string()).optional(),
+      transliteration: z.string().optional(),
+      frequency: z
+        .object({ sourceId: z.string(), book: z.number().nullable(), counted: z.number().nullable(), countedBy: z.string().nullable() })
+        .optional(),
+      forms: z.record(z.string(), z.object({ arabic: z.string().min(1), place: z.string().nullable() })).optional(),
+      linkAs: z.enum(['over', 'after']).optional(),
     }),
   ),
   examples: z.array(

@@ -108,7 +108,23 @@ export interface VocabRow {
   /** Content revision of this record; bumped on every text edit. */
   rev: number;
   retired?: boolean;
+  /** The published lists this entry is on (a source id each), when it is on any. */
+  lists?: string[];
+  /** As a list prints it. Shown only when Settings asks for transliteration. */
+  transliteration?: string;
+  /** How often the word occurs: as a list states it, and as counted in the grammar file or the text (`countedBy`), in verses. */
+  frequency?: { sourceId: string; book: number | null; counted: number | null; countedBy: string | null };
+  /** A verb's forms as a list gives them, each one found as written in the Qur'an; `place` is an ayah where it stands. */
+  forms?: Partial<Record<VerbFormName, { arabic: string; place: string | null }>>;
+  /**
+   * How an entry added after the course is linked to the Qur'an text, so that it never takes a word from the course:
+   * "after", only to words no course entry has; "over", a phrase laid over the words, each keeping its own link.
+   */
+  linkAs?: 'over' | 'after';
 }
+
+export const VERB_FORM_NAMES = ['past', 'present', 'imperative', 'activeParticiple', 'verbalNoun'] as const;
+export type VerbFormName = (typeof VERB_FORM_NAMES)[number];
 
 export interface ExampleSegment {
   text: string;
@@ -118,6 +134,8 @@ export interface ExampleSegment {
   occurrences: number;
   linkStatus: ContentStatus;
   linkNotes: string[];
+  /** A phrase laid over words that have segments of their own (see LINK_KIND.over in quran.ts). */
+  over?: true;
 }
 
 export interface ExampleRow {

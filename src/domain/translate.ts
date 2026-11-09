@@ -102,11 +102,14 @@ export function translator(input: TranslatorInput) {
     example.segments.forEach((s, i) => {
       if (s.linkStatus !== 'source-provided' && s.linkStatus !== 'source-checked') return;
       if (!usable(s.vocabularyId)) return;
+      // A phrase laid over its words is a target only once it has been met; then it stands for its words.
+      if (s.over && !knows(s.vocabularyId)) return;
       const at = s.at ?? example.arabicText.indexOf(s.text);
       if (at < 0) return;
       raw.push({ at, length: s.text.length, vocabId: s.vocabularyId, practice: true, segment: i, ambiguous: s.occurrences !== 1 });
     });
-    raw.sort((a, b) => a.at - b.at || a.segment - b.segment);
+    // The longer of two targets starting together first: a phrase before the first of its words.
+    raw.sort((a, b) => a.at - b.at || b.length - a.length || a.segment - b.segment);
     const out: (AyahTarget & { segment: number; ambiguous: boolean })[] = [];
     for (const r of raw) {
       const last = out[out.length - 1];
@@ -167,6 +170,7 @@ export function translator(input: TranslatorInput) {
   const formOf = (id: string): string | null => {
     const v = byId.get(id);
     if (!v) return null;
+    if (v.linkAs === 'over') return v.arabic.normalize('NFC');
     const first = course.quran?.byVocab.get(id)?.[0];
     const ayah = first !== undefined ? course.quran?.ayahs[first] : undefined;
     const link = ayah?.links.find((l) => l.vocabId === id);
