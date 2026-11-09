@@ -49,6 +49,7 @@ for (const v of pack.vocabulary) {
   delete v.transliteration;
   delete v.frequency;
   delete v.lists;
+  delete v.forms;
 }
 
 // ---------------------------------------------------------------- shared parts
@@ -78,24 +79,13 @@ const splitMeanings = (list) => [...new Set(list.flatMap((m) => m.split(/\s*;\s*
 
 const sameWord = (a, b) => agrees(shape(a), shape(b));
 /** Every spelling a course entry lists: the whole, and each alternative between its separators. */
-const courseSpellings = (v) => [v.arabic, ...v.arabic.split(/[/۞←(){}]|\.\.\./)].map((x) => x.trim()).filter(Boolean);
-
-// ---------------------------------------------------------------- words already in the course
-
-const course = new Map(pack.vocabulary.map((v) => [v.id, v]));
-let annotated = 0;
-for (const item of words.items) {
-  for (const id of item.course) {
-    const v = course.get(id);
-    if (!v || v.lists?.includes(LIST.words)) continue;
-    v.lists = [...(v.lists ?? []), LIST.words];
-    if (item.transliteration) v.transliteration = item.transliteration;
-    v.frequency = frequencyOf(LIST.words, item, item.countedBy ?? null);
-    annotated += 1;
-  }
-}
-
-// ---------------------------------------------------------------- Part IV: common words
+const courseSpellings = (v) => {
+  const parts = [v.arabic, ...v.arabic.split(/[/۞←(){}]|\.\.\./)].map((x) => x.trim()).filter(Boolean);
+  // A word the course lists with the article ("the Hereafter") is the same word without it.
+  // The doubling the article puts on a following "sun" letter goes with it.
+  const bare = (x) => x.replace(/^[اٱ]ل[\u064b-\u0652\u06e1]*/, '').replace(/^(\S)([\u064b-\u0650\u0652]*)\u0651/, '$1$2');
+  return [...parts, ...parts.filter((x) => /^[اٱ]ل/.test(x) && !/\s/.test(x)).map(bare)];
+};
 
 /** Verb forms found as written in the Qur'an; any other is left out. */
 function formsOf(item) {
@@ -104,6 +94,29 @@ function formsOf(item) {
   for (const [name, f] of Object.entries(item.forms)) if (f.arabic && f.inQuran) out[name] = { arabic: f.arabic, place: f.inQuran === 'lemma' ? null : f.inQuran };
   return Object.keys(out).length ? out : undefined;
 }
+
+// ---------------------------------------------------------------- words already in the course
+
+const course = new Map(pack.vocabulary.map((v) => [v.id, v]));
+let annotated = 0;
+function annotate(v, item) {
+  v.lists = [...(v.lists ?? []), LIST.words];
+  if (item.transliteration) v.transliteration = item.transliteration;
+  v.frequency = frequencyOf(LIST.words, item, item.countedBy ?? null);
+  // A verb's forms, where the course entry is that verb (not one of its forms the course lists on its own).
+  const forms = item.section === 'verbs' ? formsOf(item) : undefined;
+  if (forms && Object.values(forms).some((f) => sameWord(f.arabic, v.arabic.split(/[/(]/)[0].trim()))) v.forms = forms;
+  annotated += 1;
+}
+for (const item of words.items) {
+  for (const id of item.course) {
+    const v = course.get(id);
+    if (!v || v.lists?.includes(LIST.words)) continue;
+    annotate(v, item);
+  }
+}
+
+// ---------------------------------------------------------------- Part IV: common words
 
 const newWords = [];
 const leftOut = [];
@@ -122,6 +135,8 @@ for (const item of words.items) {
   const clash = pack.vocabulary.find((v) => courseSpellings(v).some((alt) => sameLetters(alt, item.arabic)));
   if (clash) {
     if (!courseSpellings(clash).some((alt) => sameWord(alt, item.arabic))) leftOut.push(`${item.id} (PDF p${item.pdfPage}) ${item.transliteration}: same letters as ${clash.id}, other vowels`);
+    // The course's own word, written there with the article or as one of its spellings: it gets the list's data.
+    else if (!clash.lists?.includes(LIST.words)) annotate(clash, item);
     continue;
   }
   newWords.push({ ...item, meanings: splitMeanings(item.meanings), alsoNumbers: [] });
@@ -172,8 +187,9 @@ const wordEntry = (item, lessonId, order) => ({
   status: 'source-provided',
   evidence: evidenceOf(item),
   lists: [LIST.words],
-  // Linked only to words of the Qur'an no course entry has: see scripts/link-ayahs.mjs.
-  linkAs: 'after',
+  // Linked only to words of the Qur'an no course entry has, or, for more than one word, laid over them: see
+  // scripts/link-ayahs.mjs.
+  linkAs: /\s/.test(item.arabic.trim()) ? 'over' : 'after',
   ...(item.transliteration ? { transliteration: item.transliteration } : {}),
   frequency: frequencyOf(LIST.words, item, item.countedBy ?? null),
   ...(formsOf(item) ? { forms: formsOf(item) } : {}),

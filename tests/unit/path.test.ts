@@ -1355,8 +1355,8 @@ describe('the Path, read from the answers', () => {
     const path = buildPath({ lessons: real.lessons, vocab: real.vocab, events: [], schedules: [], profile: { unlocks: [], timezone: TZ }, settings: testSettings(), plan: { assignmentLessonIds: [], newPerDay: 8, dailyMinutes: 10 }, now });
     const steps = stepsOf(path);
     expect(path.stepsTotal).toBe(steps.length);
-    // The workbook's 466 usable words, and from 2026.11.09-1 the common words (80) and phrases (486).
-    expect(steps.flatMap((s) => s.words).length).toBe(1032);
+    // The workbook’s 466 usable words, and from 2026.11.09-1 the common words (75) and phrases (486).
+    expect(steps.flatMap((s) => s.words).length).toBe(1027);
     expect(steps.flatMap((s) => s.words).filter((id) => !id.startsWith('yq-')).length).toBe(466);
     expect(Math.max(...steps.map((s) => s.words.length))).toBeLessThanOrEqual(PATH.stepSize);
     expect(steps.filter((s) => s.words.length < 2).length).toBe(0);

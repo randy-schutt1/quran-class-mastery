@@ -1,5 +1,6 @@
 import { shuffled } from '@/lib/random';
 import { cardMaker, contextOptionsFor, contextReviewed, pickDistractors, spellingKey } from './cards';
+import { verbFormItem } from './verb-forms';
 import { isVocabEligible } from './content';
 import { isIntroduction, itemShape } from './formats';
 import { isWeak, stageOf } from './mastery';
@@ -495,7 +496,7 @@ export function buildLessonSession(input: LessonSessionInput): { items: SessionI
   return { items: extra, newWords: 0, reviews: extra.length, mode: extra.length ? 'review' : 'empty' };
 }
 
-export type QuizMode = 'recognition' | 'typed' | 'flashcard' | 'context' | 'production' | 'mixed';
+export type QuizMode = 'recognition' | 'typed' | 'flashcard' | 'context' | 'production' | 'mixed' | 'verb-forms';
 
 export interface QuizInput {
   seed: string;
@@ -520,6 +521,15 @@ export function buildQuiz(input: QuizInput): SessionItem[] {
     seed,
   );
   const items: SessionItem[] = [];
+  if (mode === 'verb-forms') {
+    // Verbs whose forms the Top 500 Words list gives, one form each: practice, chosen from names.
+    for (const v of pool) {
+      if (items.length >= count) break;
+      const item = verbFormItem(v, seed);
+      if (item) items.push(item);
+    }
+    return items;
+  }
   const cycle: { skill: Skill; task: TaskType }[] =
     mode === 'mixed'
       ? [

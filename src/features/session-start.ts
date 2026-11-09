@@ -52,10 +52,11 @@ export function translatedAyahs(events: EventRow[]): Set<string> {
 }
 
 /** A session of the Translate section: whole ayahs, the ones with the largest share of studied words first. */
-export async function startTranslate(data: StudyData, events: EventRow[], ways: 'both' | 'ar' | 'en', count: number, replaceOpen = false): Promise<SessionRow> {
-  const items = buildTranslateSession({ translate: translatorOf(data, `translate:${Date.now()}`), ways, count, done: translatedAyahs(events), tags: { stage: 'translate' } });
-  if (items.length === 0) throw new Error('No ayah holds a word you have studied yet.');
-  return begin({ kind: 'extra', title: 'Translate ayahs', exam: false, items, budgetMinutes: null, scope: { label: 'Translate ayahs', stage: 'translate' } }, replaceOpen);
+export async function startTranslate(data: StudyData, events: EventRow[], ways: 'both' | 'ar' | 'en', count: number, replaceOpen = false, only?: { ids: Set<string>; title: string }): Promise<SessionRow> {
+  const items = buildTranslateSession({ translate: translatorOf(data, `translate:${Date.now()}`), ways, count, done: translatedAyahs(events), tags: { stage: 'translate' }, only: only?.ids });
+  if (items.length === 0) throw new Error(only ? 'None of these ayahs holds a word you have studied yet.' : 'No ayah holds a word you have studied yet.');
+  const title = only?.title ?? 'Translate ayahs';
+  return begin({ kind: 'extra', title, exam: false, items, budgetMinutes: null, scope: { label: title, stage: 'translate' } }, replaceOpen);
 }
 
 export const STAGE_LABEL: Record<StageKind, string> = { s1: STAGE_INFO.s1.title, s2: STAGE_INFO.s2.title, s3: STAGE_INFO.s3.title, s4: STAGE_INFO.s4.title, st: STAGE_INFO.st.title, s5: STAGE_INFO.s5.title, s6: STAGE_INFO.s6.title, repair: 'Another look', s6r: 'Re-check', placement: 'Placement check' };

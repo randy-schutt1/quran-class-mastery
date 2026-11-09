@@ -30,6 +30,7 @@ import { formatOf, isIntroduction, showsAnswerAtOnce } from '@/domain/formats';
 import { PATH } from '@/domain/path-config';
 import { ContextTask, ExamTask, FlashTask, RecognitionTask, TeachTask, TypedTask, type AnswerDraft, type TaskProps } from './tasks';
 import { ArabicInputTask, ChoiceTask, MatchTask, SelectAllTask, SpotTask, TypedGroupTask, WordTilesTask } from './tasks2';
+import { VerbFormTask } from './verb-form-task';
 import { BilingualTask, NoticeTask } from './tasks3';
 import { AyahFillTask, AyahMeaningsTask } from './tasks4';
 
@@ -459,6 +460,8 @@ function Exercise(props: TaskProps) {
       return <MatchTask {...props} />;
     case 'spot-form':
       return <SpotTask {...props} />;
+    case 'verb-form':
+      return <VerbFormTask {...props} />;
     case 'contrast':
       return several ? <SelectAllTask {...props} /> : <ChoiceTask {...props} />;
     case 'bank-arabic':

@@ -1,4 +1,5 @@
 import { buildQuranIndex, isLinksFile, type QuranIndex } from '@/domain/quran';
+import { isRepeatedFile, type RepeatedFile } from '@/domain/repeated';
 import { sha256Hex } from '@/lib/hash';
 import { logError } from './logs';
 
@@ -55,4 +56,26 @@ export function subscribeQuran(fn: () => void): () => void {
 /** Tests only. */
 export function setQuranForTest(index: QuranIndex | null): void {
   set({ status: index ? 'ready' : 'idle', index });
+}
+
+// ---------------------------------------------------------------- the ayahs the Qur'an repeats
+
+const REPEATED_URL = '/course/repeated-ayahs.json';
+let repeated: Promise<RepeatedFile | null> | null = null;
+
+/** The Top 50 Verses list's places, fetched once. Null where the build has none. */
+export function loadRepeated(): Promise<RepeatedFile | null> {
+  if (skipped() || typeof window === 'undefined') return Promise.resolve(null);
+  repeated ??= fetch(REPEATED_URL)
+    .then(async (res) => {
+      if (!res.ok) return null;
+      const file: unknown = await res.json();
+      return isRepeatedFile(file) ? file : null;
+    })
+    .catch((err) => {
+      void logError('quran.repeated', err);
+      repeated = null;
+      return null;
+    });
+  return repeated;
 }

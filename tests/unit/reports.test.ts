@@ -401,7 +401,7 @@ describe('links into the Qur’an are links, not knowledge', () => {
     const all = corpusCoverage(real);
     // One denominator: every word of the text as shown, the ayahs the linker left out included.
     expect(file.counts).toMatchObject({ textWords: all.words, textWordsWholeLinked: all.wholeLinked, textWordsAnyLinked: all.anyLinked, ayahsWholeLinked: all.ayahsWholeLinked, ayahsEveryWordLinked: all.ayahsEveryWordLinked });
-    expect(all).toMatchObject({ ayahs: 6236, words: 77433, wholeLinked: 55341, anyLinked: 60158, ayahsWholeLinked: 6105, ayahsEveryWordLinked: 361 });
+    expect(all).toMatchObject({ ayahs: 6236, words: 77433, wholeLinked: 55150, anyLinked: 59978, ayahsWholeLinked: 6104, ayahsEveryWordLinked: 356 });
     expect(file.counts.textWords! - file.counts.textWordsInSkippedAyahs!).toBe(file.counts.words);
     expect(all.wordsInUnlinkedAyahs).toBeGreaterThanOrEqual(file.counts.textWordsInSkippedAyahs!);
 

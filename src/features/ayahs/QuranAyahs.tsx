@@ -115,6 +115,13 @@ export function QuranAyahs({ data, quran }: { data: StudyData; quran: QuranIndex
   const overview = useMemo(() => quranOverview(quran, view === 'held' ? heldOf(data, new Date()) : knowsOf(data)), [quran, data, view]);
   // The same count over every usable entry of the course: what the links could reach at most.
   const course = useMemo(() => corpusCoverage(quran, (id) => { const v = data.vocabById.get(id); return !!v && isVocabEligible(v); }), [quran, data.vocabById]);
+  // The workbook's entries alone, before the common words were added (2026.11.09-1), and the phrases laid over words.
+  const workbook = useMemo(() => corpusCoverage(quran, (id) => { const v = data.vocabById.get(id); return !!v && isVocabEligible(v) && !v.linkAs; }), [quran, data.vocabById]);
+  const phrases = useMemo(() => {
+    const all = data.vocab.filter((v) => v.linkAs === 'over' && isVocabEligible(v));
+    const started = all.filter((v) => data.recallByVocab.has(v.id));
+    return { all: all.length, started: started.length, ayahs: new Set(started.flatMap((v) => quran.byVocab.get(v.id) ?? [])).size };
+  }, [quran, data.vocab, data.recallByVocab]);
   const pct = (n: number) => { const share = overview.words > 0 ? (100 * n) / overview.words : 0; return `${share < 10 ? share.toFixed(1) : Math.round(share)}%`; };
   const started = data.recallByVocab.size > 0;
 
@@ -184,6 +191,8 @@ export function QuranAyahs({ data, quran }: { data: StudyData; quran: QuranIndex
           <li>A word is counted once, however many course entries it is linked to. Entries held back for review are left out.</li>
           <li>The second figure is larger because it adds words where only a particle written onto them is a course entry. Knowing the particle does not give the word.</li>
           <li>Both count links between written forms. Neither is a share of the Qur&rsquo;an that is understood, and neither is the workbook&rsquo;s own figure, which states no method.</li>
+          {workbook.wholeLinked !== course.wholeLinked ? <li>The workbook&rsquo;s own entries alone: {workbook.wholeLinked.toLocaleString()} words ({pct(workbook.wholeLinked)}). The rest are the common words added from the Top 500 Words list, linked only to words no workbook entry has.</li> : null}
+          {phrases.all > 0 ? <li>The {phrases.all.toLocaleString()} common phrases are laid over words already counted here, so they add none. You have started {phrases.started.toLocaleString()} of them{phrases.started > 0 ? `; they stand in ${phrases.ayahs.toLocaleString()} ${phrases.ayahs === 1 ? 'ayah' : 'ayahs'}` : ''}.</li> : null}
         </ul>
       </Disclosure>
 

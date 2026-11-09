@@ -74,6 +74,12 @@ export function entryWords(arabic: string): string[] | null {
 /** One key per written form: entries that share it cannot be told apart by the Arabic alone. */
 export const spellingKey = (v: Pick<VocabRow, 'arabic'>): string => v.arabic.normalize('NFC');
 
+/**
+ * Whether an entry is asked to be typed in Arabic. Not one written with a gap ("... "), and not a phrase of more than
+ * two words: the word bank asks for its words in order, and typing it letter by letter would test the keyboard.
+ */
+export const typableArabic = (v: Pick<VocabRow, 'arabic'>): boolean => !v.arabic.includes('...') && v.arabic.trim().split(/\s+/).length <= 2;
+
 /** Is this entry written nearly like the target: a letter or two apart (one, for a very short word), but not the same letters? */
 function nearlyAlike(target: VocabRow, other: VocabRow): boolean {
   const d = letterDistance(target.arabic, other.arabic);

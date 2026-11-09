@@ -203,7 +203,8 @@ export type Format =
   | 'ayah-fill-chosen'
   | 'game-meaning'
   | 'game-arabic'
-  | 'game-find';
+  | 'game-find'
+  | 'verb-form';
 /**
  * The seven stages of a Path step. `st` is translating whole ayahs; it was
  * added after the other six and sits between `s4` and `s5`.
@@ -451,6 +452,8 @@ export interface SessionItem {
   runSize?: number;
   /** A gap-fill in an ayah the learner has not just read names the missing word by its course meaning. */
   cue?: 'meaning';
+  /** The verb form a "which form is this?" card shows (domain/verb-forms.ts); `options` holds the names offered. */
+  verbForm?: VerbFormName;
   /** A whole ayah to translate: the words of it that are asked. See domain/translate.ts. */
   ayahCard?: AyahCard;
   /** What the card has shown so far, saved before it was shown. Removed when the card is saved. */
@@ -543,6 +546,8 @@ export interface WordsListState {
   skill: string;
   favorites: boolean;
   sort: string;
+  /** A published list the entry is on (a source id), or empty for any. From 2026.11.09-1. */
+  list?: string;
 }
 
 export interface SettingsRow {

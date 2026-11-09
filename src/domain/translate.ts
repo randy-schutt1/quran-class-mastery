@@ -292,12 +292,14 @@ export interface TranslateSessionInput {
   /** Ayahs translated before, in any session. */
   done: Set<string>;
   tags: Partial<SessionItem>;
+  /** Only these ayahs (example ids), when given: the repeated ayahs, say. */
+  only?: Set<string>;
 }
 
 /** The cards of a Translate section session. Empty when nothing the learner has met stands in a usable ayah. */
 export function buildTranslateSession(input: TranslateSessionInput): SessionItem[] {
   const { translate, ways, count } = input;
-  const pool = translate.candidates().filter((c) => ways !== 'en' || translate.hasVerse(quranExampleId(c.example)));
+  const pool = translate.candidates().filter((c) => (ways !== 'en' || translate.hasVerse(quranExampleId(c.example))) && (!input.only || input.only.has(c.example.id)));
   const picked = translate.forSection(pool, count, input.done);
   return picked.map((c, i) => {
     const en = ways === 'en' || (ways === 'both' && i % 2 === 1 && translate.hasVerse(quranExampleId(c.example)));
