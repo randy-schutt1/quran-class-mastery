@@ -955,3 +955,6 @@ Checkpoint 4 (commit `93bbfc8`): the Games page with Word Rush and Ayah Hunt, th
   - `translation:align` was remade for the new course, then `files:prepare`.
   - `files:upload` uploaded the 6 new objects.
   - Recording the file list failed three times, because Postgres ports are closed on this network, inside the sandbox and outside it. The statement is in `work/private-files/file-list.sql`.
+- File list: recorded through the Management API over HTTPS, on the owner's "Use the keychain token". The token was never printed. The read-back shows 7 PDFs listed, the three lists among them.
+- `npm run files:check` passes: 14 of 14 objects are whole, and none can be read without a code.
+- The reference-PDF test against the live site passes: five PDFs reach a device by themselves.

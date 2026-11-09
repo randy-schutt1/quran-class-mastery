@@ -8,9 +8,10 @@ Last updated: 2026-11-09 (America/New_York).
   - The three new browser tests pass against the live site in desktop Chromium and phone WebKit.
   - The whole `e2e:hosted` suite has not been run.
 - Private storage, on the owner's "yes put in private storage":
-  - The three PDFs and the refreshed translation-link proposals are uploaded (14 of 14 objects).
-  - The file list that tells devices about them is **not recorded yet**. This Mac's network refuses Postgres connections (ports 5432 and 6543), and the Supabase CLI writes the list over one. The statement is in `work/private-files/file-list.sql`. Until it runs, devices still see the earlier list.
-  - After it runs: `npm run files:check`, then the reference-PDF test against the live site (`real-pack.spec.ts`, which now expects five PDFs).
+  - The three PDFs and the refreshed translation-link proposals are uploaded.
+  - The file list was recorded on the owner's "Use the keychain token". This network refuses Postgres connections, so the statement went to the Supabase Management API over HTTPS, with the CLI's own token read from the keychain and never printed.
+  - `npm run files:check` passes: 14 of 14 objects are whole, and none is readable without a registered code.
+  - The reference-PDF test passes against the live site: a device gets the five PDFs under 60 MB by itself. The mushaf and the Top 500 Words list come only on request.
 - The copy on port 3036 is still at 0.12.0; bringing it up needs the owner's yes.
 - Review lists from the extraction, on this Mac only, are in `work/yaqeen/`: 45 words, 8 phrases and 9 letter clashes for a person to decide.
 
