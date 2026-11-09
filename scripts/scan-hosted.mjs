@@ -75,7 +75,7 @@ if (hostedPack.status !== 200 || hostedManifest.status !== 200) {
   if (!same) failed += 1;
 }
 
-for (const [served, tracked] of [['/course/ayah-links.json', 'course/ayah-links.json'], ['/course/quran-uthmani.txt', 'quran/text/quran-uthmani.txt']]) {
+for (const [served, tracked] of [['/course/ayah-links.json', 'course/ayah-links.json'], ['/course/repeated-ayahs.json', 'course/repeated-ayahs.json'], ['/course/quran-uthmani.txt', 'quran/text/quran-uthmani.txt']]) {
   const res = await fetch(base + served, { cache: 'no-store' });
   const same = res.status === 200 && sha(Buffer.from(await res.arrayBuffer())) === sha(readFileSync(join(ROOT, tracked)));
   console.log(`${served}: ${same ? `identical to ${tracked}` : res.status === 200 ? `DIFFERENT from ${tracked}` : `missing (${res.status})`}.`);

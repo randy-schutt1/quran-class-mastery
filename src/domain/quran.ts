@@ -11,7 +11,9 @@ import type { ExampleRow, ExampleSegment, ScheduleRow, VocabRow } from './types'
 // word-by-word grammar file; nobody has reviewed them, and a link does not say
 // the word carries the entry's listed meaning in that ayah.
 
-export const LINK_KIND = { phrase: 0, form: 1, lemma: 2, attached: 3, shared: 4 } as const;
+// "over" (from 2026.11.09-1): a common phrase laid over its words, each of which keeps its own link. It is never a
+// word's link: it is left out of the words' links, their positions and every count of linked words.
+export const LINK_KIND = { phrase: 0, form: 1, lemma: 2, attached: 3, shared: 4, over: 5 } as const;
 
 export interface QuranLink {
   /** Index into the ayah's tokens. */
@@ -138,7 +140,33 @@ export function ayahByExampleId(index: QuranIndex, id: string): QuranAyah | unde
 
 /** Links that stand for the word itself, in a fixed order, so a position in this list can be stored in a session. */
 export function mainLinks(a: QuranAyah): QuranLink[] {
-  return a.links.filter((l) => l.kind !== LINK_KIND.attached);
+  return a.links.filter((l) => l.kind !== LINK_KIND.attached && l.kind !== LINK_KIND.over);
+}
+
+export interface PhraseSpan {
+  vocabId: string;
+  /** The first token of the run, and how many tokens it covers (a pause sign inside it included). */
+  token: number;
+  length: number;
+}
+
+/** The phrases laid over an ayah's words: one run of tokens for each place a phrase stands, in reading order. */
+export function phraseSpans(a: QuranAyah): PhraseSpan[] {
+  const out: PhraseSpan[] = [];
+  const open = new Map<string, PhraseSpan>();
+  for (const l of a.links) {
+    if (l.kind !== LINK_KIND.over) continue;
+    const run = open.get(l.vocabId);
+    // The next word of the run: the token after it, or the one after a pause sign.
+    const end = run ? run.token + run.length : -1;
+    if (run && (l.token === end || (l.token === end + 1 && !a.isWord[end]))) run.length = l.token - run.token + 1;
+    else {
+      const next = { vocabId: l.vocabId, token: l.token, length: 1 };
+      open.set(l.vocabId, next);
+      out.push(next);
+    }
+  }
+  return out.sort((x, y) => x.token - y.token || y.length - x.length || x.vocabId.localeCompare(y.vocabId));
 }
 
 /**
@@ -154,8 +182,12 @@ export function attachedAt(index: QuranIndex | null | undefined, exampleId: stri
 }
 
 const LINK_NOTE = 'Matched by rule from a word-by-word grammar file. Not reviewed by a person.';
+const PHRASE_NOTE = 'A common phrase, matched by rule word by word from a grammar file. Not reviewed by a person.';
 
-/** The ayah in the shape the practice screens already understand. One segment per word-to-entry link. */
+/**
+ * The ayah in the shape the practice screens already understand. One segment per word-to-entry link, then one per
+ * phrase laid over the words: after them, so that a word's position never changes.
+ */
 export function exampleFromAyah(a: QuranAyah): ExampleRow {
   const segments: ExampleSegment[] = mainLinks(a).map((l) => ({
     text: a.tokens[l.token],
@@ -166,6 +198,17 @@ export function exampleFromAyah(a: QuranAyah): ExampleRow {
     linkStatus: 'source-provided',
     linkNotes: [LINK_NOTE],
   }));
+  for (const p of phraseSpans(a)) {
+    segments.push({
+      text: a.tokens.slice(p.token, p.token + p.length).join(' '),
+      at: a.starts[p.token],
+      vocabularyId: p.vocabId,
+      occurrences: 1,
+      linkStatus: 'source-provided',
+      linkNotes: [PHRASE_NOTE],
+      over: true,
+    });
+  }
   return {
     id: quranExampleId(a),
     surah: a.surah,
@@ -195,6 +238,13 @@ export function contextChoices(index: QuranIndex, vocabId: string): { exampleId:
   for (const i of index.byVocab.get(vocabId) ?? []) {
     const a = index.ayahs[i];
     if (a.words > MAX_CONTEXT_WORDS) continue;
+    const spans = phraseSpans(a);
+    if (spans.some((p) => p.vocabId === vocabId)) {
+      // A phrase laid over the words: its segment comes after the words' own. Once in the ayah, or not asked there.
+      const mine = spans.filter((p) => p.vocabId === vocabId);
+      if (mine.length === 1) out.push({ exampleId: quranExampleId(a), segmentIndex: mainLinks(a).length + spans.indexOf(mine[0]), words: a.words });
+      continue;
+    }
     const links = mainLinks(a);
     const matches = links.map((l, n) => ({ l, n })).filter((x) => x.l.vocabId === vocabId && x.l.kind !== LINK_KIND.shared);
     // The entry twice in one ayah would leave the learner unsure which word is meant; phrases are several tokens of one link, so they are kept.
@@ -227,7 +277,8 @@ export function readAyah(a: QuranAyah, knows: (vocabId: string) => boolean): Aya
   const readableTokens = new Set<number>();
   const anyTokens = new Set<number>();
   for (const l of a.links) {
-    if (!knows(l.vocabId)) continue;
+    // A phrase is read through its words; it adds no word of its own.
+    if (l.kind === LINK_KIND.over || !knows(l.vocabId)) continue;
     const list = known.get(l.token) ?? [];
     if (a.isWord[l.token]) anyTokens.add(l.token);
     if (l.kind === LINK_KIND.attached) list.push(l.vocabId);

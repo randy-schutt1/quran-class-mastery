@@ -103,6 +103,7 @@ export function Answer({ vocab, data, show = 'meaning' }: { vocab: VocabRow; dat
       {show !== 'meaning' ? <WordArabic text={vocab.arabic} size="word" className="block" /> : null}
       {show !== 'arabic' ? <p className="text-xl font-semibold">{vocab.meanings.join(' / ')}</p> : null}
       {data.settings.showTransliteration && note?.transliteration ? <p className="mt-1 text-sm italic text-ink-soft">Your transliteration: {note.transliteration}</p> : null}
+      {data.settings.showTransliteration && !note?.transliteration && vocab.transliteration ? <p className="mt-1 text-sm italic text-ink-soft">As the list writes it: {vocab.transliteration}</p> : null}
       {twins.length > 0 ? (
         <p className="mt-2 text-sm text-ink-soft">
           Same spelling, other entries in your course: {twins.map((t) => t.meanings.join(' / ')).join('; ')}
@@ -367,6 +368,7 @@ export function FlashTask({ item, vocab, data, busy, onAnswer, onInteract, shown
                   </span>
                 ) : null}
                 {data.settings.showTransliteration && note?.transliteration ? <span className="text-sm italic text-ink-soft">Your transliteration: {note.transliteration}</span> : null}
+                {data.settings.showTransliteration && !note?.transliteration && vocab.transliteration ? <span className="text-sm italic text-ink-soft">As the list writes it: {vocab.transliteration}</span> : null}
                 {note?.mnemonic ? <span className="text-sm">Your reminder: {note.mnemonic}</span> : null}
                 <span className="mt-2 text-xs text-ink-soft">Tap to turn back</span>
               </>

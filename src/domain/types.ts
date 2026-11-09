@@ -108,7 +108,23 @@ export interface VocabRow {
   /** Content revision of this record; bumped on every text edit. */
   rev: number;
   retired?: boolean;
+  /** The published lists this entry is on (a source id each), when it is on any. */
+  lists?: string[];
+  /** As a list prints it. Shown only when Settings asks for transliteration. */
+  transliteration?: string;
+  /** How often the word occurs: as a list states it, and as counted in the grammar file or the text (`countedBy`), in verses. */
+  frequency?: { sourceId: string; book: number | null; counted: number | null; countedBy: string | null };
+  /** A verb's forms as a list gives them, each one found as written in the Qur'an; `place` is an ayah where it stands. */
+  forms?: Partial<Record<VerbFormName, { arabic: string; place: string | null }>>;
+  /**
+   * How an entry added after the course is linked to the Qur'an text, so that it never takes a word from the course:
+   * "after", only to words no course entry has; "over", a phrase laid over the words, each keeping its own link.
+   */
+  linkAs?: 'over' | 'after';
 }
+
+export const VERB_FORM_NAMES = ['past', 'present', 'imperative', 'activeParticiple', 'verbalNoun'] as const;
+export type VerbFormName = (typeof VERB_FORM_NAMES)[number];
 
 export interface ExampleSegment {
   text: string;
@@ -118,6 +134,8 @@ export interface ExampleSegment {
   occurrences: number;
   linkStatus: ContentStatus;
   linkNotes: string[];
+  /** A phrase laid over words that have segments of their own (see LINK_KIND.over in quran.ts). */
+  over?: true;
 }
 
 export interface ExampleRow {
@@ -185,7 +203,8 @@ export type Format =
   | 'ayah-fill-chosen'
   | 'game-meaning'
   | 'game-arabic'
-  | 'game-find';
+  | 'game-find'
+  | 'verb-form';
 /**
  * The seven stages of a Path step. `st` is translating whole ayahs; it was
  * added after the other six and sits between `s4` and `s5`.
@@ -433,6 +452,8 @@ export interface SessionItem {
   runSize?: number;
   /** A gap-fill in an ayah the learner has not just read names the missing word by its course meaning. */
   cue?: 'meaning';
+  /** The verb form a "which form is this?" card shows (domain/verb-forms.ts); `options` holds the names offered. */
+  verbForm?: VerbFormName;
   /** A whole ayah to translate: the words of it that are asked. See domain/translate.ts. */
   ayahCard?: AyahCard;
   /** What the card has shown so far, saved before it was shown. Removed when the card is saved. */
@@ -525,6 +546,8 @@ export interface WordsListState {
   skill: string;
   favorites: boolean;
   sort: string;
+  /** A published list the entry is on (a source id), or empty for any. From 2026.11.09-1. */
+  list?: string;
 }
 
 export interface SettingsRow {

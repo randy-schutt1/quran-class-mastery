@@ -1,6 +1,6 @@
 {
   "name": "quran-class-mastery",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "private": true,
   "description": "Private, local-first Quran vocabulary study companion.",
   "scripts": {
@@ -17,6 +17,8 @@
     "scan": "node scripts/scan-artifacts.mjs",
     "link:ayahs": "node scripts/link-ayahs.mjs --hold-examples && node scripts/link-ayahs.mjs",
     "course:update": "cp private-content/quran-class-mastery-pack.v2.json course/pack.json",
+    "extract:yaqeen": "node scripts/extract-yaqeen.mjs all",
+    "course:yaqeen": "node scripts/course-merge-yaqeen.mjs && npm run link:ayahs",
     "translation:fetch": "node scripts/fetch-translation.mjs",
     "translation:check": "node scripts/fetch-translation.mjs --check",
     "wbw:fetch": "node scripts/fetch-wbw.mjs",

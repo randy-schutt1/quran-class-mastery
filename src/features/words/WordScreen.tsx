@@ -21,6 +21,8 @@ import { policyOf } from '@/services/study';
 import { describeStorageError, getDb } from '@/storage/db';
 import { QuranWordAyahs } from '../ayahs/QuranAyahs';
 import { useStudyData, type StudyData } from '../data';
+import { LIST_TITLE } from './WordsScreen';
+import { VERB_FORM_LABEL, verbFormsOf } from '@/domain/verb-forms';
 
 const SKILL_LABEL: Record<Skill, string> = { recall: 'Arabic to meaning', produce: 'Meaning to Arabic', context: 'In an ayah' };
 const TASK_LABEL: Record<string, string> = { teach: 'Read as a new word', flashcard: 'Flashcard', typed: 'Typed', recognition: 'Multiple choice', production: 'Meaning to Arabic', context: 'In an ayah' };
@@ -101,6 +103,8 @@ function WordDetail({ v, data }: { v: VocabRow; data: StudyData }) {
           <WordArabic text={v.arabic} size="prompt" className="block" />
         </div>
         {data.settings.showTransliteration && note?.transliteration ? <p className="mt-2 text-center text-sm italic text-ink-soft">Your transliteration: {note.transliteration}</p> : null}
+        {data.settings.showTransliteration && v.transliteration ? <p className="mt-1 text-center text-sm italic text-ink-soft">As the list writes it: {v.transliteration}</p> : null}
+        <FromTheLists v={v} />
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <StatusBadge status={v.status} />
           <span className="text-sm text-ink-soft">
@@ -199,7 +203,7 @@ function WordDetail({ v, data }: { v: VocabRow; data: StudyData }) {
           <div>
             <label htmlFor="w-translit" className="block text-sm font-medium">Your transliteration</label>
             <input id="w-translit" maxLength={120} className={`${inputClass} mt-1`} value={draft.transliteration} onChange={(e) => setDraft({ ...draft, transliteration: e.target.value })} aria-describedby="w-translit-hint" />
-            <p id="w-translit-hint" className="mt-1 text-sm text-ink-soft">The pack has no transliteration and the app does not generate one. Yours is shown after the answer when transliteration is on in Settings.</p>
+            <p id="w-translit-hint" className="mt-1 text-sm text-ink-soft">{v.transliteration ? 'Yours is shown in place of the list’s after the answer, when transliteration is on in Settings.' : 'The workbook has no transliteration and the app does not generate one. Yours is shown after the answer when transliteration is on in Settings.'}</p>
           </div>
           <Button variant="primary" disabled={!dirty} onClick={() => void save({ note: draft.note, mnemonic: draft.mnemonic, transliteration: draft.transliteration }, 'Notes saved')}>
             Save notes
@@ -265,5 +269,48 @@ export function WordScreen() {
     <Suspense fallback={<Loading />}>
       <Word />
     </Suspense>
+  );
+}
+
+/**
+ * What the Top 500 lists say about an entry: which list, the count it prints and the count found in the files here,
+ * and a verb's forms. Each form was found as written in the Qur'an; its place is a link to tanzil.net.
+ */
+function FromTheLists({ v }: { v: VocabRow }) {
+  const lists = (v.lists ?? []).filter((l) => LIST_TITLE[l]);
+  const forms = verbFormsOf(v);
+  if (lists.length === 0 && forms.length === 0) return null;
+  const f = v.frequency;
+  const by = f?.countedBy === 'dictionary-form' ? 'with this dictionary form, in the grammar file' : f?.countedBy === 'whole-words' ? 'with these words, in the Qur’an text' : 'with this written form, in the grammar file';
+  return (
+    <div className="mt-3 rounded-[var(--radius-control)] border border-line px-3 py-2 text-sm">
+      <p>
+        On the {lists.map((l) => LIST_TITLE[l]).join(' and ')} {lists.length === 1 ? 'list' : 'lists'} (Yaqeen Books, Quran Memorization Guide)
+        {v.sourceRef.label && v.id.startsWith('yq-') ? `, ${v.sourceRef.label}` : ''}.
+        {f?.book != null ? ` The list counts ${f.book.toLocaleString()} ${f.book === 1 ? 'verse' : 'verses'}` : ''}
+        {f?.book != null && f.counted != null ? `; ${f.counted.toLocaleString()} ${f.counted === 1 ? 'ayah has' : 'ayahs have'} it ${by}.` : f?.book != null ? '.' : ''}
+      </p>
+      {forms.length > 0 ? (
+        <>
+          <p className="mt-2 font-semibold">Forms of this verb</p>
+          <dl className="mt-1 grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] items-center gap-x-4 gap-y-1">
+            {forms.map((x) => (
+              <div key={x.name} className="contents">
+                <dt className="min-w-0 text-ink-soft">{VERB_FORM_LABEL[x.name]}</dt>
+                <dd className="flex min-w-0 flex-wrap items-center justify-end gap-x-2">
+                  <WordArabic text={x.arabic} size="row" />
+                  {x.place ? (
+                    <a className="inline-flex min-h-11 min-w-11 items-center justify-center text-xs text-emerald-strong underline underline-offset-2" href={`https://tanzil.net/#${x.place}`} target="_blank" rel="noreferrer">
+                      {x.place}
+                    </a>
+                  ) : null}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-1 text-xs text-ink-soft">The forms the list gives that stand as written in the Qur’an. Practise them in Practice → Verb forms.</p>
+        </>
+      ) : null}
+    </div>
   );
 }

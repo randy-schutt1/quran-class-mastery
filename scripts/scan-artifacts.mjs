@@ -40,8 +40,8 @@ const FORBIDDEN_EXT = new Set(['.pdf', '.docx', '.mp3', '.wav', '.m4a', '.sqlite
 const FORBIDDEN_PATH = /(^|\/)(private-(materials|content|reference)|work|evidence|public\/course)\//;
 // The places the course is meant to be: the built-in copy in a build, and
 // its tracked source in the repository.
-const BUNDLED_COURSE = /(^|\/)course\/(pack\.json|manifest\.json|ayah-links\.json|quran-uthmani\.txt|translation-en\.json|translation-links\.json|translation-candidates\.json)$/;
-const TRACKED_COURSE = /^course\/(pack|link-rules|ayah-links|translation-links)\.json$/;
+const BUNDLED_COURSE = /(^|\/)course\/(pack\.json|manifest\.json|ayah-links\.json|repeated-ayahs\.json|quran-uthmani\.txt|translation-en\.json|translation-links\.json|translation-candidates\.json)$/;
+const TRACKED_COURSE = /^course\/(pack|link-rules|ayah-links|repeated-ayahs|translation-links)\.json$/;
 // The English verse translation and the word-by-word gloss are fetched to
 // quran/translation/ and quran/wbw/ on this Mac and are never committed: the
 // owner's permission is for personal use (quran/README.md).

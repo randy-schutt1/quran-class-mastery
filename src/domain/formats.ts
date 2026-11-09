@@ -52,6 +52,8 @@ export const FORMATS: Record<Format, FormatInfo> = {
   'game-meaning': { taskType: 'recognition', skill: 'recall', scoring: false, label: 'Word Rush: meaning' },
   'game-arabic': { taskType: 'recognition', skill: 'produce', scoring: false, label: 'Word Rush: Arabic' },
   'game-find': { taskType: 'recognition', skill: 'context', scoring: false, label: 'Ayah Hunt' },
+  // One form of a verb (from the Top 500 Words list, found in the Qur'an), and which form it is. Chosen: practice.
+  'verb-form': { taskType: 'recognition', skill: 'recall', scoring: false, label: 'Name the verb form' },
 };
 
 /** An answer given in a game round. */

@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.14.0 — 2026-11-09 (branch `yaqeen-content`, not merged or published)
+
+Asked for by the owner on 2026-11-09: three Yaqeen Books lists (Top 500 Words 2024, Top 500 Phrases in the Quran, Top 50 Verses) moved into the project, extracted and made part of the learning, with the owner's four choices (`docs/decision-log.md`, 2026-11-09). Built on 0.13.0, which is itself not merged. No database change, no upload.
+
+- **The PDFs** are in `private-materials/` (ignored by Git, listed with their checksums in `source-manifest.json`), as the workbook's are.
+- **Extraction** (`scripts/extract-yaqeen.mjs`, `npm run extract:yaqeen`) reads every page and keeps each one in `work/yaqeen/pages/`. The PDFs' own Arabic is stored as glyphs in drawing order and is used only to find each item. The Arabic shown comes from Tanzil's text or the grammar file, matched through `src/lib/arabic-forms.mjs`. The book's counts are compared with what the files give, and any difference is kept as evidence; nothing is corrected. Results stay in `private-content/yaqeen-*.json`, with review lists in `work/yaqeen/*-report.md`:
+  - all 50 repeated ayahs were found as whole ayahs; four counts differ from the book's
+  - 492 of 500 phrases were found as whole words, 448 of them in the ayah the book cites; the other eight are written inside a longer word in the Uthmani text
+  - 566 words were read; 421 are already in the workbook. Of the rest, 107 were found in the text or grammar file and 45 wait for a person
+- **The course, 2026.11.09-1** (`scripts/course-merge-yaqeen.mjs`, `npm run course:yaqeen`):
+  - **Part IV, Common words:** 75 words and verbs not in the workbook, in 8 lessons. Part IV is open from the start, beside the workbook.
+  - **Part V, Common phrases:** 486 phrases in 49 lessons. Each lesson opens when the workbook lesson that teaches its last word is open.
+  - 407 workbook words gain the list's transliteration and count, and 146 workbook verbs their forms.
+  - Left out for a person (`work/yaqeen/merge-report.md`): nine words with a workbook word's letters but other vowels (a written answer could not tell them apart), and words the book prints twice, folded into one entry.
+- **Nothing is taken from the workbook.** A common word is linked only to words of the Qur'an that no workbook entry has. A phrase is a new link kind, `over`, laid over its words, and each word keeps its own link. The workbook's figures on Words in ayahs are what they were, to the word (`tests/unit/reports.test.ts`).
+- **On screen:**
+  - **Path:** Parts IV and V run through the same stages, checks and scheduler. A phrase is found, blanked and highlighted as one run of words. A phrase of more than two words is built from tiles, not typed.
+  - **Practice → Verb forms:** one form of a verb you have met, named from the list's five (past tense, imperfect tense, imperative, active participle, verbal noun). Only forms found as written in the Qur'an are asked, and only for a verb with three that differ (128 verbs). It is a new format under `recognition` and is practice only.
+  - **Translate → Ayahs the Qur'an repeats:** the 50, ranked as the list ranks them, each read from Tanzil at its first place and shown with its other places and how many of its words are yours. A session can be started from them alone. `course/repeated-ayahs.json` holds places only.
+  - **Words:** sort by the list's count, and filter by list. **Word page:** the list, its count beside the count found here, and a verb's forms with their places.
+  - The list's transliteration is shown with answers when Settings → Show transliteration is on; your own comes first.
+  - **Owner tools** counts the workbook's checks apart from the lists'.
+- Phrases are not offered for translation-link review. A card that asks a phrase's meaning in an ayah stays practice, like any card without a confirmed link.
+
 ## 0.13.0 — 2026-10-18
 
 Asked for by the owner on 2026-10-17 in six requests, with the choices they made when asked (`docs/decision-log.md`, 2026-10-18), built on the branch `games-and-fixes` and merged on the owner's "Merge and publish, and update the copy on port 3036". No database change, no upload, no new dependency.

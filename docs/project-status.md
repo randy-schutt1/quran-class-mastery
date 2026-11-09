@@ -1,6 +1,8 @@
 # Project status
 
-Last updated: 2026-10-18 (America/New_York).
+Last updated: 2026-11-09 (America/New_York).
+
+**On a branch:** 0.14.0 is built on `yaqeen-content`, cut from `fix/weak-words-clear` (so it holds the unmerged 0.13.0 too), and is not merged or published. It adds the three Yaqeen Books lists the owner downloaded on 2026-11-09: Part IV (75 common words) and Part V (486 common phrases) of the Path, the verb-forms drill in Practice, the repeated ayahs in Translate, and the lists' transliteration, counts and forms on workbook words (CHANGELOG 0.14.0, decision log 2026-11-09). The PDFs are in `private-materials/`. The extraction's review lists are in `work/yaqeen/`, on this Mac only: 45 words, 8 phrases and 9 letter clashes for a person to decide. Merging, publishing and updating the copy on port 3036 wait for the owner. Uploading the three PDFs to private storage is not done; it would need the owner's yes.
 
 **Published:** 0.12.1 is on `main` since 2026-10-18, on the owner's "Merge and deploy" ([pull request 14](https://github.com/randy-schutt1/quran-class-mastery/pull/14)): a held Path step now always shows buttons, including "Meet N new words anyway" (CHANGELOG 0.12.1). The host reports the deployment complete; the live checks (`scan:hosted`, `e2e:hosted`) and a WebKit run are still to be done on the Mac. The copy on port 3036 is still at 0.12.0.
 

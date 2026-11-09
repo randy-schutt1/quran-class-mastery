@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { collectErrors, count, currentCard, finishSession, meetAndRecall, nextStage, phoneProblems, rows, setUp, shot } from './helpers';
+import { collectErrors, count, currentCard, finishSession, isOwnersCourse, meetAndRecall, nextStage, phoneProblems, rows, setUp, shot } from './helpers';
 
 // What the screens say after study, and what they are careful not to say:
 // met is not recalled, a retry is not a first try, a day before the learner
@@ -258,8 +258,8 @@ test.describe('the built-in course', () => {
   test.use({ builtInCourse: true });
 
   test('words in ayahs speaks of forms linked to words started, never of words known; a missed word is started and not "recalled after a gap"', async ({ page, baseURL }, info) => {
-    const manifest = await fetch(`${baseURL}/course/manifest.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null) as { counts?: { vocabulary?: number } } | null;
-    test.skip(manifest?.counts?.vocabulary !== 467, 'This build does not have the owner’s course built in.');
+    const manifest = await fetch(`${baseURL}/course/manifest.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null) as { id?: string } | null;
+    test.skip(!isOwnersCourse(manifest), 'This build does not have the owner’s course built in.');
     test.setTimeout(240_000);
     await page.clock.setFixedTime(new Date('2026-10-05T15:00:00Z'));
     await page.goto('/');
@@ -303,8 +303,10 @@ test.describe('the built-in course', () => {
     // The whole course against the whole text, with its denominator stated.
     await page.getByRole('heading', { name: 'How far the course’s words reach' }).click();
     await expect(page.getByText(/Out of 77,433 words: every word of all 6,236 ayahs/)).toBeVisible();
-    await expect(page.getByText('50,524 (65%)')).toBeVisible();
-    await expect(page.getByText('57,734 (75%)')).toBeVisible();
+    // With the common words of the Top 500 list (2026.11.09-1); the workbook's own figure stays what it was.
+    await expect(page.getByText('55,069 (71%)')).toBeVisible();
+    await expect(page.getByText('59,916 (77%)')).toBeVisible();
+    await expect(page.getByText(/The workbook’s own entries alone: 50,524 words \(65%\)/)).toBeVisible();
     await expect(page.getByText(/Neither is a share of the Qur’an that is understood/)).toBeVisible();
     await shot(page, info.project.name, 'rp-10-ayahs-coverage-definition');
     if (phone(info.project.name)) expect(await phoneProblems(page, 'Words in ayahs, coverage open')).toEqual([]);

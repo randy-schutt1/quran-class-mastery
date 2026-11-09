@@ -242,6 +242,9 @@ export const mappingId = (ayah: Pick<QuranAyah, 'surah' | 'ayah'>, token: number
  */
 export function candidatesFor(vocab: VocabRow, quran: QuranIndex, translation: TranslationIndex, glosses?: WordGlosses | null): Candidate[] {
   const out: Candidate[] = [];
+  // A link to the translation is confirmed word by word. A phrase laid over words is not offered for review: its
+  // cards that ask a meaning in an ayah stay practice, as every card does without a confirmed link.
+  if (vocab.linkAs === 'over') return out;
   for (const choice of contextChoices(quran, vocab.id)) {
     const [surah, number] = choice.exampleId.slice('quran:'.length).split(':').map(Number);
     const ayah = quran.ayahs.find((a) => a.surah === surah && a.ayah === number);

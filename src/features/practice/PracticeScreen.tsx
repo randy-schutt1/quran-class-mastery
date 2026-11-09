@@ -28,6 +28,7 @@ const MODES: ModeInfo[] = [
   { mode: 'context', label: 'Words in ayahs', what: 'Meet a word you have learned inside an ayah, and recall its course meaning. More ayahs open as you learn more words.', counts: 'Practice, until you confirm a word’s link in Owner tools. On a confirmed link it is tracked as its own skill, apart from single-word recall.', examAllowed: true },
   { mode: 'production', label: 'Meaning to Arabic', what: 'See the meaning, say or write the Arabic, then grade yourself.', counts: 'Tracked as its own skill. Optional.', examAllowed: false },
   { mode: 'mixed', label: 'Mixed quiz', what: 'Typed recall, multiple choice and ayah context in turn.', counts: 'Each kind is recorded under its own heading.', examAllowed: true },
+  { mode: 'verb-forms', label: 'Verb forms', what: 'See one form of a verb you have met and say which it is: past tense, imperfect tense, imperative, active participle or verbal noun. The forms are those of the Top 500 Words list that stand as written in the Qur’an.', counts: 'Practice. Never counts as recall or moves a schedule.', examAllowed: false },
 ];
 
 /** How many cards a practice draws. "all" draws every card the selection holds. */
@@ -147,7 +148,9 @@ export function PracticeScreen() {
           {available === 0
             ? mode === 'context'
               ? 'No words in this selection have a usable ayah example yet, or none have been started. Try “Include words I have not started” or a wider selection.'
-              : 'No words in this selection have been started yet. Learn some from the Path, or turn on “Include words I have not started”.'
+              : mode === 'verb-forms'
+                ? 'No verb with its forms in this selection has been started yet. Try “Include words I have not started” or a wider selection.'
+                : 'No words in this selection have been started yet. Learn some from the Path, or turn on “Include words I have not started”.'
             : count === 'all'
                 ? `All ${available} available ${available === 1 ? 'card' : 'cards'} will be drawn.`
                 : `${Math.min(drawn, available)} cards will be drawn from ${available} available.`}

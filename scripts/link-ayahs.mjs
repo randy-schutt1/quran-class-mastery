@@ -18,6 +18,11 @@
 //   phrase  consecutive words equal to a multi-word entry
 //   form    the written word (without attached prefixes) equals the entry as written
 //   lemma   the word's dictionary form in the grammar file equals the entry
+// Entries added to the course from 2026.11.09-1 never take a word from it:
+//   linkAs "after"  (common words) are matched in a second round, only on words
+//                   the first round left without a link
+//   linkAs "over"   (common phrases) are laid over the words with the kind
+//                   "over"; every word keeps its own link as well
 // "Equals" means the same letters, and vowel marks that agree wherever both
 // sides have one. The same letters with different vowels is never a match.
 //
@@ -238,9 +243,11 @@ const entries = pack.vocabulary.map((v) => {
     verbIds.clear();
     for (const id of rule.verbIs) verbIds.add(id);
   }
-  return { v, rule, raw, alternatives, split: raw.includes('...'), verb, verbIds, articleOnly: [] };
+  return { v, rule, raw, alternatives, split: raw.includes('...'), verb, verbIds, articleOnly: [], over: v.linkAs === 'over' };
 });
 for (const e of entries) {
+  // Only the course's own entries: an entry added later never takes a spelling from it.
+  if (e.v.linkAs) continue;
   const first = e.alternatives[0];
   if (first && first.length === 1) {
     const k = letters(first[0]);
@@ -272,7 +279,7 @@ for (const e of entries) {
 
 // Lower is more specific. "whole" and "core" are both reported as "form".
 const METHOD = { phrase: 0, whole: 1, core: 2, lemma: 3 };
-const KIND = { phrase: 0, form: 1, lemma: 2, attached: 3, shared: 4 };
+const KIND = { phrase: 0, form: 1, lemma: 2, attached: 3, shared: 4, over: 5 };
 const kindOf = (method) => (method === METHOD.phrase ? KIND.phrase : method === METHOD.lemma ? KIND.lemma : KIND.form);
 
 function rolesAllow(rule, word) {
@@ -326,53 +333,58 @@ const claim = (ai, wi, entry, method) => {
 
 const attachedByAyah = ayahs.map(() => []);
 
-ayahs.forEach((y, ai) => {
-  if (!y.words) return;
-  for (const e of entries) {
-    if (e.rule.skip) continue;
-    // A particle written onto the front of another word ("and", "in", "for").
-    if (e.rule.attached) {
-      y.words.forEach((word, wi) => {
-        if (word.prefixes.some((p) => e.rule.attached.includes(p.lemmaText) && (!e.rule.requireRoles || e.rule.requireRoles.some((r) => p.roles.has(r))))) attachedByAyah[ai].push([y.wordTokens[wi], e]);
-      });
-    }
-    for (const bare of e.articleOnly) {
-      y.words.forEach((word, wi) => {
-        const m = matchWithArticle(e, bare, word);
-        if (m !== null) claim(ai, wi, e, m);
-      });
-    }
-    for (const alt of e.alternatives) {
-      // The attached particle itself was handled above; its other spellings ("hal") are matched as words.
-      if (e.rule.attached && alt.length === 1 && alt[0].length < 2) continue;
-      if (alt.length === 1) {
+// Course entries first; entries added later (`linkAs: "after"`) in a second round. Phrases laid over words come last.
+const isLater = (e) => e.v.linkAs === 'after';
+function claimRound(round) {
+  ayahs.forEach((y, ai) => {
+    if (!y.words) return;
+    for (const e of round) {
+      if (e.rule.skip || e.over) continue;
+      // A particle written onto the front of another word ("and", "in", "for").
+      if (e.rule.attached) {
         y.words.forEach((word, wi) => {
-          const m = matchWord(e, alt[0], word);
+          if (word.prefixes.some((p) => e.rule.attached.includes(p.lemmaText) && (!e.rule.requireRoles || e.rule.requireRoles.some((r) => p.roles.has(r))))) attachedByAyah[ai].push([y.wordTokens[wi], e]);
+        });
+      }
+      for (const bare of e.articleOnly) {
+        y.words.forEach((word, wi) => {
+          const m = matchWithArticle(e, bare, word);
           if (m !== null) claim(ai, wi, e, m);
         });
-      } else {
-        for (let wi = 0; wi + alt.length <= y.words.length; wi += 1) {
-          if (alt.every((w, k) => matchPhraseWord(w, y.words[wi + k]))) for (let k = 0; k < alt.length; k += 1) claim(ai, wi + k, e, METHOD.phrase);
+      }
+      for (const alt of e.alternatives) {
+        // The attached particle itself was handled above; its other spellings ("hal") are matched as words.
+        if (e.rule.attached && alt.length === 1 && alt[0].length < 2) continue;
+        if (alt.length === 1) {
+          y.words.forEach((word, wi) => {
+            const m = matchWord(e, alt[0], word);
+            if (m !== null) claim(ai, wi, e, m);
+          });
+        } else {
+          for (let wi = 0; wi + alt.length <= y.words.length; wi += 1) {
+            if (alt.every((w, k) => matchPhraseWord(w, y.words[wi + k]))) for (let k = 0; k < alt.length; k += 1) claim(ai, wi + k, e, METHOD.phrase);
+          }
+        }
+      }
+      // "nothing ... but": both halves in the same ayah, in order, each in the named role.
+      if (e.split && e.rule.pair) {
+        const [first, second] = e.rule.pair;
+        const at = (spec, from) => y.words.findIndex((w, i) => i >= from && spec.lemma.includes(w.lemmaText) && (!spec.roles || spec.roles.some((r) => w.roles.has(r))));
+        let from = 0;
+        for (;;) {
+          const i = at(first, from);
+          if (i < 0) break;
+          const j = at(second, i + 1);
+          if (j < 0) break;
+          // The second half stays with its own entry ("except").
+          claim(ai, i, e, METHOD.phrase);
+          from = j + 1;
         }
       }
     }
-    // "nothing ... but": both halves in the same ayah, in order, each in the named role.
-    if (e.split && e.rule.pair) {
-      const [first, second] = e.rule.pair;
-      const at = (spec, from) => y.words.findIndex((w, i) => i >= from && spec.lemma.includes(w.lemmaText) && (!spec.roles || spec.roles.some((r) => w.roles.has(r))));
-      let from = 0;
-      for (;;) {
-        const i = at(first, from);
-        if (i < 0) break;
-        const j = at(second, i + 1);
-        if (j < 0) break;
-        // The second half stays with its own entry ("except").
-        claim(ai, i, e, METHOD.phrase);
-        from = j + 1;
-      }
-    }
-  }
-});
+  });
+}
+claimRound(entries.filter((e) => !isLater(e)));
 
 // One entry per word: the most specific match wins. Two entries matching
 // equally well is a real ambiguity and the word is left unlinked.
@@ -380,53 +392,62 @@ const stats = new Map(entries.map((e) => [e.v.id, { id: e.v.id, arabic: e.v.arab
 const vocabIndex = new Map(pack.vocabulary.map((v, i) => [v.id, i]));
 const linksByAyah = ayahs.map(() => []);
 let tiedWords = 0;
-for (const [k, list] of claims) {
-  const [ai, wi] = k.split(':').map(Number);
-  const best = Math.min(...list.map((c) => c.method));
-  let winners = list.filter((c) => c.method === best);
-  if (winners.length > 1) {
-    const preferred = winners.filter((c) => c.entry.rule.prefer);
-    if (preferred.length === 1) winners = preferred;
-  }
-  for (const c of list) {
-    if (winners.includes(c)) continue;
-    const s = stats.get(c.entry.v.id);
-    for (const w of winners) s.lostTo[w.entry.v.id] = (s.lostTo[w.entry.v.id] ?? 0) + 1;
-  }
-  if (winners.length > 1) {
-    for (const c of winners) for (const o of winners) if (o !== c) stats.get(c.entry.v.id).tiedWith[o.entry.v.id] = (stats.get(c.entry.v.id).tiedWith[o.entry.v.id] ?? 0) + 1;
-    // The course teaches one spelling under several meanings ("this" and
-    // "these"). Such a word is linked to each of them, marked as one of several.
-    // Any other tie is a real ambiguity and the word is left unlinked.
-    const forms = (c) => [...c.entry.alternatives.filter((a) => a.length === 1).map((a) => a[0]), ...c.entry.articleOnly];
-    const sameSpelling = winners.every((c) => forms(c).some((a) => forms(winners[0]).some((b) => agrees(a, b))));
-    if (!sameSpelling) {
-      tiedWords += 1;
+function resolveClaims(onlyFree) {
+  for (const [k, list] of claims) {
+    const [ai, wi] = k.split(':').map(Number);
+    // The second round takes only words the first left without a link.
+    if (onlyFree && linksByAyah[ai].some((l) => l[0] === ayahs[ai].wordTokens[wi])) continue;
+    const best = Math.min(...list.map((c) => c.method));
+    let winners = list.filter((c) => c.method === best);
+    if (winners.length > 1) {
+      const preferred = winners.filter((c) => c.entry.rule.prefer);
+      if (preferred.length === 1) winners = preferred;
+    }
+    for (const c of list) {
+      if (winners.includes(c)) continue;
+      const s = stats.get(c.entry.v.id);
+      for (const w of winners) s.lostTo[w.entry.v.id] = (s.lostTo[w.entry.v.id] ?? 0) + 1;
+    }
+    if (winners.length > 1) {
+      for (const c of winners) for (const o of winners) if (o !== c) stats.get(c.entry.v.id).tiedWith[o.entry.v.id] = (stats.get(c.entry.v.id).tiedWith[o.entry.v.id] ?? 0) + 1;
+      // The course teaches one spelling under several meanings ("this" and
+      // "these"). Such a word is linked to each of them, marked as one of several.
+      // Any other tie is a real ambiguity and the word is left unlinked.
+      const forms = (c) => [...c.entry.alternatives.filter((a) => a.length === 1).map((a) => a[0]), ...c.entry.articleOnly];
+      const sameSpelling = winners.every((c) => forms(c).some((a) => forms(winners[0]).some((b) => agrees(a, b))));
+      if (!sameSpelling) {
+        tiedWords += 1;
+        continue;
+      }
+      const y = ayahs[ai];
+      for (const c of winners) {
+        linksByAyah[ai].push([y.wordTokens[wi], vocabIndex.get(c.entry.v.id), KIND.shared]);
+        const s = stats.get(c.entry.v.id);
+        s.words += 1;
+        s.shared += 1;
+        s.ayahs.add(ai);
+      }
       continue;
     }
+    const { entry, method } = winners[0];
     const y = ayahs[ai];
-    for (const c of winners) {
-      linksByAyah[ai].push([y.wordTokens[wi], vocabIndex.get(c.entry.v.id), KIND.shared]);
-      const s = stats.get(c.entry.v.id);
-      s.words += 1;
-      s.shared += 1;
-      s.ayahs.add(ai);
-    }
-    continue;
+    const word = y.words[wi];
+    linksByAyah[ai].push([y.wordTokens[wi], vocabIndex.get(entry.v.id), kindOf(method)]);
+    const s = stats.get(entry.v.id);
+    s.words += 1;
+    s.ayahs.add(ai);
+    s.byMethod[kindOf(method)] += 1;
+    if (word.lemmaText) s.lemmas[word.lemmaText] = (s.lemmas[word.lemmaText] ?? 0) + 1;
+    if (word.root) s.roots[word.root] = (s.roots[word.root] ?? 0) + 1;
+    const roleKey = [...word.roles].sort().join('+') || word.tag;
+    s.roles[roleKey] = (s.roles[roleKey] ?? 0) + 1;
   }
-  const { entry, method } = winners[0];
-  const y = ayahs[ai];
-  const word = y.words[wi];
-  linksByAyah[ai].push([y.wordTokens[wi], vocabIndex.get(entry.v.id), kindOf(method)]);
-  const s = stats.get(entry.v.id);
-  s.words += 1;
-  s.ayahs.add(ai);
-  s.byMethod[kindOf(method)] += 1;
-  if (word.lemmaText) s.lemmas[word.lemmaText] = (s.lemmas[word.lemmaText] ?? 0) + 1;
-  if (word.root) s.roots[word.root] = (s.roots[word.root] ?? 0) + 1;
-  const roleKey = [...word.roles].sort().join('+') || word.tag;
-  s.roles[roleKey] = (s.roles[roleKey] ?? 0) + 1;
 }
+resolveClaims(false);
+claims.clear();
+claimRound(entries.filter(isLater));
+resolveClaims(true);
+
 attachedByAyah.forEach((list, ai) => {
   for (const [token, e] of list) {
     const v = vocabIndex.get(e.v.id);
@@ -436,6 +457,26 @@ attachedByAyah.forEach((list, ai) => {
     s.words += 1;
     s.attached += 1;
     s.ayahs.add(ai);
+  }
+});
+// Phrases laid over the words: every run of words that is the phrase, each word keeping its own link as well.
+const overEntries = entries.filter((e) => e.over);
+ayahs.forEach((y, ai) => {
+  if (!y.words) return;
+  for (const e of overEntries) {
+    const v = vocabIndex.get(e.v.id);
+    for (const alt of e.alternatives) {
+      for (let wi = 0; wi + alt.length <= y.words.length; wi += 1) {
+        if (!alt.every((w, k) => matchPhraseWord(w, y.words[wi + k]))) continue;
+        for (let k = 0; k < alt.length; k += 1) {
+          const token = y.wordTokens[wi + k];
+          if (!linksByAyah[ai].some((l) => l[0] === token && l[1] === v)) linksByAyah[ai].push([token, v, KIND.over]);
+        }
+        const st = stats.get(e.v.id);
+        st.words += alt.length;
+        st.ayahs.add(ai);
+      }
+    }
   }
 });
 for (const list of linksByAyah) list.sort((a, b) => a[0] - b[0] || a[2] - b[2] || a[1] - b[1]);
@@ -514,7 +555,9 @@ if (process.argv.includes('--hold-examples')) {
 
 // ---------------------------------------------------------------- output
 
-const linkedWords = linksByAyah.reduce((n, l) => n + new Set(l.map((x) => x[0])).size, 0);
+// A phrase laid over words links no word of its own: the counts are of words, as before there were any.
+const wordLinks = linksByAyah.map((l) => l.filter((x) => x[2] !== KIND.over));
+const linkedWords = wordLinks.reduce((n, l) => n + new Set(l.map((x) => x[0])).size, 0);
 const linkedEntries = [...stats.values()].filter((s) => s.words > 0).length;
 
 // The same counts stated over the whole text as the app shows it, which is the
@@ -529,8 +572,8 @@ ayahs.forEach((y, i) => {
   const n = y.wordTokens.length;
   text.words += n;
   if (!y.words) text.inSkipped += n;
-  const any = new Set(linksByAyah[i].map((l) => l[0]));
-  const whole = new Set(linksByAyah[i].filter((l) => l[2] !== ATTACHED).map((l) => l[0]));
+  const any = new Set(wordLinks[i].map((l) => l[0]));
+  const whole = new Set(wordLinks[i].filter((l) => l[2] !== ATTACHED).map((l) => l[0]));
   text.any += any.size;
   text.whole += whole.size;
   if (whole.size > 0) text.ayahsWhole += 1;
@@ -547,10 +590,10 @@ const output = {
     grammar: { name: 'Quranic Arabic Corpus morphology 0.4, as revised at github.com/mustafa0x/quran-morphology', sha256: sha(grammarText), credit: 'Quranic Arabic Corpus, corpus.quran.com' },
   },
   // What the third number of a link means.
-  kinds: ['phrase', 'form', 'lemma', 'attached', 'shared'],
+  kinds: ['phrase', 'form', 'lemma', 'attached', 'shared', 'over'],
   counts: {
     ayahs: ayahs.length,
-    ayahsLinked: linksByAyah.filter((l) => l.length > 0).length,
+    ayahsLinked: wordLinks.filter((l) => l.length > 0).length,
     ayahsSkipped: skipped.length,
     wordsSkipped: mismatched.length,
     words: alignedWords,

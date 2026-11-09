@@ -79,7 +79,7 @@ export function SettingsScreen() {
             <p className="mt-1 text-sm text-ink-soft">Ayah text is never altered by this or any setting.</p>
           </div>
           <div className="mt-2 divide-y divide-line">
-            <Toggle label="Show my transliteration with answers" hint="The pack has none and the app generates none. This shows the transliteration you type on a word’s page." checked={st.showTransliteration} onChange={(showTransliteration) => set({ showTransliteration })} />
+            <Toggle label="Show transliteration with answers" hint="The one you type on a word’s page, or else the one the Top 500 Words or Top 500 Phrases list prints. The workbook gives none and the app generates none." checked={st.showTransliteration} onChange={(showTransliteration) => set({ showTransliteration })} />
             <Toggle label="Celebrations and motion" hint="Milestone notices and small transitions. Off removes both. Your records are identical either way." checked={st.celebrations} onChange={(celebrations) => set({ celebrations })} />
             <Toggle label="Show points" hint="Points and levels reward effort, from study and the games, and never affect mastery or scheduling. Off, a game still shows its round score." checked={st.showXp} onChange={(showXp) => set({ showXp })} />
           </div>

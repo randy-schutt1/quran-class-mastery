@@ -16,7 +16,10 @@ import { saveSettings } from '@/services/plans';
 import { policyOf } from '@/services/study';
 import { useStudyData, type StudyData } from '../data';
 
-export const DEFAULT_LIST: WordsListState = { query: '', part: '', lesson: '', category: '', stage: '', due: '', status: '', skill: 'recall', favorites: false, sort: 'course' };
+export const DEFAULT_LIST: WordsListState = { query: '', part: '', lesson: '', category: '', stage: '', due: '', status: '', skill: 'recall', favorites: false, sort: 'course', list: '' };
+
+/** The published lists an entry can be on, by the source id the course gives them (scripts/course-merge-yaqeen.mjs). */
+export const LIST_TITLE: Record<string, string> = { 'yaqeen-top-500-words': 'Top 500 Words', 'yaqeen-top-500-phrases': 'Top 500 Phrases' };
 const PAGE = 60;
 
 const SKILL_LABEL: Record<Skill, string> = { recall: 'Arabic to meaning', produce: 'Meaning to Arabic', context: 'In an ayah' };
@@ -49,7 +52,7 @@ function WordsList({ data }: { data: StudyData }) {
     return data.vocab.map((v) => {
       const lesson = data.lessonById.get(v.lessonId);
       const note = data.annotations.get(v.id);
-      return { v, partId: lesson?.partId ?? '', text: foldForSearch(`${v.arabic} ${v.meanings.join(' ')} ${v.category} ${lesson?.title ?? ''} ${v.sourceRef.label ?? ''} ${note?.note ?? ''} ${note?.mnemonic ?? ''} ${note?.transliteration ?? ''}`) };
+      return { v, partId: lesson?.partId ?? '', text: foldForSearch(`${v.arabic} ${v.meanings.join(' ')} ${v.category} ${lesson?.title ?? ''} ${v.sourceRef.label ?? ''} ${v.transliteration ?? ''} ${note?.note ?? ''} ${note?.mnemonic ?? ''} ${note?.transliteration ?? ''}`) };
     });
   }, [data]);
 
@@ -64,6 +67,7 @@ function WordsList({ data }: { data: StudyData }) {
         if (state.part && partId !== state.part) return false;
         if (state.lesson && v.lessonId !== state.lesson) return false;
         if (state.category && v.category !== state.category) return false;
+        if (state.list && !v.lists?.includes(state.list)) return false;
         if (state.favorites && !data.annotations.get(v.id)?.favorite) return false;
         if (state.status === 'usable' && !isVocabEligible(v)) return false;
         if (state.status === 'held' && isVocabEligible(v)) return false;
@@ -86,6 +90,8 @@ function WordsList({ data }: { data: StudyData }) {
       due: (a, b) => (a.row?.due ?? '9999').localeCompare(b.row?.due ?? '9999') || a.v.courseOrder - b.v.courseOrder,
       weakest: (a, b) => missRate(b) - missRate(a) || a.v.courseOrder - b.v.courseOrder,
       recent: (a, b) => (b.row?.stats.lastAttemptAt ?? '').localeCompare(a.row?.stats.lastAttemptAt ?? '') || a.v.courseOrder - b.v.courseOrder,
+      // The count a list gives, in verses; entries no list counts follow in course order.
+      frequency: (a, b) => (b.v.frequency?.book ?? -1) - (a.v.frequency?.book ?? -1) || a.v.courseOrder - b.v.courseOrder,
     };
     rows.sort(sorters[state.sort] ?? sorters.course);
     return { rows, tz, policy, skill };
@@ -102,7 +108,9 @@ function WordsList({ data }: { data: StudyData }) {
     );
   }
 
-  const activeFilters = (['part', 'lesson', 'category', 'stage', 'due', 'status'] as const).filter((k) => state[k]).length + (state.favorites ? 1 : 0) + (state.skill !== 'recall' ? 1 : 0);
+  const activeFilters = (['part', 'lesson', 'category', 'stage', 'due', 'status', 'list'] as const).filter((k) => state[k]).length + (state.favorites ? 1 : 0) + (state.skill !== 'recall' ? 1 : 0);
+  const lists = Object.keys(LIST_TITLE).filter((id) => data.vocab.some((v) => v.lists?.includes(id)));
+  const counted = data.vocab.some((v) => v.frequency?.book != null);
   const anyActive = activeFilters > 0 || state.query.trim() !== '' || state.sort !== 'course';
   const categories = [...new Set(data.vocab.filter((v) => !state.lesson || v.lessonId === state.lesson).map((v) => v.category))];
   const lessons = data.lessons.filter((l) => !state.part || l.partId === state.part);
@@ -195,6 +203,20 @@ function WordsList({ data }: { data: StudyData }) {
               </select>
             )}
           </Field>
+          {lists.length ? (
+            <Field label="On a list">
+              {({ id }) => (
+                <select id={id} className={inputClass} value={state.list ?? ''} onChange={(e) => update({ list: e.target.value })}>
+                  <option value="">Any</option>
+                  {lists.map((l) => (
+                    <option key={l} value={l}>
+                      {LIST_TITLE[l]}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          ) : null}
           <Field label="Content check">
             {({ id }) => (
               <select id={id} className={inputClass} value={state.status} onChange={(e) => update({ status: e.target.value })}>
@@ -226,8 +248,8 @@ function WordsList({ data }: { data: StudyData }) {
             <option value="due">Next due</option>
             <option value="weakest">Weakest first</option>
             <option value="recent">Recently studied</option>
-            <option value="frequency" disabled>
-              Frequency (not in this pack)
+            <option value="frequency" disabled={!counted}>
+              {counted ? 'Most frequent (list counts)' : 'Frequency (not in this pack)'}
             </option>
           </select>
           {anyActive ? (
@@ -275,7 +297,8 @@ function WordRow({ v, favorite, lesson, stage, due }: { v: VocabRow; favorite: b
           </span>
           <span className="mt-0.5 flex flex-wrap gap-1.5">{isVocabEligible(v) ? <StageBadge stage={stage} /> : <StatusBadge status={v.status} />}</span>
         </span>
-        <WordArabic text={v.arabic} size="row" className="shrink-0" />
+        {/* A phrase of several words may wrap; a single word keeps its width. */}
+        <WordArabic text={v.arabic} size="row" className={/\s/.test(v.arabic.trim()) ? 'inline-block min-w-0 max-w-[60%] text-right' : 'shrink-0'} />
       </Link>
     </li>
   );

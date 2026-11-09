@@ -1,7 +1,7 @@
 import { baseLetters } from '@/lib/arabic';
 import { shuffled } from '@/lib/random';
 import { studyDateOf } from '@/lib/time';
-import { cardMaker, pickDistractors, spellingKey } from './cards';
+import { cardMaker, pickDistractors, spellingKey, typableArabic } from './cards';
 import { isVocabEligible } from './content';
 import { meaningsOverlap } from './grading';
 import { type StepState } from './path';
@@ -254,7 +254,7 @@ export function buildStage(input: StageInput): StageSession {
       if (a.format !== 'mc-arabic') continue;
       const bank = chooseArabic(v, 'bank-arabic', 5, tags);
       seconds.push(bank);
-      if (settings.arabicInput !== 'select' && !v.arabic.includes('...')) seconds.push(item(v, 'typed-arabic', 'step', tags));
+      if (settings.arabicInput !== 'select' && typableArabic(v)) seconds.push(item(v, 'typed-arabic', 'step', tags));
     }
     const warm = [...warmUp(), ...carriedIn()];
     const seq = spread(weave([...shuffled(firsts, `${seed}:f`), ...shuffled(seconds, `${seed}:s`)], reviews(2, ['weak', 'due', 'recent', 'older'])), PATH.siblingGap, warm);

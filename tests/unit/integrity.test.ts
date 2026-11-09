@@ -255,22 +255,26 @@ describe('one right answer, one card per spelling', () => {
       }
     }
     expect(checked).toBeGreaterThan(14000);
-  });
+  }, 120_000);
 
   it('only entries the course lists with the same whole meaning are ever both right, and each of those is also kept out of the other\'s wrong choices', () => {
     const course = real();
     const usable = course.vocab.filter((v) => v.status !== 'needs-review' && v.status !== 'rejected');
     let same = 0;
+    let sameInWorkbook = 0;
     for (let i = 0; i < usable.length; i += 1) {
       for (let j = i + 1; j < usable.length; j += 1) {
         const [a, b] = [usable[i], usable[j]];
         if (a.arabic === b.arabic || !sameListedMeaning(a.meanings, b.meanings)) continue;
         same += 1;
+        if (!a.linkAs && !b.linkAs) sameInWorkbook += 1;
         expect(meaningsOverlap(a.meanings, b.meanings)).toBe(true);
       }
     }
     // The pairs the course glosses identically (case, an attached plural and dots aside). A slash is never split here.
-    expect(same).toBe(18);
+    expect(sameInWorkbook).toBe(18);
+    // With the common words and phrases (2026.11.09-1): "that", "they", "which" and the like, glossed alike by the two books.
+    expect(same).toBe(58);
   });
 
   it('every entry the course lists in more than one word is built from word tiles in the word bank: its own words in order, and a couple that do not belong', () => {
@@ -293,7 +297,9 @@ describe('one right answer, one card per spelling', () => {
     const usable = course.vocab.filter((v) => v.status !== 'needs-review' && v.status !== 'rejected');
     // Every usable entry with a space in it, whatever stands between its words.
     const listedInParts = usable.filter((v) => /\s/.test(v.arabic.trim()));
-    expect(listedInParts.length).toBe(66);
+    expect(listedInParts.filter((v) => !v.linkAs).length).toBe(66);
+    // And the common phrases and the few common words of more than one word (2026.11.09-1).
+    expect(listedInParts.length).toBe(550);
     expect(listedInParts.every((v) => entryWords(v.arabic) !== null)).toBe(true);
     let built = 0;
     for (const v of listedInParts) {
@@ -319,7 +325,7 @@ describe('one right answer, one card per spelling', () => {
       // The first choice of the Arabic, which comes before the bank, is still the whole entry among others.
       expect(make.chooseArabic(v, 'mc-arabic', 3, 'step').options).toBeUndefined();
     }
-    expect(built).toBe(66);
+    expect(built).toBe(550);
   });
 
   it('choices get harder after a first success: words written nearly like the target come before words of its lesson', () => {

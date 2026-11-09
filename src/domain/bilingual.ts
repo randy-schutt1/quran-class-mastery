@@ -1,7 +1,7 @@
 import { sameLetters } from '@/lib/arabic-match';
 import { shuffled } from '@/lib/random';
 import { type MappingReview, type TranslationIndex } from './alignment';
-import { exampleOf, pickDistractors } from './cards';
+import { exampleOf, pickDistractors, typableArabic } from './cards';
 import { isVocabEligible } from './content';
 import { itemShape } from './formats';
 import { meaningsOverlap } from './grading';
@@ -85,7 +85,7 @@ export function bilingualCard(input: BilingualInput, vocab: VocabRow, seed: stri
   const target = exampleOf(course, m.exampleId)?.segments[m.segmentIndex]?.text;
   if (!target) return null;
   // With writing switched on, the word is written instead. Not for an entry written with a gap in it.
-  if (input.writeArabic && !vocab.arabic.includes('...')) return { ...base, ...itemShape(vocab.id, 'cloze-en-ar-typed') };
+  if (input.writeArabic && typableArabic(vocab)) return { ...base, ...itemShape(vocab.id, 'cloze-en-ar-typed') };
   const others: { id: string; text: string }[] = [];
   for (const id of pickDistractors(course, vocab, `${seed}:ar`, 'arabic', 8)) {
     if (others.length >= 3) break;

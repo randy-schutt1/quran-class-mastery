@@ -7,12 +7,38 @@
 - The build copies this file to `public/course/` (generated, ignored by Git) together with a small manifest holding its SHA-256. The app checks that hash before installing.
 - The workbook is marked personal use, not for distribution. This file is in a private repository and is served by the hosted app at an unlisted address. The PDFs themselves are not in the repository and are not served.
 
-## The other two files
+## The other files
 
 - `ayah-links.json` ties the words of every ayah of the Qur'an to the entries of this course. It is made by `scripts/link-ayahs.mjs` from this pack, the files in `quran/` and the rules below. Do not edit it; a test fails if it is out of date. See [docs/ayah-links.md](../docs/ayah-links.md).
 - `link-rules.json` holds the hand-written rules for entries that cannot be matched by spelling alone, each with its reason. They are the build agent's judgment and should be read by the owner or a teacher.
 
 `npm run link:ayahs` does two things: it holds back any of the pack's own example links that the grammar file shows to be a different word (status and note only; nothing is deleted or corrected), then writes the links file.
+
+## The Top 500 lists and the repeated ayahs (from 2026.11.09-1)
+
+From version 2026.11.09-1 the pack also holds two parts from three Yaqeen Books lists (Quran Memorization Guide), which the owner keeps in `private-materials/` (`docs/decision-log.md`, 2026-11-09):
+
+- **Part IV, Common words:** words of the Top 500 Words list that are not in the workbook. Their ids start `yq-w-`.
+- **Part V, Common phrases:** phrases of the Top 500 Phrases list. Their ids start `yq-p-`.
+- Workbook entries the list names carry `lists`, `transliteration`, `frequency` and, for a verb, `forms`. Nothing else about them changes.
+- `repeated-ayahs.json` lists the places of the 50 ayahs the Top 50 Verses list ranks: places and transliteration only, no Arabic. The app reads the text from Tanzil's.
+
+Every Arabic word or phrase in these parts was taken from Tanzil's text or the grammar file, where it agrees with the book's. The book's own Arabic cannot be used as text.
+
+These entries carry `linkAs`, which keeps them from taking a word from the workbook (`scripts/link-ayahs.mjs`):
+
+- `after`: linked only to words the workbook's entries leave without a link.
+- `over`: laid over its words, each word keeping its own link.
+
+To make them again:
+
+```bash
+npm run extract:yaqeen   # reads the PDFs into private-content/yaqeen-*.json; review lists in work/yaqeen/
+npm run course:yaqeen    # adds Parts IV and V to pack.json, writes repeated-ayahs.json, remakes the links
+node scripts/course-merge-yaqeen.mjs --check
+```
+
+The merge first takes out whatever it added before, so it can be run again. It must be run after `course:update`, which copies the workbook's pack alone.
 
 ## Changing it
 
