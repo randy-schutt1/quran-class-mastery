@@ -184,10 +184,10 @@ test('real course: reference PDFs are in the Library without being added by hand
   await page.getByRole('button', { name: 'Skip and use the defaults' }).click();
   await expect(page.getByRole('button', { name: /Start today/ })).toBeVisible();
 
-  // The course PDFs under 60 MB arrive in the background; the 158 MB mushaf is fetched only when asked for. On this Mac
-  // that includes the Top 500 Phrases and Top 50 Verses lists (2026.11.09-1), and the 101 MB Top 500 Words list waits to
-  // be asked for. Private storage holds the three workbook PDFs alone until the owner says to upload the lists.
-  const sizes = hosted ? [835777, 3457814, 23474248] : [835777, 2801098, 3457814, 23474248, 27954189];
+  // The course PDFs under 60 MB arrive in the background: the workbook's three, and the Top 500 Phrases and Top 50
+  // Verses lists (2026.11.09-1, uploaded on the owner's yes the same day). The 158 MB mushaf and the 101 MB Top 500
+  // Words list are fetched only when asked for.
+  const sizes = [835777, 2801098, 3457814, 23474248, 27954189];
   await expect.poll(() => count(page, 'libraryFiles'), { timeout: hosted ? 360_000 : 90_000 }).toBe(sizes.length);
   const files = await rows<{ name: string; sha256: string; sourceId: string | null; size: number }>(page, 'libraryFiles');
   expect(files.find((f) => f.sourceId === 'workbook')).toMatchObject({ size: 3457814, sha256: '549c1cd1472c3525a7d5b10bb3143dd3a300d673f7d85cc13feb92d388eff00f' });
