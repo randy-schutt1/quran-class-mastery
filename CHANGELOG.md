@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.14.0 — 2026-11-09 (branch `yaqeen-content`, not merged or published)
+## 0.14.0 — 2026-11-09
 
-Asked for by the owner on 2026-11-09: three Yaqeen Books lists (Top 500 Words 2024, Top 500 Phrases in the Quran, Top 50 Verses) moved into the project, extracted and made part of the learning, with the owner's four choices (`docs/decision-log.md`, 2026-11-09). Built on 0.13.0, which is itself not merged. No database change, no upload.
+Asked for by the owner on 2026-11-09: three Yaqeen Books lists (Top 500 Words 2024, Top 500 Phrases in the Quran, Top 50 Verses) moved into the project, extracted and made part of the learning, with the owner's four choices (`docs/decision-log.md`, 2026-11-09). Merged to `main` and published on the owner's "merge and deploy" of 2026-11-09 (pull request 17, after 0.13.0 in pull request 15). No database change. The three PDFs were uploaded to private storage on the owner's yes the same day (see `docs/project-status.md` for the file list).
 
 - **The PDFs** are in `private-materials/` (ignored by Git, listed with their checksums in `source-manifest.json`), as the workbook's are.
 - **Extraction** (`scripts/extract-yaqeen.mjs`, `npm run extract:yaqeen`) reads every page and keeps each one in `work/yaqeen/pages/`. The PDFs' own Arabic is stored as glyphs in drawing order and is used only to find each item. The Arabic shown comes from Tanzil's text or the grammar file, matched through `src/lib/arabic-forms.mjs`. The book's counts are compared with what the files give, and any difference is kept as evidence; nothing is corrected. Results stay in `private-content/yaqeen-*.json`, with review lists in `work/yaqeen/*-report.md`:

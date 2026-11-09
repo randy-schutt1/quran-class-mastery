@@ -2,7 +2,17 @@
 
 Last updated: 2026-11-09 (America/New_York).
 
-**On a branch:** 0.14.0 is built on `yaqeen-content`, cut from `fix/weak-words-clear` (so it holds the unmerged 0.13.0 too), and is not merged or published. It adds the three Yaqeen Books lists the owner downloaded on 2026-11-09: Part IV (75 common words) and Part V (486 common phrases) of the Path, the verb-forms drill in Practice, the repeated ayahs in Translate, and the lists' transliteration, counts and forms on workbook words (CHANGELOG 0.14.0, decision log 2026-11-09). The PDFs are in `private-materials/`. The extraction's review lists are in `work/yaqeen/`, on this Mac only: 45 words, 8 phrases and 9 letter clashes for a person to decide. Merging, publishing and updating the copy on port 3036 wait for the owner. Uploading the three PDFs to private storage is not done; it would need the owner's yes.
+**Published:** 0.14.0 is on `main` and live at https://quran-class-mastery.vercel.app since 2026-11-09, on the owner's "merge and deploy" ([pull request 17](https://github.com/randy-schutt1/quran-class-mastery/pull/17)), together with 0.13.0 ([pull request 15](https://github.com/randy-schutt1/quran-class-mastery/pull/15)). It brings the three Yaqeen Books lists: Parts IV and V of the Path, the verb-forms drill, the repeated ayahs in Translate, and the lists' data on workbook words (CHANGELOG 0.13.0 and 0.14.0).
+- Checks on the live site:
+  - `npm run scan:hosted` is clean: the course, the links and `repeated-ayahs.json` are identical to the repository's, and the translation is not on the host.
+  - The three new browser tests pass against the live site in desktop Chromium and phone WebKit.
+  - The whole `e2e:hosted` suite has not been run.
+- Private storage, on the owner's "yes put in private storage":
+  - The three PDFs and the refreshed translation-link proposals are uploaded (14 of 14 objects).
+  - The file list that tells devices about them is **not recorded yet**. This Mac's network refuses Postgres connections (ports 5432 and 6543), and the Supabase CLI writes the list over one. The statement is in `work/private-files/file-list.sql`. Until it runs, devices still see the earlier list.
+  - After it runs: `npm run files:check`, then the reference-PDF test against the live site (`real-pack.spec.ts`, which now expects five PDFs).
+- The copy on port 3036 is still at 0.12.0; bringing it up needs the owner's yes.
+- Review lists from the extraction, on this Mac only, are in `work/yaqeen/`: 45 words, 8 phrases and 9 letter clashes for a person to decide.
 
 **Published:** 0.12.1 is on `main` since 2026-10-18, on the owner's "Merge and deploy" ([pull request 14](https://github.com/randy-schutt1/quran-class-mastery/pull/14)): a held Path step now always shows buttons, including "Meet N new words anyway" (CHANGELOG 0.12.1). The host reports the deployment complete; the live checks (`scan:hosted`, `e2e:hosted`) and a WebKit run are still to be done on the Mac. The copy on port 3036 is still at 0.12.0.
 

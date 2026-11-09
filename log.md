@@ -941,3 +941,17 @@ Checkpoint 4 (commit `93bbfc8`): the Games page with Word Rush and Ayah Hunt, th
     - the Library test failed because the scratch copy had no `private-materials/`; it now expects the two smaller list PDFs on this Mac
   - re-run of those three tests: 7 of 7 pass.
 - The Next.js build printed a "SecurityFatalError" naming an upgrade command and stopped once. A second run built. The upgrade was not run; it is left to the owner.
+
+## 2026-11-09 — 0.13.0 and 0.14.0 merged and published
+
+- The owner said "merge and deploy. yes put in private storage".
+- Merges:
+  - Pull request 15 (0.13.0) was squash-merged.
+  - `yaqeen-content` was rebased onto `main`. The tree was identical; the weak-words commit was already on `main`.
+  - Pull request 17 (0.14.0) was squash-merged as `813cad7`.
+- Vercel production build: done. `health.json` reports 0.14.0.
+- `npm run scan:hosted`: clean. The three new browser tests pass on the live site in Chromium and WebKit.
+- Private storage:
+  - `translation:align` was remade for the new course, then `files:prepare`.
+  - `files:upload` uploaded the 6 new objects.
+  - Recording the file list failed three times, because Postgres ports are closed on this network, inside the sandbox and outside it. The statement is in `work/private-files/file-list.sql`.
