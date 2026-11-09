@@ -67,11 +67,16 @@ export interface StageCounts {
 
 export const emptyStageCounts = (): StageCounts => ({ new: 0, met: 0, learning: 0, strengthening: 0, maintaining: 0, refresh: 0 });
 
-/** A card is weak when its recent record shows repeated misses. */
+/**
+ * A card is weak when its recent record shows repeated misses and it has not
+ * since been answered right twice running. The misses stay in the window of
+ * four for three more answers, so without the second condition a word kept
+ * being pulled in as "weak" well after it had been recovered.
+ */
 export function isWeak(row: ScheduleRow): boolean {
   const recent = row.stats.recent.slice(-4);
   const misses = [...recent].filter((c) => c !== 's').length;
-  return row.stats.attempts >= 2 && misses >= 2;
+  return row.stats.attempts >= 2 && misses >= 2 && !recent.endsWith('ss');
 }
 
 /**
@@ -81,5 +86,7 @@ export function isWeak(row: ScheduleRow): boolean {
  */
 export function needsAnotherApproach(row: ScheduleRow | undefined, limits: { misses: number; lapses: number }): boolean {
   if (!row) return false;
+  // Lapses are for life; a word answered right twice running since its last miss is no longer one that keeps failing.
+  if (row.stats.recent.endsWith('ss')) return false;
   return (row.stats.recent.match(/[fh]/g) ?? []).length >= limits.misses || row.fsrs.lapses >= limits.lapses;
 }
