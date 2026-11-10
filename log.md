@@ -958,3 +958,11 @@ Checkpoint 4 (commit `93bbfc8`): the Games page with Word Rush and Ayah Hunt, th
 - File list: recorded through the Management API over HTTPS, on the owner's "Use the keychain token". The token was never printed. The read-back shows 7 PDFs listed, the three lists among them.
 - `npm run files:check` passes: 14 of 14 objects are whole, and none can be read without a code.
 - The reference-PDF test against the live site passes: five PDFs reach a device by themselves.
+
+## 2026-11-10 — the copy on port 3036 brought up to 0.14.0
+
+- On the owner's "Yes, update it".
+- Built `main` at `3b174b7` in a scratch folder (`git archive`, with `.env.local` and a clone of `node_modules`). Build `mwavazam`; the build scan is clean.
+- Copied with `rsync -a --delete` into `./out`.
+- Port 3036 now reports 0.14.0. It serves `repeated-ayahs.json` and the 2026.11.09-1 course (1,028 entries, 92 lessons).
+- It opens with no console errors.

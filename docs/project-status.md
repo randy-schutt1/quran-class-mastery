@@ -12,7 +12,7 @@ Last updated: 2026-11-09 (America/New_York).
   - The file list was recorded on the owner's "Use the keychain token". This network refuses Postgres connections, so the statement went to the Supabase Management API over HTTPS, with the CLI's own token read from the keychain and never printed.
   - `npm run files:check` passes: 14 of 14 objects are whole, and none is readable without a registered code.
   - The reference-PDF test passes against the live site: a device gets the five PDFs under 60 MB by itself. The mushaf and the Top 500 Words list come only on request.
-- The copy on port 3036 is still at 0.12.0; bringing it up needs the owner's yes.
+- The copy on port 3036 serves 0.14.0 since 2026-11-10, on the owner's "Yes, update it". It was built from `main` at `3b174b7` in a scratch folder (build `mwavazam`), with `./out` replaced by `rsync -a --delete`. Its `health.json` reports 0.14.0, and its course is 2026.11.09-1.
 - Review lists from the extraction, on this Mac only, are in `work/yaqeen/`: 45 words, 8 phrases and 9 letter clashes for a person to decide.
 
 **Published:** 0.12.1 is on `main` since 2026-10-18, on the owner's "Merge and deploy" ([pull request 14](https://github.com/randy-schutt1/quran-class-mastery/pull/14)): a held Path step now always shows buttons, including "Meet N new words anyway" (CHANGELOG 0.12.1). The host reports the deployment complete; the live checks (`scan:hosted`, `e2e:hosted`) and a WebKit run are still to be done on the Mac. The copy on port 3036 is still at 0.12.0.
