@@ -16,7 +16,7 @@
     "audit:content": "node scripts/content-audit.mjs",
     "scan": "node scripts/scan-artifacts.mjs",
     "link:ayahs": "node scripts/link-ayahs.mjs --hold-examples && node scripts/link-ayahs.mjs",
-    "course:update": "cp private-content/quran-class-mastery-pack.v2.json course/pack.json",
+    "course:update": "mkdir -p private-content/course && cp private-content/quran-class-mastery-pack.v2.json private-content/course/pack.json",
     "extract:yaqeen": "node scripts/extract-yaqeen.mjs all",
     "course:yaqeen": "node scripts/course-merge-yaqeen.mjs && npm run link:ayahs",
     "translation:fetch": "node scripts/fetch-translation.mjs",

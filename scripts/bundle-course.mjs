@@ -1,19 +1,27 @@
 #!/usr/bin/env node
 // Builds the course into the app so there is nothing to install.
 //
-// Copies course/pack.json (tracked; see course/README.md) to public/course/
-// (generated, ignored by Git) with a small manifest. The app installs it
-// automatically on first launch and checks the manifest's hash first.
+// Copies the course (private-content/course/pack.json, not tracked: see
+// course/README.md and scripts/course-files.mjs) to public/course/ (generated,
+// ignored by Git) with a small manifest. The app installs it automatically on
+// first launch and checks the manifest's hash first.
 //
-// Set QCM_BUNDLE_COURSE=0 to build a copy without the course on purpose.
+// Set QCM_BUNDLE_COURSE=0 to build a copy without the course on purpose. A
+// checkout without the private files builds without it too, the same way. A
+// production build on Vercel without them stops instead: it would publish the
+// site with no course (a build from GitHub, which no longer holds it).
 
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { COURSE_FILES } from './course-files.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const SOURCE = join(ROOT, 'course', 'pack.json');
+const SOURCE = join(ROOT, COURSE_FILES.pack);
+// A production build made by Vercel. VERCEL_ENV is unset only outside Vercel's own builds; there, anything but
+// "preview" or "development" counts as production, so a missing variable cannot let an empty course through.
+const hostedProduction = Boolean(process.env.VERCEL) && !['preview', 'development'].includes(process.env.VERCEL_ENV ?? '');
 const TARGET = join(ROOT, 'public', 'course');
 
 rmSync(TARGET, { recursive: true, force: true });
@@ -21,8 +29,17 @@ rmSync(TARGET, { recursive: true, force: true });
 if (process.env.QCM_BUNDLE_COURSE === '0') {
   console.log('Course not built in (QCM_BUNDLE_COURSE=0). The app will ask for a pack file.');
 } else if (!existsSync(SOURCE)) {
-  console.log('course/pack.json is missing; the app will ask for a pack file.');
+  if (hostedProduction) {
+    console.error(`${COURSE_FILES.pack} is not in this upload, so this production build would publish the site with no course. The course is not in GitHub: publish with \`npm run deploy\` from the Mac that holds private-content/course/ (course/README.md). To publish without the course on purpose, set QCM_BUNDLE_COURSE=0.`);
+    process.exit(1);
+  }
+  console.log(`${COURSE_FILES.pack} is not on this machine (it is not in Git); the app will ask for a pack file.`);
 } else {
+  const missing = Object.values(COURSE_FILES).filter((p) => !existsSync(join(ROOT, p)));
+  if (hostedProduction && missing.length > 0) {
+    console.error(`Missing from this upload: ${missing.join(', ')}. A production build carries the whole course; check .vercelignore and private-content/course/.`);
+    process.exit(1);
+  }
   const text = readFileSync(SOURCE, 'utf8');
   const pack = JSON.parse(text);
   mkdirSync(TARGET, { recursive: true });
@@ -37,7 +54,7 @@ if (process.env.QCM_BUNDLE_COURSE === '0') {
   };
   // The whole Qur'an linked to this course: Tanzil's text, copied unchanged
   // (its licence requires that), and the links made from it.
-  const LINKS = join(ROOT, 'course', 'ayah-links.json');
+  const LINKS = join(ROOT, COURSE_FILES.links);
   const QURAN = join(ROOT, 'quran', 'text', 'quran-uthmani.txt');
   if (existsSync(LINKS) && existsSync(QURAN)) {
     const links = readFileSync(LINKS);
@@ -45,17 +62,17 @@ if (process.env.QCM_BUNDLE_COURSE === '0') {
     const described = JSON.parse(links.toString('utf8'));
     const quranSha = createHash('sha256').update(quran).digest('hex');
     if (described.sources.text.sha256 !== quranSha || described.sources.course.sha256 !== manifest.sha256) {
-      console.error('course/ayah-links.json was made from a different course or Qur\'an text. Run: npm run link:ayahs');
+      console.error(`${COURSE_FILES.links} was made from a different course or Qur'an text. Run: npm run link:ayahs`);
       process.exit(1);
     }
     writeFileSync(join(TARGET, 'ayah-links.json'), links);
     writeFileSync(join(TARGET, 'quran-uthmani.txt'), quran);
     // The ayahs the Qur'an repeats word for word, by place only (scripts/course-merge-yaqeen.mjs).
-    const REPEATED = join(ROOT, 'course', 'repeated-ayahs.json');
+    const REPEATED = join(ROOT, COURSE_FILES.repeated);
     if (existsSync(REPEATED)) {
       const repeated = readFileSync(REPEATED);
       if (JSON.parse(repeated.toString('utf8')).quran.sha256 !== quranSha) {
-        console.error('course/repeated-ayahs.json was made from a different Qur\'an text. Run: node scripts/course-merge-yaqeen.mjs');
+        console.error(`${COURSE_FILES.repeated} was made from a different Qur'an text. Run: node scripts/course-merge-yaqeen.mjs`);
         process.exit(1);
       }
       writeFileSync(join(TARGET, 'repeated-ayahs.json'), repeated);

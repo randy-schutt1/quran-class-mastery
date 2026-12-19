@@ -1,7 +1,21 @@
 # Never upload private material or local evidence, even from a CLI deploy.
 private-materials
-private-content
 private-reference
+# private-content/ stays on the Mac, except the three course files the build needs: the course is not in GitHub
+# (public repository, owner decision 2026-12-19), so a deploy from the Mac uploads them for Vercel to build with.
+# Nothing else in private-content/ is uploaded. The hosted app serves these three files already, built in.
+private-content/*
+!private-content/course
+private-content/course/*
+!private-content/course/pack.json
+!private-content/course/ayah-links.json
+!private-content/course/repeated-ayahs.json
+# The verse translation and the word-by-word gloss are for the owner's personal use and never leave this Mac
+# (quran/README.md). Git ignores them, but the Vercel CLI does not read .gitignore, only this file.
+quran/translation/*.json
+quran/translation/*.txt
+quran/translation/.partial
+quran/wbw
 work
 evidence
 test-results
@@ -9,8 +23,12 @@ playwright-report
 tests
 *.pdf
 *.docx
-# Generated at build time from course/pack.json.
+# Generated at build time from private-content/course/.
 public/course
+# Stray copies from before 2026-12-19, when the course was tracked here. The build does not read them.
+course/pack.json
+course/ayah-links.json
+course/repeated-ayahs.json
 out
 public/sw.js
 supabase/.temp

@@ -3,7 +3,7 @@
 //
 // Downloads every file the deployed build lists (build-info.json) into work/hosted-site
 // (ignored by Git), confirms the built-in course on the host is byte-for-byte
-// the tracked course/pack.json, and runs the same scan the build uses: no
+// this Mac's private-content/course/pack.json (not tracked; scripts/course-files.mjs), and runs the same scan the build uses: no
 // course text outside the course files, no PDFs or other private files, no
 // credentials. It also confirms that the host has none of the owner's own
 // files: the verse translation and its proposals are for personal use and
@@ -16,6 +16,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { COURSE_FILES } from './course-files.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const base = (process.argv[2] ?? '').replace(/\/$/, '');
@@ -61,7 +62,7 @@ for (const path of paths) {
 console.log(`Downloaded ${paths.length - failed} of ${paths.length} files from ${base}.`);
 
 const sha = (data) => createHash('sha256').update(data).digest('hex');
-const tracked = sha(readFileSync(join(ROOT, 'course', 'pack.json')));
+const tracked = sha(readFileSync(join(ROOT, COURSE_FILES.pack)));
 const hostedPack = await fetch(`${base}/course/pack.json`, { cache: 'no-store' });
 const hostedManifest = await fetch(`${base}/course/manifest.json`, { cache: 'no-store' });
 if (hostedPack.status !== 200 || hostedManifest.status !== 200) {
@@ -71,11 +72,11 @@ if (hostedPack.status !== 200 || hostedManifest.status !== 200) {
   const served = sha(Buffer.from(await hostedPack.arrayBuffer()));
   const manifest = await hostedManifest.json();
   const same = served === tracked && manifest.sha256 === tracked;
-  console.log(`Built-in course on the host: ${manifest.counts.vocabulary} words, version ${manifest.version}; ${same ? 'identical to course/pack.json' : 'DIFFERENT from course/pack.json'}.`);
+  console.log(`Built-in course on the host: ${manifest.counts.vocabulary} words, version ${manifest.version}; ${same ? `identical to ${COURSE_FILES.pack}` : `DIFFERENT from ${COURSE_FILES.pack}`}.`);
   if (!same) failed += 1;
 }
 
-for (const [served, tracked] of [['/course/ayah-links.json', 'course/ayah-links.json'], ['/course/repeated-ayahs.json', 'course/repeated-ayahs.json'], ['/course/quran-uthmani.txt', 'quran/text/quran-uthmani.txt']]) {
+for (const [served, tracked] of [['/course/ayah-links.json', COURSE_FILES.links], ['/course/repeated-ayahs.json', COURSE_FILES.repeated], ['/course/quran-uthmani.txt', 'quran/text/quran-uthmani.txt']]) {
   const res = await fetch(base + served, { cache: 'no-store' });
   const same = res.status === 200 && sha(Buffer.from(await res.arrayBuffer())) === sha(readFileSync(join(ROOT, tracked)));
   console.log(`${served}: ${same ? `identical to ${tracked}` : res.status === 200 ? `DIFFERENT from ${tracked}` : `missing (${res.status})`}.`);

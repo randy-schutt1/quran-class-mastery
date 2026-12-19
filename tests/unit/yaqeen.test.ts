@@ -8,6 +8,7 @@ import { isRepeatedFile, repeatedAyahs, repeatedSummary } from '@/domain/repeate
 import type { VocabRow } from '@/domain/types';
 import { hasVerbForms, verbFormItem, verbFormsOf } from '@/domain/verb-forms';
 import { baseLetters, sameLetters } from '@/lib/arabic-forms.mjs';
+import { COURSE_FILES } from '../../scripts/course-files.mjs';
 
 // The common words, phrases and repeated ayahs added from the Yaqeen Books lists (2026.11.09-1). The first part uses
 // a made-up text of Latin tokens; the second checks the files that ship. No course text appears here.
@@ -98,8 +99,8 @@ describe('verb forms', () => {
 });
 
 describe('the built-in course with the common words and phrases', () => {
-  const pack = parsePack(JSON.parse(readFileSync('course/pack.json', 'utf8'))).parsed!;
-  const links = JSON.parse(readFileSync('course/ayah-links.json', 'utf8')) as LinksFile;
+  const pack = parsePack(JSON.parse(readFileSync(COURSE_FILES.pack, 'utf8'))).parsed!;
+  const links = JSON.parse(readFileSync(COURSE_FILES.links, 'utf8')) as LinksFile;
   const text = readFileSync('quran/text/quran-uthmani.txt', 'utf8');
   const quran = buildQuranIndex(text, links);
   const workbook = pack.vocabulary.filter((v) => !v.linkAs);
@@ -144,9 +145,9 @@ describe('the built-in course with the common words and phrases', () => {
 });
 
 describe('the repeated ayahs', () => {
-  const raw = readFileSync('course/repeated-ayahs.json', 'utf8');
+  const raw = readFileSync(COURSE_FILES.repeated, 'utf8');
   const file: unknown = JSON.parse(raw);
-  const links = JSON.parse(readFileSync('course/ayah-links.json', 'utf8')) as LinksFile;
+  const links = JSON.parse(readFileSync(COURSE_FILES.links, 'utf8')) as LinksFile;
   const quran = buildQuranIndex(readFileSync('quran/text/quran-uthmani.txt', 'utf8'), links);
 
   it('holds places only, never the text', () => {

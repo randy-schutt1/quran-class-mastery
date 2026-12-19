@@ -13,6 +13,7 @@ import { unlockLesson } from '@/services/plans';
 import type { AppDb } from '@/storage/db';
 import { studyDateOf } from '@/lib/time';
 import { at, freshDb, testSettings, TZ } from './fixtures';
+import { COURSE_FILES } from '../../scripts/course-files.mjs';
 
 // The Path is read from the answer log. These tests give answers through the
 // real write path and check what the Path then says.
@@ -1120,8 +1121,8 @@ describe('the Path, read from the answers', () => {
     const { parsePack } = await import('@/domain/content');
     const { attachedAt, buildQuranIndex, mainLinks, MARK_ONLY } = await import('@/domain/quran');
     const { cardMaker, exampleOf } = await import('@/domain/cards');
-    const parsed = parsePack(JSON.parse(readFileSync('course/pack.json', 'utf8'))).parsed!;
-    const quran = buildQuranIndex(readFileSync('quran/text/quran-uthmani.txt', 'utf8'), JSON.parse(readFileSync('course/ayah-links.json', 'utf8')));
+    const parsed = parsePack(JSON.parse(readFileSync(COURSE_FILES.pack, 'utf8'))).parsed!;
+    const quran = buildQuranIndex(readFileSync('quran/text/quran-uthmani.txt', 'utf8'), JSON.parse(readFileSync(COURSE_FILES.links, 'utf8')));
     const real: CourseData = { lessons: parsed.lessons, vocab: parsed.vocabulary, examples: parsed.examples, quran };
     const now = at('2026-10-09');
     const path = buildPath({ lessons: real.lessons, vocab: real.vocab, events: [], schedules: [], profile: { unlocks: [], timezone: TZ }, settings: testSettings(), plan: { assignmentLessonIds: [], newPerDay: 8, dailyMinutes: 10 }, now });
@@ -1221,8 +1222,8 @@ describe('the Path, read from the answers', () => {
     const { readFileSync } = await import('node:fs');
     const { parsePack } = await import('@/domain/content');
     const { buildQuranIndex } = await import('@/domain/quran');
-    const parsed = parsePack(JSON.parse(readFileSync('course/pack.json', 'utf8'))).parsed!;
-    const quran = buildQuranIndex(readFileSync('quran/text/quran-uthmani.txt', 'utf8'), JSON.parse(readFileSync('course/ayah-links.json', 'utf8')));
+    const parsed = parsePack(JSON.parse(readFileSync(COURSE_FILES.pack, 'utf8'))).parsed!;
+    const quran = buildQuranIndex(readFileSync('quran/text/quran-uthmani.txt', 'utf8'), JSON.parse(readFileSync(COURSE_FILES.links, 'utf8')));
     const real: CourseData = { lessons: parsed.lessons, vocab: parsed.vocabulary, examples: parsed.examples, quran };
     const now = at('2026-10-09');
     const path = buildPath({ lessons: real.lessons, vocab: real.vocab, events: [], schedules: [], profile: { unlocks: [], timezone: TZ }, settings: testSettings(), plan: { assignmentLessonIds: [], newPerDay: 8, dailyMinutes: 10 }, now });
@@ -1349,7 +1350,7 @@ describe('the Path, read from the answers', () => {
   it('every stage of every step of the built-in course can be built', async () => {
     const { readFileSync } = await import('node:fs');
     const { parsePack } = await import('@/domain/content');
-    const parsed = parsePack(JSON.parse(readFileSync('course/pack.json', 'utf8'))).parsed!;
+    const parsed = parsePack(JSON.parse(readFileSync(COURSE_FILES.pack, 'utf8'))).parsed!;
     const real: CourseData = { lessons: parsed.lessons, vocab: parsed.vocabulary, examples: parsed.examples };
     const now = at('2026-10-09');
     const path = buildPath({ lessons: real.lessons, vocab: real.vocab, events: [], schedules: [], profile: { unlocks: [], timezone: TZ }, settings: testSettings(), plan: { assignmentLessonIds: [], newPerDay: 8, dailyMinutes: 10 }, now });

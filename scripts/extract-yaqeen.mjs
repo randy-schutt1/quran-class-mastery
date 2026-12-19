@@ -12,7 +12,7 @@
 //
 //   node scripts/extract-yaqeen.mjs verses|words|phrases|all
 //
-// Reads, and never changes: private-materials/yaqeen-*.pdf, quran/text, quran/morphology, course/pack.json.
+// Reads, and never changes: private-materials/yaqeen-*.pdf, quran/text, quran/morphology, private-content/course/pack.json.
 // Writes (all ignored by Git):
 //   work/yaqeen/pages/<book>/<n>.txt         the text layer of each page, saved as it is read
 //   private-content/yaqeen-<book>.json       one record per item
@@ -26,6 +26,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from '
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agrees, baseLetters, letterDistance, sameLetters, shape } from '../src/lib/arabic-forms.mjs';
+import { COURSE_FILES } from './course-files.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const at = (...p) => join(ROOT, ...p);
@@ -369,7 +370,7 @@ function quranForm(text, lemmas, preferLemma = false) {
 let course = null;
 function loadCourse() {
   if (course) return course;
-  const pack = JSON.parse(readFileSync(at('course/pack.json'), 'utf8'));
+  const pack = JSON.parse(readFileSync(at(COURSE_FILES.pack), 'utf8'));
   course = pack.vocabulary.map((v) => ({
     id: v.id,
     lessonId: v.lessonId,

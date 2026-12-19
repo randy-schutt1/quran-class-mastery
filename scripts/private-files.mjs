@@ -33,6 +33,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSy
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ON_REQUEST_BYTES, parsePrivateList, partSizes, withoutGlossText } from '../src/lib/private-list.mjs';
+import { COURSE_FILES } from './course-files.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const STAGE = join(ROOT, 'work', 'private-files');
@@ -75,9 +76,9 @@ function stage(path, data) {
 
 /** Lay out what the storage should hold, and return the list that describes it. */
 function prepare() {
-  const pack = readJson(join(ROOT, 'course', 'pack.json'));
-  const packSha = sha(readFileSync(join(ROOT, 'course', 'pack.json')));
-  const linksSha = sha(readFileSync(join(ROOT, 'course', 'ayah-links.json')));
+  const pack = readJson(join(ROOT, COURSE_FILES.pack));
+  const packSha = sha(readFileSync(join(ROOT, COURSE_FILES.pack)));
+  const linksSha = sha(readFileSync(join(ROOT, COURSE_FILES.links)));
   const recorded = readJson(join(ROOT, 'quran', 'sources.json')).files;
   const notes = [];
   const list = { format: 'qcm-private-files', version: 1, madeAt: '', translation: null, candidates: null, pdfs: [] };

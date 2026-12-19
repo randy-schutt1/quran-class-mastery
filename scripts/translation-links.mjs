@@ -14,11 +14,12 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { COURSE_FILES } from './course-files.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FILE = join(ROOT, 'course', 'translation-links.json');
 const TRANSLATION = join(ROOT, 'quran', 'translation', 'en-saheeh.json');
-const LINKS = join(ROOT, 'course', 'ayah-links.json');
+const LINKS = join(ROOT, COURSE_FILES.links);
 const TEXT = join(ROOT, 'quran', 'text', 'quran-uthmani.txt');
 
 if (!existsSync(TRANSLATION)) {

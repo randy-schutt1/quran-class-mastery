@@ -14,6 +14,7 @@ import { inspectBackup } from '@/services/backup';
 import { policyOf, startSession, submitAnswer, type AnswerInput } from '@/services/study';
 import type { AppDb } from '@/storage/db';
 import { at, freshDb, syntheticPackJson, testPlan, testProfile, testSettings } from './fixtures';
+import { COURSE_FILES } from '../../scripts/course-files.mjs';
 
 // The rules that keep hard practice honest: repetition must not stretch a
 // schedule, a question must have one right answer, and a missed card must
@@ -221,7 +222,7 @@ describe('a missed card comes back with other cards in front of it', () => {
 
 describe('one right answer, one card per spelling', () => {
   const real = (): CourseData => {
-    const parsed = parsePack(JSON.parse(readFileSync('course/pack.json', 'utf8'))).parsed!;
+    const parsed = parsePack(JSON.parse(readFileSync(COURSE_FILES.pack, 'utf8'))).parsed!;
     return { lessons: parsed.lessons, vocab: parsed.vocabulary, examples: parsed.examples };
   };
 

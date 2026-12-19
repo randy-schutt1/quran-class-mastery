@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Adds the three Yaqeen Books lists to the built-in course.
 //
-// Reads what scripts/extract-yaqeen.mjs wrote to private-content/ and changes:
-//   course/pack.json            Part IV (common words not already in the course), Part V (common phrases), the
+// Reads what scripts/extract-yaqeen.mjs wrote to private-content/ and changes (in private-content/course/, not tracked):
+//   pack.json                   Part IV (common words not already in the course), Part V (common phrases), the
 //                               book's transliteration and counts on course words it lists, and the three PDFs as sources
-//   course/repeated-ayahs.json  the 50 ayahs the Qur'an repeats word for word: places only, no Arabic text
+//   repeated-ayahs.json         the 50 ayahs the Qur'an repeats word for word: places only, no Arabic text
 //
 // Every word's Arabic comes from the Qur'an text or the grammar file (see extract-yaqeen.mjs); the book gives which
 // words, their order, meanings, transliteration and counts. A record a person has to look at first is left out.
@@ -19,6 +19,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agrees, sameLetters, shape } from '../src/lib/arabic-forms.mjs';
+import { COURSE_FILES } from './course-files.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const at = (p) => join(ROOT, p);
@@ -31,7 +32,7 @@ const PER_LESSON = 10;
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 const RIGHTS = 'Yaqeen Books / Quran Memorization Guide, all rights reserved; the owner’s own copy, for personal study';
 
-const packText = readFileSync(at('course/pack.json'), 'utf8');
+const packText = readFileSync(at(COURSE_FILES.pack), 'utf8');
 const pack = JSON.parse(packText);
 const words = readJson('private-content/yaqeen-words.json');
 const phrases = readJson('private-content/yaqeen-phrases.json');
@@ -205,7 +206,7 @@ part4Ids.push(...addLessons('part-4', 'part-4-v', 'Common verbs', verbs, wordEnt
 
 // ---------------------------------------------------------------- Part V: common phrases
 
-const links = readJson('course/ayah-links.json');
+const links = readJson(COURSE_FILES.links);
 const ayahIndex = new Map();
 readFileSync(at('quran/text/quran-uthmani.txt'), 'utf8')
   .split('\n')
@@ -317,16 +318,16 @@ const packOut = packText.startsWith('{\n') ? `${JSON.stringify(pack, null, 2)}\n
 const repeatedOut = `${JSON.stringify(repeated)}\n`;
 if (check) {
   const stale = [];
-  if (packOut !== packText) stale.push('course/pack.json');
-  if (readFileSync(at('course/repeated-ayahs.json'), 'utf8') !== repeatedOut) stale.push('course/repeated-ayahs.json');
+  if (packOut !== packText) stale.push(COURSE_FILES.pack);
+  if (readFileSync(at(COURSE_FILES.repeated), 'utf8') !== repeatedOut) stale.push(COURSE_FILES.repeated);
   if (stale.length) {
     console.error(`Out of date: ${stale.join(', ')}. Run: node scripts/course-merge-yaqeen.mjs && npm run link:ayahs`);
     process.exit(1);
   }
   console.log('Up to date.');
 } else {
-  writeFileSync(at('course/pack.json'), packOut);
-  writeFileSync(at('course/repeated-ayahs.json'), repeatedOut);
+  writeFileSync(at(COURSE_FILES.pack), packOut);
+  writeFileSync(at(COURSE_FILES.repeated), repeatedOut);
   writeFileSync(at('work/yaqeen/merge-report.md'), ['# Left out of Part IV for a person to decide', '', ...leftOut.map((l) => `- ${l}`), ''].join('\n'));
   console.log(
     [

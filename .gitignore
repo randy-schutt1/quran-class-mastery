@@ -28,6 +28,12 @@ next-env.d.ts
 /public/sw.js
 /public/course/
 
+# The course's own files, made from the workbook and the Yaqeen Books lists (personal use only). The repository is
+# public, so they are not tracked; they live in private-content/course/ (scripts/course-files.mjs, course/README.md).
+/course/pack.json
+/course/ayah-links.json
+/course/repeated-ayahs.json
+
 # The English verse translation. Fetched by scripts/fetch-translation.mjs. The
 # owner may use it for personal study only: it is never committed, and reaches
 # the owner's devices from private storage (quran/README.md).

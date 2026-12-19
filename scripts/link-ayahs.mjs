@@ -2,12 +2,12 @@
 // Links the course's words to the ayahs of the whole Qur'an.
 //
 // Reads, and never changes:
-//   course/pack.json                       the course entries
+//   private-content/course/pack.json       the course entries (not tracked; scripts/course-files.mjs)
 //   course/link-rules.json                 hand-written rules for words with several uses
 //   quran/text/quran-uthmani.txt           Tanzil's Uthmani text
 //   quran/morphology/quran-morphology.txt  word-by-word grammar (root, dictionary form, role)
 // Writes:
-//   course/ayah-links.json                 for every ayah, which word is which course entry
+//   private-content/course/ayah-links.json for every ayah, which word is which course entry
 //   work/ayah-links-report.json            per-entry detail for review (ignored by Git)
 //
 // A link says "this word in this ayah is a form of this course entry". It is
@@ -27,19 +27,20 @@
 // sides have one. The same letters with different vowels is never a match.
 //
 //   node scripts/link-ayahs.mjs            write the files and print a summary
-//   node scripts/link-ayahs.mjs --check    fail if course/ayah-links.json is out of date
+//   node scripts/link-ayahs.mjs --check    fail if private-content/course/ayah-links.json is out of date
 
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agrees, letters, shape, unify } from '../src/lib/arabic-forms.mjs';
+import { COURSE_FILES } from './course-files.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 
-const packText = read('course/pack.json');
+const packText = read(COURSE_FILES.pack);
 const pack = JSON.parse(packText);
 const rules = JSON.parse(read('course/link-rules.json'));
 const quranText = read('quran/text/quran-uthmani.txt');
@@ -547,7 +548,7 @@ if (process.argv.includes('--hold-examples')) {
   }
   if (held > 0) {
     if (pack.version === '2026.10.09-1') pack.version = '2026.10.10-1';
-    writeFileSync(join(ROOT, 'course', 'pack.json'), packText.startsWith('{\n') ? `${JSON.stringify(pack, null, 2)}\n` : JSON.stringify(pack));
+    writeFileSync(join(ROOT, COURSE_FILES.pack), packText.startsWith('{\n') ? `${JSON.stringify(pack, null, 2)}\n` : JSON.stringify(pack));
   }
   console.log(`Example links held back for review: ${held} (course version ${pack.version}).`);
   process.exit(0);
@@ -616,15 +617,15 @@ const output = {
   ayahs: ayahs.map((y, i) => [y.skip, linksByAyah[i]]),
 };
 const outText = `${JSON.stringify(output)}\n`;
-const outPath = join(ROOT, 'course', 'ayah-links.json');
+const outPath = join(ROOT, COURSE_FILES.links);
 
 if (process.argv.includes('--check')) {
   const current = existsSync(outPath) ? readFileSync(outPath, 'utf8') : '';
   if (current !== outText) {
-    console.error('course/ayah-links.json is out of date. Run: npm run link:ayahs');
+    console.error(`${COURSE_FILES.links} is out of date. Run: npm run link:ayahs`);
     process.exit(1);
   }
-  console.log('course/ayah-links.json matches its sources.');
+  console.log(`${COURSE_FILES.links} matches its sources.`);
 } else {
   writeFileSync(outPath, outText);
   mkdirSync(join(ROOT, 'work'), { recursive: true });
@@ -642,4 +643,4 @@ console.log(`Words the linker could compare: ${c.words}; with any link: ${c.word
 console.log(`Over the whole text as shown (${c.textWords} words, ${c.textWordsInSkippedAyahs} of them in the ayahs left out): the word itself a form of an entry: ${c.textWordsWholeLinked} (${((100 * c.textWordsWholeLinked) / c.textWords).toFixed(2)}%); any link, attached particles included: ${c.textWordsAnyLinked} (${((100 * c.textWordsAnyLinked) / c.textWords).toFixed(2)}%).`);
 console.log(`Ayahs with a word that is itself a form of an entry: ${c.ayahsWholeLinked}; with every word one: ${c.ayahsEveryWordLinked}.`);
 console.log(`Course entries: ${c.entries}; linked to at least one ayah: ${c.entriesLinked}.`);
-console.log(`course/ayah-links.json: ${(Buffer.byteLength(outText) / 1024).toFixed(0)} KB.`);
+console.log(`${COURSE_FILES.links}: ${(Buffer.byteLength(outText) / 1024).toFixed(0)} KB.`);
