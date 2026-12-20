@@ -78,4 +78,12 @@ Settings, Your profile shows the first three as separate lines: saved on this de
 
 **Recovery.** A new device: open the site and type the passphrase. A forgotten passphrase with a device still open: change it there. A forgotten passphrase with no device open: the profile cannot be opened, and there is no reset. A lost database: every device that had the profile open still holds the whole history, and a backup file carries it. A device with the profile open is not reminded to make a backup, by the owner's choice, so that file is the owner's own to remember.
 
+## Changed 2026-12-19: the course is not in GitHub, so the site is published from the Mac
+
+The repository is public. The owner chose to take the course out of it rather than make it private (`docs/decision-log.md`). The course's three files live in `private-content/course/` on the Mac (`course/README.md`).
+
+- **`npm run deploy`** (`vercel deploy --prod --yes`, then `npm run scan:hosted`): the Vercel CLI uploads the folder less its built-in ignore list (`.git`, `node_modules`, `.vercel`, `.env.local` and the like) and less `.vercelignore`; it does not read `.gitignore` (Vercel CLI 55.0.0, `getVercelIgnore` in its client). `.vercelignore` lets in exactly `private-content/course/pack.json`, `ayah-links.json` and `repeated-ayahs.json`, and nothing else from `private-content/`. Vercel then runs `npm run build` (`vercel.json`) with them, as before. `scan:hosted` compares the host's course with these files.
+- **A merge into `main`:** Git deployments are off (`"git": {"deploymentEnabled": false}` in `vercel.json`, owner's choice 2026-12-19), so Vercel builds nothing from GitHub, previews included. Run `npm run deploy` from the Mac after merging. (`scripts/bundle-course.mjs` still stops a Vercel production build that has no course.)
+- **On purpose without the course:** `QCM_BUNDLE_COURSE=0` (`npm run build:public`) still builds a copy with no course anywhere, Vercel included.
+
 **Stale lines above.** The sections dated before 0.3.0 describe a site deployed from the Mac, with no course in it and no database connection. Since 2026-10-10 Vercel builds from GitHub on a merge to `main`, the course is built in, and the profile's database is connected. Those sections are kept as history.

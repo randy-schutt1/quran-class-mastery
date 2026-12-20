@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — 2026-12-19
+
+The repository is public, so the course is no longer in it (owner decision, `docs/decision-log.md`). Nothing about the app or the course changes.
+
+- `course/pack.json`, `course/ayah-links.json` and `course/repeated-ayahs.json` are untracked and kept in `private-content/course/` on the Mac (`scripts/course-files.mjs`, `course/README.md`). A build there carries the same course, byte for byte.
+- A checkout without them builds with no course, as `npm run build:public` does. A production build on Vercel without them stops, so a merge into `main` no longer publishes; `npm run deploy` from the Mac does, and uploads those three files and nothing else from `private-content/`.
+- `npm run scan -- --git` fails if any of the three is tracked again.
+
 ## 0.14.0 — 2026-11-09
 
 Asked for by the owner on 2026-11-09: three Yaqeen Books lists (Top 500 Words 2024, Top 500 Phrases in the Quran, Top 50 Verses) moved into the project, extracted and made part of the learning, with the owner's four choices (`docs/decision-log.md`, 2026-11-09). Merged to `main` and published on the owner's "merge and deploy" of 2026-11-09 (pull request 17, after 0.13.0 in pull request 15). No database change. The three PDFs were uploaded to private storage on the owner's yes the same day (see `docs/project-status.md` for the file list).

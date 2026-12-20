@@ -3,8 +3,8 @@
 // them in the English verse translation, for a person to decide on.
 //
 // Reads, and never changes:
-//   course/pack.json                       the course entries
-//   course/ayah-links.json                 which word of which ayah is which entry
+//   private-content/course/pack.json       the course entries (not tracked; scripts/course-files.mjs)
+//   private-content/course/ayah-links.json which word of which ayah is which entry
 //   quran/text/quran-uthmani.txt           Tanzil's Uthmani text
 //   quran/translation/en-saheeh.json       the translation (on this machine only; quran/README.md)
 //   quran/wbw/word-by-word.txt             an independent word-by-word gloss, if it has been fetched (npm run wbw:fetch)
@@ -35,6 +35,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { dirname, join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { COURSE_FILES } from './course-files.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'work', 'translation-candidates.json');
@@ -70,8 +71,8 @@ const { buildTranslationIndex, buildWordGlosses, candidatesFor, isTranslationFil
 const { buildQuranIndex, isLinksFile } = await src('domain/quran.ts');
 const { isVocabEligible, parsePack } = await src('domain/content.ts');
 
-const packText = read('course/pack.json');
-const linksText = read('course/ayah-links.json');
+const packText = read(COURSE_FILES.pack);
+const linksText = read(COURSE_FILES.links);
 const translationText = readFileSync(TRANSLATION, 'utf8');
 const translationFile = JSON.parse(translationText);
 const linksFile = JSON.parse(linksText);

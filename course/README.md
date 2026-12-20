@@ -1,11 +1,28 @@
 # The built-in course
 
+## Where the files are (from 2026-12-19)
+
+The repository is **public**. It was described here and in `docs/decision-log.md` as private; it is not. Asked on 2026-12-19, the owner chose to take the course out of the repository rather than make the repository private. So the three files made from the books are no longer tracked:
+
+| File | Made from | Where it is now |
+|---|---|---|
+| `pack.json` | the workbook's lists and ayah examples, and the Yaqeen Books lists | `private-content/course/pack.json` |
+| `ayah-links.json` | the pack: every word of the Qur'an tied to its entries, in its order | `private-content/course/ayah-links.json` |
+| `repeated-ayahs.json` | the Yaqeen Top 50 Verses list: its choice, ranks, counts and transliteration | `private-content/course/repeated-ayahs.json` |
+
+`private-content/` is ignored by Git and lives on the owner's Mac. Every script and test reads these paths from `scripts/course-files.mjs`; `.gitignore` also keeps the old paths in this folder out of Git, and `npm run scan -- --git` fails if any of the three is tracked again. What stays tracked here is the project's own: this file and `link-rules.json` (rules the build agent wrote; they quote a few of the course's meanings by way of reason).
+
+- **On the Mac with the private files:** every build carries the same course as before.
+- **In a checkout without them** (a clone from GitHub): the build makes a copy with no course built in, as `npm run build:public` does, and the app asks for a pack file. The unit tests that read the real course cannot run there.
+- **Publishing:** `npm run deploy` from the Mac uploads these three files, and nothing else from `private-content/` (`.vercelignore`), and Vercel builds with them. A production build on Vercel without them stops rather than publish the site with no course, so a merge into `main` no longer publishes by itself: the build Vercel starts from GitHub fails, and the site stays as it was until `npm run deploy`.
+- The files are still in the repository's history and on its other branches (`handoff.md`, External blockers).
+
 `pack.json` is the course every copy of the app ships with: the word lists and ayah examples from the workbook "How to understand 85% of the Qur'an", Parts I–III. The owner decided on 2026-10-10 to fix it into the app so nothing has to be installed, on this Mac, on the hosted site or on a phone.
 
 - 35 lessons, 467 words, 232 ayah examples (version 2026.10.10-1). One word is held back and 36 carry a spelling note; 119 of the 480 example links are held back; see [docs/content-audit.md](../docs/content-audit.md) for what was and was not checked. Nothing in it has been verified by the owner or a teacher.
 - The text was copied unchanged from the inherited pack. The audit added a status and evidence to each record; it corrected nothing.
 - The build copies this file to `public/course/` (generated, ignored by Git) together with a small manifest holding its SHA-256. The app checks that hash before installing.
-- The workbook is marked personal use, not for distribution. This file is in a private repository and is served by the hosted app at an unlisted address. The PDFs themselves are not in the repository and are not served.
+- The workbook is marked personal use, not for distribution. This file was in the repository until 2026-12-19, which was described as private but is public (see above); it is now kept on the owner's Mac only, and is served by the hosted app at an unlisted address. The PDFs themselves are not in the repository and are not served.
 
 ## The other files
 
@@ -46,7 +63,7 @@ The file is the source of truth; do not edit it by hand. To refresh it after re-
 
 ```bash
 npm run audit:content   # rewrites private-content/quran-class-mastery-pack.v2.json
-npm run course:update   # copies it here
+npm run course:update   # copies it to private-content/course/
 npm run link:ayahs      # holds back contradicted example links again, and remakes the links
 ```
 

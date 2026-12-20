@@ -41,3 +41,25 @@ Working ./start.sh; build/type/lint/tests pass; Playwright core and iPhone-sized
 ## Structural audit detail — 2026-10-09
 
 The absent roadmap slot is `part-1-l08` (Types of ما addendum). Determine whether its material is represented in other lesson records or must be sourced separately. Do not add an empty lesson as though it were complete.
+
+## 2026-12-19 — course files untracked (branch `chore/untrack-course-pack`)
+
+The GitHub repository is public. Asked, the owner chose to remove the course from it rather than make it private. `course/pack.json`, `course/ayah-links.json` and `course/repeated-ayahs.json` are untracked and kept in `private-content/course/` (see `course/README.md`, `docs/decision-log.md`). On the branch only; not pushed, merged or deployed.
+
+When it is merged and pulled into the main checkout, Git deletes the three files from `course/` there. Copies are already in `private-content/course/` in the main checkout, checked by SHA-256 against the tracked files on 2026-12-19:
+
+| File | SHA-256 |
+|---|---|
+| `pack.json` | `c711a8e1f2082ba00513fc24c4752e4415a88dcb5057fed6cf0b0e4d58b34cd1` |
+| `ayah-links.json` | `40d098b34d0a2fb40ee3ab11cf1e63e52e630b7b610f312c5c7ae5f7d120cf32` |
+| `repeated-ayahs.json` | `ab6811139bb9bd895d6349b30ca47046b27b64eac2912790b4ec6207647655ad` |
+
+Git deployments are off (`"git": {"deploymentEnabled": false}` in `vercel.json`, owner's choice 2026-12-19), so a merge no longer starts a Vercel build. Publish with `npm run deploy` from the main checkout; it uploads these three files and nothing else from `private-content/`.
+
+## External blockers
+
+- **The course is still in the public repository's history and on its other branches.** Untracking removes it from `main` from this commit on, not from before. `course/pack.json` is in 3 commits on `main` (from `1a04bf4`, 2026-10-10), `course/ayah-links.json` in 4, `course/repeated-ayahs.json` in 1 (`813cad7`, 2026-11-09). All 12 other branches on GitHub still hold `course/pack.json` (and the other two where they existed by then) at their tips (13 heads in all, checked with `git ls-remote` on 2026-12-19), and the 17 pull requests keep read-only refs (`refs/pull/*`) that a push cannot change. GitHub showed 0 forks on 2026-12-19; anyone who cloned the repository or a cache of it may still hold a copy, and that cannot be checked from here. The Vercel production deployment of 2026-11-10 recorded the repository as private, so it became public after that (when exactly is unverified).
+  - Blocked on: the owner's decision. Nothing further is done without it.
+  - Options: (1) make the repository private (`gh repo edit randy-schutt1/quran-class-mastery --visibility private --accept-visibility-change-consequences`), which hides history, branches and pull requests at once; (2) rewrite history to remove the three files (`git filter-repo --path course/pack.json --path course/ayah-links.json --path course/repeated-ayahs.json --invert-paths` on a fresh mirror clone, then force-push every branch and tag), and ask GitHub Support to purge the pull-request refs and cached views; this changes every commit hash; (3) delete the stale branches, which removes the copies at their tips but not from history.
+  - How to verify: `gh repo view randy-schutt1/quran-class-mastery --json visibility` for (1). For (2) and (3), in a fresh clone: `git log --all --oneline -- course/pack.json course/ayah-links.json course/repeated-ayahs.json` prints nothing, and `gh api repos/randy-schutt1/quran-class-mastery/contents/course/pack.json?ref=<branch>` returns 404 for every branch.
+- **Publishing after the merge needs this Mac.** Run `npm run deploy` from the main checkout once it has pulled the merge; then `npm run scan:hosted` (part of `deploy`) must report the host's course identical to `private-content/course/pack.json`. Git deployments are off (owner's choice 2026-12-19), so nothing publishes from GitHub any more.

@@ -9,6 +9,7 @@ import { acceptedAnswers } from '@/domain/grading';
 import type { CourseData } from '@/domain/planner';
 import { buildQuranIndex, type LinksFile } from '@/domain/quran';
 import { syntheticParsed, syntheticToken } from './fixtures';
+import { COURSE_FILES } from '../../scripts/course-files.mjs';
 
 // Synthetic text only: placeholder tokens for Arabic and invented English
 // sentences for verses. No translation text appears in this file.
@@ -257,8 +258,8 @@ describe('the real course against the translation on this machine', () => {
   it.skipIf(!existsSync(path))('reports how often the course meaning appears in the verse, for Part I', () => {
     const raw = readFileSync(path, 'utf8');
     const real = buildTranslationIndex(JSON.parse(raw) as TranslationFile, 'local');
-    const pack = parsePack(JSON.parse(readFileSync('course/pack.json', 'utf8'))).parsed!;
-    const index = buildQuranIndex(readFileSync('quran/text/quran-uthmani.txt', 'utf8'), JSON.parse(readFileSync('course/ayah-links.json', 'utf8')) as LinksFile);
+    const pack = parsePack(JSON.parse(readFileSync(COURSE_FILES.pack, 'utf8'))).parsed!;
+    const index = buildQuranIndex(readFileSync('quran/text/quran-uthmani.txt', 'utf8'), JSON.parse(readFileSync(COURSE_FILES.links, 'utf8')) as LinksFile);
     expect(real.byAyah.size).toBe(6236);
     const part1 = new Set(pack.lessons.filter((l) => l.partId === pack.lessons[0].partId).map((l) => l.id));
     const words = pack.vocabulary.filter((v) => part1.has(v.lessonId) && v.status !== 'needs-review');
@@ -294,8 +295,8 @@ describe('the real course against the translation on this machine', () => {
     if (!isCandidatesFile(written)) return;
     const raw = readFileSync(path, 'utf8');
     const real = buildTranslationIndex(JSON.parse(raw) as TranslationFile, written.sources.translation.sha256);
-    const pack = parsePack(JSON.parse(readFileSync('course/pack.json', 'utf8'))).parsed!;
-    const index = buildQuranIndex(readFileSync('quran/text/quran-uthmani.txt', 'utf8'), JSON.parse(readFileSync('course/ayah-links.json', 'utf8')) as LinksFile);
+    const pack = parsePack(JSON.parse(readFileSync(COURSE_FILES.pack, 'utf8'))).parsed!;
+    const index = buildQuranIndex(readFileSync('quran/text/quran-uthmani.txt', 'utf8'), JSON.parse(readFileSync(COURSE_FILES.links, 'utf8')) as LinksFile);
     // As the script does: with the independent gloss when it is on this machine, without it otherwise.
     const wbw = 'quran/wbw/word-by-word.txt';
     const glossed = existsSync(wbw) ? buildWordGlosses(readFileSync(wbw, 'utf8'), wordsPerAyah(readFileSync('quran/morphology/quran-morphology.txt', 'utf8')), { name: 'x', sha256: 'y' }) : null;

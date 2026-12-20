@@ -6,6 +6,7 @@ import { usableSegmentIndex } from '@/domain/content';
 import { highlightRanges } from '@/domain/ayahs';
 import { contextExampleFor } from '@/domain/planner';
 import { ayahByExampleId, buildQuranIndex, contextChoices, exampleFromAyah, isLinksFile, LINK_KIND, quranOverview, readAyah, type LinksFile } from '@/domain/quran';
+import { COURSE_FILES } from '../../scripts/course-files.mjs';
 
 // The first half uses a made-up "text" of Latin tokens, so nothing here can be
 // mistaken for an ayah. The second half checks the real files that ship.
@@ -121,8 +122,8 @@ describe('the Qur’an index', () => {
 describe('the files that ship', () => {
   const root = process.cwd();
   const text = readFileSync(join(root, 'quran', 'text', 'quran-uthmani.txt'), 'utf8');
-  const file = JSON.parse(readFileSync(join(root, 'course', 'ayah-links.json'), 'utf8')) as LinksFile;
-  const pack = JSON.parse(readFileSync(join(root, 'course', 'pack.json'), 'utf8')) as { id: string; vocabulary: { id: string }[]; examples: { surah: number; ayah: number; arabicText: string }[] };
+  const file = JSON.parse(readFileSync(join(root, COURSE_FILES.links), 'utf8')) as LinksFile;
+  const pack = JSON.parse(readFileSync(join(root, COURSE_FILES.pack), 'utf8')) as { id: string; vocabulary: { id: string }[]; examples: { surah: number; ayah: number; arabicText: string }[] };
 
   it('the links file is exactly what the script makes from the text, the grammar file, the course and the rules', () => {
     expect(execFileSync(process.execPath, ['scripts/link-ayahs.mjs', '--check'], { cwd: root, encoding: 'utf8' })).toContain('matches its sources');

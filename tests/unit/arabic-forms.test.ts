@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { baseLetters, withoutVowelMarks } from '@/lib/arabic';
 import { agrees, compareWritten, letterForms, letters, sameLetters, shape, unify } from '@/lib/arabic-forms.mjs';
+import { COURSE_FILES } from '../../scripts/course-files.mjs';
 
 // One module compares Arabic for the app and for the script that links the
 // course to the Qur'an text. These tests hold it to the real course and the
@@ -15,7 +16,7 @@ const ALEF = 0x627, BA = 0x628, TA = 0x62a, LAM = 0x644, WAW = 0x648, YA = 0x64a
 const FATHA = 0x64e, SUKUN = 0x652, UTHMANI_SUKUN = 0x6e1, SMALL_ALEF = 0x670, SHADDA = 0x651, KASRA = 0x650, TATWEEL = 0x640, HAMZA_ABOVE = 0x654;
 
 interface Entry { id: string; arabic: string }
-const pack = JSON.parse(readFileSync('course/pack.json', 'utf8')) as { vocabulary: Entry[] };
+const pack = JSON.parse(readFileSync(COURSE_FILES.pack, 'utf8')) as { vocabulary: Entry[] };
 // Entries of one word: no spaces, slashes, brackets, arrows or ellipses.
 const singles = pack.vocabulary.filter((v) => !/[\s/(){}.←→۞]/.test(v.arabic.trim()));
 
@@ -88,7 +89,7 @@ describe('what a learner wrote', () => {
 
 describe('the course against the words the links tie to it', () => {
   interface Links { vocab: string[]; ayahs: [number, [number, number, number][]][] }
-  const links = JSON.parse(readFileSync('course/ayah-links.json', 'utf8')) as Links;
+  const links = JSON.parse(readFileSync(COURSE_FILES.links, 'utf8')) as Links;
   const lines = readFileSync('quran/text/quran-uthmani.txt', 'utf8').split('\n').filter((l) => l && !l.startsWith('#'));
   const byId = new Map(singles.map((v) => [v.id, v]));
   const shapes = new Map(singles.map((v) => [v.id, shape(v.arabic)]));

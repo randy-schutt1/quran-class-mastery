@@ -13,6 +13,7 @@ import { sameLetters } from '@/lib/arabic-match';
 import { endSession, finalizeExam, saveCheckpoint, saveExamAnswer, startSession, submitAnswer } from '@/services/study';
 import type { AppDb } from '@/storage/db';
 import { at, freshDb, syntheticToken, testSettings, TZ } from './fixtures';
+import { COURSE_FILES } from '../../scripts/course-files.mjs';
 
 // Translating whole ayahs. The "ayahs" here are placeholders: invented tokens
 // between Latin filler words. No course word and no Qur'an text appears.
@@ -417,8 +418,8 @@ describe('saving a whole-ayah card', () => {
 
 describe('the built-in course', () => {
   it('every step gets whole ayahs to translate, each well formed, in both directions', () => {
-    const parsed = parsePack(JSON.parse(readFileSync('course/pack.json', 'utf8'))).parsed!;
-    const quran = buildQuranIndex(readFileSync('quran/text/quran-uthmani.txt', 'utf8'), JSON.parse(readFileSync('course/ayah-links.json', 'utf8')) as LinksFile);
+    const parsed = parsePack(JSON.parse(readFileSync(COURSE_FILES.pack, 'utf8'))).parsed!;
+    const quran = buildQuranIndex(readFileSync('quran/text/quran-uthmani.txt', 'utf8'), JSON.parse(readFileSync(COURSE_FILES.links, 'utf8')) as LinksFile);
     const real: CourseData = { lessons: parsed.lessons, vocab: parsed.vocabulary, examples: parsed.examples, quran };
     const now = at('2026-10-09');
     const path = buildPath({ lessons: real.lessons, vocab: real.vocab, events: [], schedules: [], profile: { unlocks: [], timezone: TZ }, settings: testSettings(), plan: { assignmentLessonIds: [], newPerDay: 8, dailyMinutes: 10 }, now });

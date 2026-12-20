@@ -14,6 +14,7 @@ import { firstDayDetail, refreshMilestones } from '@/services/plans';
 import { policyOf, startSession, submitAnswer } from '@/services/study';
 import type { AppDb } from '@/storage/db';
 import { at, freshDb, testPlan, testSettings, TZ } from './fixtures';
+import { COURSE_FILES } from '../../scripts/course-files.mjs';
 
 // What the reports say, and what they are careful not to say. Synthetic words
 // throughout; the last block counts the real text, and reads only numbers.
@@ -395,9 +396,9 @@ describe('links into the Qur’an are links, not knowledge', () => {
   });
 
   it('the counts in the links file are the counts the app works out from the same files', () => {
-    const file = JSON.parse(readFileSync('course/ayah-links.json', 'utf8')) as LinksFile;
+    const file = JSON.parse(readFileSync(COURSE_FILES.links, 'utf8')) as LinksFile;
     const real = buildQuranIndex(readFileSync('quran/text/quran-uthmani.txt', 'utf8'), file);
-    const pack = parsePack(JSON.parse(readFileSync('course/pack.json', 'utf8'))).parsed!;
+    const pack = parsePack(JSON.parse(readFileSync(COURSE_FILES.pack, 'utf8'))).parsed!;
     const all = corpusCoverage(real);
     // One denominator: every word of the text as shown, the ayahs the linker left out included.
     expect(file.counts).toMatchObject({ textWords: all.words, textWordsWholeLinked: all.wholeLinked, textWordsAnyLinked: all.anyLinked, ayahsWholeLinked: all.ayahsWholeLinked, ayahsEveryWordLinked: all.ayahsEveryWordLinked });

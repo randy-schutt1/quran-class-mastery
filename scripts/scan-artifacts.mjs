@@ -10,9 +10,12 @@
 // course pack (Arabic entries, ayah text, longer glosses), and for credential
 // patterns. It prints counts and file names, never the matched course text.
 //
-// The course itself is meant to be in two places: the course/ folder in the
-// repository and the course/ folder of a build. Finding its text
-// anywhere else (a test, a doc, a source file, a stray copy) is a problem.
+// The course itself is meant to be in two places: private-content/course/ on
+// the owner's Mac (never tracked: the repository is public, owner decision
+// 2026-12-19) and the course/ folder of a build. Of the course/ folder in the
+// repository only the link rules and the confirmed translation links are
+// tracked. Finding course text anywhere else (a test, a doc, a source file, a
+// stray copy) is a problem, and so is any of the course's own files in Git.
 //
 // The owner's own files are meant to be in neither: the course PDFs, the
 // English verse translation and the proposals made with the word-by-word gloss
@@ -27,6 +30,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, extname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { COURSE_FILES } from './course-files.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const target = process.argv[2];
@@ -39,9 +43,11 @@ if (!target) {
 const FORBIDDEN_EXT = new Set(['.pdf', '.docx', '.mp3', '.wav', '.m4a', '.sqlite']);
 const FORBIDDEN_PATH = /(^|\/)(private-(materials|content|reference)|work|evidence|public\/course)\//;
 // The places the course is meant to be: the built-in copy in a build, and
-// its tracked source in the repository.
+// the two files of it the repository tracks.
 const BUNDLED_COURSE = /(^|\/)course\/(pack\.json|manifest\.json|ayah-links\.json|repeated-ayahs\.json|quran-uthmani\.txt|translation-en\.json|translation-links\.json|translation-candidates\.json)$/;
-const TRACKED_COURSE = /^course\/(pack|link-rules|ayah-links|repeated-ayahs|translation-links)\.json$/;
+const TRACKED_COURSE = /^course\/(link-rules|translation-links)\.json$/;
+// The course's own files, made from the books (scripts/course-files.mjs). Never tracked, wherever they are.
+const RESTRICTED_COURSE = /(^|\/)(pack|ayah-links|repeated-ayahs)\.json$/;
 // The English verse translation and the word-by-word gloss are fetched to
 // quran/translation/ and quran/wbw/ on this Mac and are never committed: the
 // owner's permission is for personal use (quran/README.md).
@@ -87,7 +93,7 @@ if (target === '--git') {
 
 // Fingerprints from the private pack, when it is present on this machine.
 const fingerprints = [];
-const packPath = [join(ROOT, 'course', 'pack.json'), join(ROOT, 'private-content', 'quran-class-mastery-pack.v2.json'), join(ROOT, 'private-content', 'quran-85-part-1-foundations-pack.json')].find(existsSync);
+const packPath = [join(ROOT, COURSE_FILES.pack), join(ROOT, 'course', 'pack.json'), join(ROOT, 'private-content', 'quran-class-mastery-pack.v2.json'), join(ROOT, 'private-content', 'quran-85-part-1-foundations-pack.json')].find(existsSync);
 if (packPath) {
   const pack = JSON.parse(readFileSync(packPath, 'utf8'));
   const vocab = pack.vocabulary ?? pack.vocabularyItems ?? [];
@@ -111,6 +117,10 @@ for (const file of files) {
   const rel = relative(ROOT, file);
   if (published && OWNER_ONLY_IN_BUILD.test(rel)) {
     findings.push({ file: rel, problem: 'the verse translation or its proposals in a copy meant to be published; they belong in private storage only' });
+    continue;
+  }
+  if (target === '--git' && RESTRICTED_COURSE.test(rel) && /^(course|private-content)\//.test(rel)) {
+    findings.push({ file: rel, problem: `the course's own file in Git; it is made from the books and lives in ${COURSE_FILES.pack.replace(/[^/]+$/, '')} only` });
     continue;
   }
   if (target === '--git' ? TRACKED_COURSE.test(rel) : BUNDLED_COURSE.test(rel)) {
